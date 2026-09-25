@@ -1,0 +1,246 @@
+"use client";
+
+import { useState, useEffect } from 'react';
+
+export default function DownloadRecordings({ roomId, recordingId }) {
+  const [recording, setRecording] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [downloadStatus, setDownloadStatus] = useState('idle'); // idle, preparing, downloading, complete, error
+  
+  // Format time for display (mm:ss)
+  const formatDuration = (ms) => {
+    if (!ms) return '00:00';
+    const totalSeconds = Math.floor(ms / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  };
+  
+  // Format file size for display
+  const formatFileSize = (bytes) => {
+    if (bytes === 0) return '0 Bytes';
+    
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+  
+  // Format date for display
+  const formatDate = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleString();
+  };
+  
+  // Fetch recording info
+  useEffect(() => {
+    const fetchRecordingInfo = async () => {
+      if (!roomId || !recordingId) return;
+      
+      try {
+        setLoading(true);
+        setError(null);
+        
+        const response = await fetch(`http://localhost:5000/api/recordings/download-info/${recordingId}`);
+        
+        if (!response.ok) {
+          throw new Error(`Failed to fetch recording info: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        
+        if (data.success && data.recording) {
+          setRecording(data.recording);
+        } else {
+          throw new Error(data.message || 'Invalid response format');
+        }
+      } catch (err) {
+        console.error('Error fetching recording info:', err);
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchRecordingInfo();
+  }, [roomId, recordingId]);
+  
+  // Handle download click
+  const handleDownload = async () => {
+    if (!recording) return;
+    
+    try {
+      setDownloadStatus('preparing');
+      
+      // Create a download link
+      const downloadUrl = `http://localhost:5000/api/recordings/download/${recordingId}`;
+      
+      // Use fetch to start the download process
+      const response = await fetch(downloadUrl);
+      
+      if (!response.ok) {
+        throw new Error(`Download failed: ${response.status}`);
+      }
+      
+      // Get the filename from Content-Disposition header or create a default one
+      const contentDisposition = response.headers.get('Content-Disposition');
+      let filename = `recording-${recordingId}.webm`;
+      
+      if (contentDisposition) {
+        const filenameMatch = contentDisposition.match(/filename="(.+)"/);
+        if (filenameMatch && filenameMatch[1]) {
+          filename = filenameMatch[1];
+        }
+      }
+      
+      // Convert the response to a blob
+      const blob = await response.blob();
+      
+      // Create a download link and trigger it
+      setDownloadStatus('downloading');
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      
+      // Clean up
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      
+      setDownloadStatus('complete');
+      
+      // Reset status after a delay
+      setTimeout(() => {
+        setDownloadStatus('idle');
+      }, 3000);
+    } catch (err) {
+      console.error('Error downloading recording:', err);
+      setError(err.message);
+      setDownloadStatus('error');
+    }
+  };
+  
+  if (loading) {
+    return (
+      <div className="p-4 bg-white rounded-lg shadow">
+        <div className="flex justify-center py-4">
+          <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-indigo-500"></div>
+        </div>
+      </div>
+    );
+  }
+  
+  if (error) {
+    return (
+      <div className="p-4 bg-white rounded-lg shadow">
+        <div className="text-red-500 mb-2">Error: {error}</div>
+        <button 
+          className="text-sm text-indigo-600 hover:text-indigo-700"
+          onClick={() => setError(null)}
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+  
+  if (!recording) {
+    return (
+      <div className="p-4 bg-white rounded-lg shadow">
+        <div className="text-gray-500 text-center">No recording found</div>
+      </div>
+    );
+  }
+  
+  return (
+    <div className="p-4 bg-white rounded-lg shadow">
+      <h3 className="font-medium text-lg mb-4">Download Recording</h3>
+      
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+        <div>
+          <p className="text-sm text-gray-500">Recording Details</p>
+          <p className="font-medium">{recording.userName}'s Recording</p>
+          <p className="text-sm">Duration: {formatDuration(recording.totalDuration)}</p>
+          <p className="text-sm">Recorded on: {formatDate(recording.startedAt)}</p>
+        </div>
+        <div>
+          <p className="text-sm text-gray-500">File Information</p>
+          <p className="font-medium">Chunks: {recording.chunkCount}</p>
+          <p className="text-sm">Total size: {formatFileSize(recording.totalSize)}</p>
+          {recording.mergedFileExists && (
+            <p className="text-sm">Merged file: {formatFileSize(recording.mergedFileSize)}</p>
+          )}
+        </div>
+      </div>
+      
+      <div className="flex flex-col sm:flex-row gap-3 items-center">
+        <button
+          onClick={handleDownload}
+          disabled={downloadStatus === 'preparing' || downloadStatus === 'downloading'}
+          className={`px-4 py-2 rounded-md text-white flex items-center justify-center w-full sm:w-auto ${
+            downloadStatus === 'preparing' || downloadStatus === 'downloading'
+              ? 'bg-gray-400 cursor-not-allowed'
+              : 'bg-indigo-600 hover:bg-indigo-700'
+          }`}
+        >
+          {downloadStatus === 'preparing' && (
+            <>
+              <div className="animate-spin rounded-full h-4 w-4 border-2 border-white mr-2"></div>
+              Preparing Download...
+            </>
+          )}
+          
+          {downloadStatus === 'downloading' && (
+            <>
+              <svg className="animate-pulse w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+              </svg>
+              Downloading...
+            </>
+          )}
+          
+          {downloadStatus === 'idle' && (
+            <>
+              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+              </svg>
+              Download Full Recording
+            </>
+          )}
+          
+          {downloadStatus === 'complete' && (
+            <>
+              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
+              </svg>
+              Download Complete
+            </>
+          )}
+          
+          {downloadStatus === 'error' && "Retry Download"}
+        </button>
+        
+        <div className="text-xs text-gray-500">
+          {recording.mergedFileExists 
+            ? "Download will start immediately" 
+            : "First download may take a few moments to process"}
+        </div>
+      </div>
+      
+      {downloadStatus === 'error' && (
+        <div className="mt-2 text-sm text-red-500">
+          {error || "An error occurred during download. Please try again."}
+        </div>
+      )}
+      
+      <div className="mt-4 text-xs text-gray-500">
+        <p>This will download a single merged video file containing all recorded chunks.</p>
+      </div>
+    </div>
+  );
+}

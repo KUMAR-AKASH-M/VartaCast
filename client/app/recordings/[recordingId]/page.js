@@ -1,0 +1,236 @@
+"use client";
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import DownloadRecordings from '../../../components/DownloadRecordings';
+import MultiTrackPlayer from '../../../components/MultiTrackPlayer';
+
+export default function RecordingDetailsPage({ params }) {
+  const { recordingId } = params;
+  const router = useRouter();
+  const [recording, setRecording] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  
+  // Fetch recording details
+  useEffect(() => {
+    const fetchRecording = async () => {
+      try {
+        // First we need to get the roomId for this recording
+        const infoResponse = await fetch(`http://localhost:5000/api/recordings/download-info/${recordingId}`);
+        
+        if (!infoResponse.ok) {
+          throw new Error(`Failed to fetch recording info: ${infoResponse.status}`);
+        }
+        
+        const infoData = await infoResponse.json();
+        
+        if (!infoData.success || !infoData.recording) {
+          throw new Error('Recording not found');
+        }
+        
+        const { roomId } = infoData.recording;
+        
+        // Now get the full recording details
+        const response = await fetch(`http://localhost:5000/api/recordings/${roomId}/${recordingId}`);
+        
+        if (!response.ok) {
+          throw new Error(`Failed to fetch recording: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        
+        if (data.success && data.recording) {
+          setRecording(data.recording);
+        } else {
+          throw new Error('Invalid recording data');
+        }
+      } catch (err) {
+        console.error('Error fetching recording:', err);
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    if (recordingId) {
+      fetchRecording();
+    }
+  }, [recordingId]);
+  
+  // Format time for display
+  const formatDuration = (ms) => {
+    if (!ms) return '00:00';
+    const totalSeconds = Math.floor(ms / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  };
+  
+  // Format date for display
+  const formatDate = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleString();
+  };
+  
+  if (loading) {
+    return (
+      <div className="container mx-auto p-4">
+        <div className="flex justify-center py-12">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-indigo-500"></div>
+        </div>
+      </div>
+    );
+  }
+  
+  if (error) {
+    return (
+      <div className="container mx-auto p-4">
+        <div className="bg-red-50 text-red-700 p-4 rounded-lg">
+          <h3 className="font-bold mb-2">Error</h3>
+          <p>{error}</p>
+          <div className="mt-4">
+            <button 
+              onClick={() => router.push('/recordings')}
+              className="text-indigo-600 hover:text-indigo-800"
+            >
+              &larr; Back to Recordings
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  
+  if (!recording) {
+    return (
+      <div className="container mx-auto p-8">
+        <div className="bg-red-900/30 border border-red-500/50 text-red-400 p-6 rounded-2xl shadow-xl max-w-lg mx-auto text-center">
+          <h3 className="font-bold text-xl text-white mb-2">Recording Not Found</h3>
+          <p>The requested recording could not be found or has been deleted.</p>
+          <div className="mt-6">
+            <Link href="/recordings" className="inline-block bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors">
+              Back to Recordings
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  
+  return (
+    <div className="container mx-auto py-8 px-4">
+      <div className="mb-6">
+        <Link href="/recordings" className="text-gray-400 hover:text-white transition-colors flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+            <path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" />
+          </svg>
+          Back to Recordings
+        </Link>
+      </div>
+      
+      <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mb-8 flex justify-between items-start">
+        <div>
+          <h1 className="text-3xl font-bold text-white mb-2">{recording.userName}'s Recording</h1>
+          <div className="flex items-center gap-4 text-sm text-gray-400">
+            <span className="flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd" /></svg>
+              {formatDate(recording.startedAt)}
+            </span>
+            <span className="flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" /></svg>
+              {formatDuration(recording.totalDuration)}
+            </span>
+            <span className="flex items-center gap-1 bg-gray-800 px-3 py-1 rounded-full text-indigo-300">
+              Room: {recording.roomId}
+            </span>
+          </div>
+        </div>
+        {recording.isMerged && (
+           <div className="bg-green-500/20 text-green-400 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border border-green-500/30">
+             Merged HD Video
+           </div>
+        )}
+      </div>
+      
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left column */}
+        <div className="col-span-2">
+          {/* Single video preview replaced with multi-track player when synced recordings exist */}
+          {recording.syncedRecordings && recording.syncedRecordings.length > 0 ? (
+            <MultiTrackPlayer 
+              recordingId={recordingId}
+              roomId={recording.roomId}
+              syncedRecordings={recording.syncedRecordings}
+            />
+          ) : (
+            <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
+              <h2 className="text-lg font-bold mb-4">Preview</h2>
+              
+              {recording.chunks && recording.chunks.length > 0 && (
+                <div className="aspect-video bg-black rounded-lg overflow-hidden border border-white/10">
+                  <video 
+                    controls
+                    className="w-full h-full"
+                    src={`http://localhost:5000/api/recordings/stream/${recording.roomId}/${recording.isMerged ? `${recordingId}_merged.webm` : recording.chunks[0].fileName}`}
+                  >
+                    Your browser does not support the video tag.
+                  </video>
+                </div>
+              )}
+            </div>
+          )}
+          
+          {recording.syncedRecordings && recording.syncedRecordings.length > 0 && (
+            <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mb-6">
+              <h2 className="text-xl font-bold text-white mb-4">Synchronized Recordings</h2>
+              
+              <div className="space-y-3">
+                {recording.syncedRecordings.map(sync => (
+                  <Link 
+                    href={`/recordings/${sync.id}`}
+                    key={sync.id}
+                    className="block p-4 border border-white/5 rounded-xl hover:bg-gray-800 transition-colors"
+                  >
+                    <div className="font-medium text-white">{sync.userName}'s Recording</div>
+                    <div className="text-sm text-gray-400 mt-1">
+                      {formatDuration(sync.totalDuration)} • {formatDate(sync.startedAt)}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        
+        {/* Right column */}
+        <div>
+          <DownloadRecordings 
+            roomId={recording.roomId} 
+            recordingId={recordingId} 
+          />
+          
+          <div className="mt-6 bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6">
+            <h2 className="text-xl font-bold text-white mb-4">Recording Chunks</h2>
+            
+            {recording.chunks && recording.chunks.length > 0 ? (
+              <div className="space-y-3 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
+                {recording.chunks.map((chunk, index) => (
+                  <div key={index} className="p-4 bg-gray-800/80 rounded-xl border border-white/5 flex justify-between items-center text-sm">
+                    <div className="font-medium text-white">Chunk {index + 1}</div>
+                    <div className="text-gray-400 font-mono">
+                      {formatDuration((chunk.endTime - chunk.startTime) / 1000)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-gray-500 text-center py-4">No chunks available</div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

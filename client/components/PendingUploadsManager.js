@@ -1,0 +1,124 @@
+"use client";
+
+import { useState, useEffect } from 'react';
+import { getUploadStats, retryChunk, retryRecording } from '../utils/uploadService';
+
+export default function PendingUploadsManager() {
+  const [stats, setStats] = useState(null);
+  const [isOpen, setIsOpen] = useState(false);
+
+  // Poll for upload stats
+  useEffect(() => {
+    const fetchStats = async () => {
+      const currentStats = await getUploadStats();
+      setStats(currentStats);
+    };
+
+    fetchStats();
+    
+    // Listen for custom upload events
+    const handleUploadEvent = () => {
+      fetchStats();
+    };
+
+    window.addEventListener('vartacast-upload', handleUploadEvent);
+    
+    // Poll every 5 seconds just in case
+    const interval = setInterval(fetchStats, 5000);
+
+    return () => {
+      window.removeEventListener('vartacast-upload', handleUploadEvent);
+      clearInterval(interval);
+    };
+  }, []);
+
+  if (!stats || (stats.pendingChunks === 0 && stats.incompleteRecordings === 0)) {
+    return null;
+  }
+
+  return (
+    <div className="fixed bottom-4 right-4 z-50">
+      {/* Minimized Bubble */}
+      {!isOpen && (
+        <button 
+          onClick={() => setIsOpen(true)}
+          className="bg-gray-900 border border-white/20 shadow-xl rounded-full px-4 py-2 flex items-center space-x-3 hover:bg-gray-800 transition-colors"
+        >
+          <div className="relative">
+            <svg className="w-5 h-5 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span className="absolute -top-1 -right-1 flex h-3 w-3">
+              {stats.isUploading ? (
+                <>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-orange-500"></span>
+                </>
+              ) : (
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+              )}
+            </span>
+          </div>
+          <span className="text-sm font-medium text-white">
+            {stats.pendingChunks} Pending Upload{stats.pendingChunks !== 1 ? 's' : ''}
+          </span>
+        </button>
+      )}
+
+      {/* Expanded Panel */}
+      {isOpen && (
+        <div className="bg-gray-900 border border-white/20 shadow-2xl rounded-2xl w-80 overflow-hidden flex flex-col">
+          <div className="bg-gray-800/50 px-4 py-3 border-b border-white/10 flex justify-between items-center">
+            <h3 className="text-sm font-semibold text-white">Upload Manager</h3>
+            <button onClick={() => setIsOpen(false)} className="text-gray-400 hover:text-white transition-colors">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          
+          <div className="p-4 max-h-96 overflow-y-auto">
+            {!stats.isOnline && (
+              <div className="bg-red-900/30 border border-red-500/30 rounded-lg p-3 mb-4 flex items-start space-x-2">
+                <svg className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <div className="text-sm text-red-200">
+                  <span className="font-semibold text-red-300 block">You are offline.</span>
+                  Uploads will automatically resume when you reconnect.
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              {stats.recordingStats.map((rec) => (
+                <div key={rec.id} className="bg-gray-800 rounded-lg p-3 border border-white/5">
+                  <div className="flex justify-between items-start mb-2">
+                    <div>
+                      <div className="text-xs text-gray-400 mb-0.5">Room: {rec.roomId}</div>
+                      <div className="text-sm font-medium text-gray-200">{rec.chunks} chunk{rec.chunks !== 1 ? 's' : ''} pending</div>
+                    </div>
+                    {stats.isOnline && !stats.isUploading && (
+                      <button 
+                        onClick={() => retryRecording(rec.id)}
+                        className="text-xs bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 px-2 py-1 rounded transition-colors"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                  
+                  {stats.isUploading && (
+                    <div className="mt-2 h-1.5 w-full bg-gray-700 rounded-full overflow-hidden">
+                      <div className="h-full bg-orange-500 rounded-full animate-pulse" style={{ width: '100%' }}></div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

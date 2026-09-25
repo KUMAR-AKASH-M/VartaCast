@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-inter: var(--font-inter);
+  --font-source-code: var(--font-source-code);
+}
+
+body {
+  @apply bg-gray-50;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  @apply font-inter;
+}
+
+code {
+  @apply font-source-code;
+}
+
+/* Optimize video rendering on slow connections */
+.filter-less-sharp {
+  image-rendering: optimizeSpeed;
+  filter: brightness(0.98);
+}
+
+/* Add network quality indicators */
+.network-quality-poor {
+  border: 2px solid #ef4444;
+}
+
+.network-quality-moderate {
+  border: 2px solid #f59e0b;
+}
+
+.network-quality-good {
+  border: 2px solid #10b981;
+}
+
+/* Fix for black screen issues */
+video {
+  object-fit: cover;
+  background-color: #000;
+  transform: translateZ(0); /* Hardware acceleration */
+}
+
+/* Force video element to refresh when visible */
+.video-force-refresh {
+  animation: refresh-frame 0.2s;
+}
+
+@keyframes refresh-frame {
+  0% { opacity: 0.99; }
+  100% { opacity: 1; }
+}
+
+/* Timeline editor styles */
+.timeline-container {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+  padding: 1rem 0;
+}
+
+.recording-item {
+  transition: box-shadow 0.2s ease;
+}
+
+.recording-item:hover {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  z-index: 10;
+}
+
+.recording-item.selected {
+  z-index: 20;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}

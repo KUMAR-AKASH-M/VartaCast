@@ -1,0 +1,116 @@
+const mongoose = require('mongoose');
+
+const RecordingChunkSchema = new mongoose.Schema({
+  chunkIndex: {
+    type: Number,
+    required: true
+  },
+  startTime: {
+    type: Number,  // milliseconds timestamp
+    required: true
+  },
+  endTime: {
+    type: Number,  // milliseconds timestamp
+    required: true
+  },
+  fileName: {
+    type: String,
+    required: true
+  },
+  filePath: {
+    type: String,
+    required: true
+  },
+  fileSize: {
+    type: Number,
+    default: 0
+  },
+  mimeType: {
+    type: String,
+    default: 'video/webm'
+  },
+  uploaded: {
+    type: Boolean,
+    default: false
+  },
+  uploadedAt: {
+    type: Date
+  }
+});
+
+const RecordingSchema = new mongoose.Schema({
+  _id: {
+    type: String,
+    required: true
+  },
+  roomId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  userId: {
+    type: String,
+    required: true
+  },
+  userName: {
+    type: String,
+    default: 'Anonymous'
+  },
+  mediaType: {
+    type: String,
+    enum: ['audio', 'video', 'audio-video'],
+    default: 'audio-video'
+  },
+  startedAt: {
+    type: Date,
+    default: Date.now
+  },
+  finishedAt: {
+    type: Date
+  },
+  isComplete: {
+    type: Boolean,
+    default: false
+  },
+  totalDuration: {
+    type: Number,
+    default: 0
+  },
+  totalSize: {
+    type: Number,
+    default: 0
+  },
+  mimeType: {
+    type: String,
+    default: 'video/webm'
+  },
+  isMerged: {
+    type: Boolean,
+    default: false
+  },
+  mergedFilePath: {
+    type: String
+  },
+  chunks: [RecordingChunkSchema],
+  transcript: {
+    type: [{
+      text: String,
+      start: Number,
+      end: Number
+    }],
+    default: null
+  },
+  showNotes: {
+    type: String,
+    default: null
+  },
+  metadata: {
+    type: mongoose.Schema.Types.Mixed,
+    default: {}
+  }
+});
+
+// Create an index for faster lookups
+RecordingSchema.index({ roomId: 1, userId: 1, startedAt: -1 });
+
+module.exports = mongoose.model('Recording', RecordingSchema);
