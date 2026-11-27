@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const util = require('util');
-const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 const OpenAI = require('openai');
 
 const openai = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null;
@@ -20,12 +20,9 @@ async function extractAudio(videoPath) {
   }
 
   console.log(`Extracting audio from ${videoPath} to ${audioPath}...`);
-  // -y overwrites without asking
-  // -q:a 0 sets VBR quality to highest
-  const command = `ffmpeg -y -i "${videoPath}" -q:a 0 -map a "${audioPath}"`;
-  
   try {
-    await execPromise(command);
+    // Use execFile with arguments array to avoid shell injection (S-B7)
+    await execFilePromise('ffmpeg', ['-y', '-i', videoPath, '-q:a', '0', '-map', 'a', audioPath]);
     return audioPath;
   } catch (error) {
     console.error('Failed to extract audio:', error);

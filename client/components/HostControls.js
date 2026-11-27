@@ -187,7 +187,7 @@ export default function HostControls({
         <div className="mt-4 border-t border-indigo-100 pt-4">
           <h4 className="font-medium text-sm mb-2">Participant Controls</h4>
           <div className="space-y-2 max-h-60 overflow-y-auto">
-            {participants.filter(p => p.socketId !== socket.id).map((participant) => (
+            {participants.filter(p => (p.id || p.socketId) !== socket.id).map((participant) => (
               <div key={participant.id || participant.socketId} className="bg-white p-2 rounded-md border border-gray-200 flex items-center justify-between">
                 <div>
                   <div className="font-medium text-sm">{participant.name}</div>
@@ -222,7 +222,7 @@ export default function HostControls({
               </div>
             ))}
             
-            {participants.filter(p => p.socketId !== socket.id).length === 0 && (
+            {participants.filter(p => (p.id || p.socketId) !== socket.id).length === 0 && (
               <div className="text-center py-2 text-sm text-gray-500">
                 No other participants in this room
               </div>

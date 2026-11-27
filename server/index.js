@@ -15,9 +15,9 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
-const { exec, execSync } = require('child_process');
+const { execFile, execSync } = require('child_process');
 const util = require('util');
-const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 require('dotenv').config();
 
 // Import models
@@ -46,22 +46,63 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Unified helper for merged file path (S-B4)
+// Path sanitization helpers (S-B6)
+function sanitizeId(id) {
+  if (typeof id !== 'string') return '';
+  return id.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+function sanitizeFileName(name) {
+  if (typeof name !== 'string') return '';
+  return path.basename(name).replace(/[^a-zA-Z0-9_.-]/g, '');
+}
+
+function isSafePath(baseDir, targetPath) {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(targetPath);
+  return resolvedTarget.startsWith(resolvedBase + path.sep) || resolvedTarget === resolvedBase;
+}
+
+// Unified helper for merged file path (S-B4, S-B6)
 function getMergedFilePath(roomId, recordingId) {
-  const roomDir = path.join(uploadsDir, roomId);
+  const safeRoomId = sanitizeId(roomId) || 'default';
+  const safeRecordingId = sanitizeId(recordingId);
+  const roomDir = path.join(uploadsDir, safeRoomId);
   if (!fs.existsSync(roomDir)) {
     fs.mkdirSync(roomDir, { recursive: true });
   }
-  return path.join(roomDir, `${recordingId}_merged.webm`);
+  const mergedPath = path.join(roomDir, `${safeRecordingId}_merged.webm`);
+  if (!isSafePath(uploadsDir, mergedPath)) {
+    throw new Error('Invalid path traversal detected');
+  }
+  return mergedPath;
 }
 
-// Configure multer storage
+// Optional Auth guard middleware for public deployments (S-B7)
+const optionalAuthGuard = (req, res, next) => {
+  const apiSecret = process.env.API_SECRET;
+  if (apiSecret) {
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : req.headers['x-api-key'];
+    if (token !== apiSecret) {
+      return res.status(401).json({ success: false, message: 'Unauthorized: Valid API key or token required' });
+    }
+  }
+  next();
+};
+
+app.use('/api/recordings', optionalAuthGuard);
+
+// Configure multer storage with path sanitization (S-B6)
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    const { roomId } = req.body;
-    const uploadDir = path.join(uploadsDir, roomId || 'default');
+    const safeRoomId = sanitizeId(req.body?.roomId) || 'default';
+    const uploadDir = path.join(uploadsDir, safeRoomId);
     
-    // Create room-specific directory if it doesn't exist
+    if (!isSafePath(uploadsDir, uploadDir)) {
+      return cb(new Error('Invalid destination directory'));
+    }
+    
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -69,8 +110,8 @@ const storage = multer.diskStorage({
     cb(null, uploadDir);
   },
   filename: function (req, file, cb) {
-    // Preserve original filename or create a unique one
-    const fileName = file.originalname || `${Date.now()}-${Math.random().toString(36).substring(2, 15)}.webm`;
+    const original = file.originalname ? sanitizeFileName(file.originalname) : '';
+    const fileName = original || `${Date.now()}-${Math.random().toString(36).substring(2, 15)}.webm`;
     cb(null, fileName);
   }
 });
@@ -449,37 +490,6 @@ io.on('connection', (socket) => {
   });
 });
 
-// File upload endpoint for recordings
-app.post('/api/recordings/upload', express.raw({ limit: '500mb', type: 'application/octet-stream' }), async (req, res) => {
-  try {
-    const { roomId, userId, fileName } = req.query;
-    
-    if (!roomId || !userId || !fileName) {
-      return res.status(400).json({ error: 'Missing required parameters' });
-    }
-    
-    const filePath = path.join(uploadsDir, `${roomId}-${userId}-${fileName}`);
-    
-    // Save file to disk
-    fs.writeFileSync(filePath, req.body);
-    
-    // Save recording metadata to database
-    const recording = new Recording({
-      roomId,
-      userId,
-      fileName,
-      filePath
-    });
-    
-    await recording.save();
-    
-    res.status(201).json({ message: 'Recording saved successfully' });
-  } catch (error) {
-    console.error('Error saving recording:', error);
-    res.status(500).json({ error: 'Failed to save recording' });
-  }
-});
-
 // API endpoint for chunked recording uploads
 app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
   try {
@@ -534,7 +544,9 @@ app.post('/api/recordings/metadata', async (req, res) => {
       _id: recordingId
     });
     
-    const filePath = path.join(uploadsDir, roomId, fileName);
+    const safeRoomId = sanitizeId(roomId);
+    const safeFileName = sanitizeFileName(fileName);
+    const filePath = path.join(uploadsDir, safeRoomId, safeFileName);
     
     if (!recording) {
       recording = new Recording({
@@ -869,23 +881,26 @@ app.get('/api/recordings/download/:recordingId', async (req, res) => {
       });
     }
     
-    const roomDir = path.join(uploadsDir, recording.roomId);
+    const safeRoomId = sanitizeId(recording.roomId);
+    const roomDir = path.join(uploadsDir, safeRoomId);
     if (!fs.existsSync(roomDir)) {
       fs.mkdirSync(roomDir, { recursive: true });
     }
 
-    const chunkListPath = path.join(roomDir, `${recordingId}-chunks.txt`);
+    const chunkListPath = path.join(roomDir, `${sanitizeId(recordingId)}-chunks.txt`);
     const chunkList = recording.chunks
       .sort((a, b) => a.chunkIndex - b.chunkIndex)
-      .map(chunk => `file '${chunk.filePath}'`)
+      .map(chunk => {
+        const safeName = sanitizeFileName(chunk.fileName);
+        return `file '${safeName}'`;
+      })
       .join('\n');
     
     fs.writeFileSync(chunkListPath, chunkList);
     
     try {
-      const ffmpegCommand = `ffmpeg -f concat -safe 0 -i "${chunkListPath}" -c copy -y "${mergedFilePath}"`;
-      console.log(`Executing: ${ffmpegCommand}`);
-      await execPromise(ffmpegCommand);
+      // Use execFile to avoid shell command injection (S-B7)
+      await execFilePromise('ffmpeg', ['-f', 'concat', '-safe', '0', '-i', chunkListPath, '-c', 'copy', '-y', mergedFilePath]);
       
       if (fs.existsSync(chunkListPath)) {
         fs.unlinkSync(chunkListPath);
@@ -1082,13 +1097,14 @@ app.post('/api/recordings/shownotes/:recordingId', async (req, res) => {
   }
 });
 
-// Serve recording chunks for playback
+// Serve recording chunks for playback with path sanitization (S-B6)
 app.get('/api/recordings/stream/:roomId/:fileName', (req, res) => {
   try {
-    const { roomId, fileName } = req.params;
-    const filePath = path.join(uploadsDir, roomId, fileName);
+    const safeRoomId = sanitizeId(req.params.roomId);
+    const safeFileName = sanitizeFileName(req.params.fileName);
+    const filePath = path.join(uploadsDir, safeRoomId, safeFileName);
     
-    if (!fs.existsSync(filePath)) {
+    if (!isSafePath(uploadsDir, filePath) || !fs.existsSync(filePath)) {
       return res.status(404).json({
         success: false,
         message: 'Recording file not found'

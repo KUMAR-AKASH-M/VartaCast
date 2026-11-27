@@ -75,6 +75,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("user-left");
     socket.off("pong");
     socket.off("chat-message");
+    socket.off("room-error");
   }, []);
 
     // Get media constraints based on quality setting and device selection
@@ -336,6 +337,14 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("user-left");
     socket.off("pong");
     socket.off("chat-message");
+    socket.off("room-error");
+
+    // Handle room error (C-B19)
+    socket.on("room-error", ({ message }) => {
+      console.error("Room error:", message);
+      setConnectionStatus(message || "Error joining room");
+      setIsConnected(false);
+    });
 
     // When a new user joins
     socket.on("user-joined", ({ id, name }) => {

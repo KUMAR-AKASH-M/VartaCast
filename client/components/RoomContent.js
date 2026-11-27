@@ -193,24 +193,32 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     }
   }, [recording, highQualityStream, screenStream]);
   
-  // Stop recording and finalize
+  // Stop recording and finalize - wait for last chunk upload and compute duration from timestamps (C-B7)
   const handleStopRecording = useCallback(async () => {
     console.log("Stop recording clicked");
     
     try {
-      recording.stopRecording();
+      const stopResult = await recording.stopRecording();
+      const recId = recording.recordingId || stopResult?.recordingId;
       
       // Complete the recording on server
-      if (recording.recordingId) {
+      if (recId) {
+        const totalDuration = stopResult?.totalDuration || (
+          recording.chunks && recording.chunks.length > 0
+            ? Math.max(...recording.chunks.map(c => c.endTime)) - Math.min(...recording.chunks.map(c => c.startTime))
+            : 0
+        );
+        const totalSize = stopResult?.totalSize || recording.recordingStats?.totalSize || 0;
+
         await completeRecording(
-          recording.recordingId,
+          recId,
           roomId,
           userId,
-          recording.recordingStats?.totalDuration || 0,
-          recording.recordingStats?.totalSize || 0
+          totalDuration,
+          totalSize
         );
         
-        console.log('Recording completed and finalized on server');
+        console.log('Recording completed and finalized on server with duration:', totalDuration);
       }
       
       // Reset upload progress

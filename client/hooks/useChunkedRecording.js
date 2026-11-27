@@ -44,6 +44,8 @@ export default function useChunkedRecording(stream, {
   const chunkIndexRef = useRef(0);
   const chunkStartTimeRef = useRef(0);
   const recordingStartTimeRef = useRef(0);
+  const chunksRef = useRef([]);
+  const pendingUploadsRef = useRef([]);
 
   // Get supported MIME type for recording
   const getSupportedMimeType = useCallback(() => {
@@ -172,6 +174,7 @@ export default function useChunkedRecording(stream, {
           
           // Add to chunks array
           setChunks(prevChunks => [...prevChunks, chunkInfo]);
+          chunksRef.current.push(chunkInfo);
           
           // Update stats
           setRecordingStats(prev => ({
@@ -202,11 +205,12 @@ export default function useChunkedRecording(stream, {
               data: blob
             };
             
-            // Attempt upload, handle failures
-            onChunkReady(chunkInfo).catch(error => {
+            // Attempt upload, track pending upload promise (C-B7), handle failures
+            const uploadPromise = Promise.resolve(onChunkReady(chunkInfo)).catch(error => {
               console.error(`Upload failed for chunk ${chunkId}, queueing for retry`, error);
               queueChunkForRetry(chunkWithData);
             });
+            pendingUploadsRef.current.push(uploadPromise);
           }
           
           // Increment chunk index for next chunk
@@ -264,6 +268,8 @@ export default function useChunkedRecording(stream, {
       
       // Reset chunks if starting a new recording
       setChunks([]);
+      chunksRef.current = [];
+      pendingUploadsRef.current = [];
       setRecordingStats({
         totalSize: 0,
         chunkCount: 0,
@@ -286,13 +292,8 @@ export default function useChunkedRecording(stream, {
     }
   }, [stream, startNewChunk, highQuality]);
 
-  // Stop recording
-  const stopRecording = useCallback(() => {
-    // Stop current chunk recording
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-    }
-    
+  // Stop recording - wait for the last chunk upload and compute duration from chunk timestamps (C-B7)
+  const stopRecording = useCallback(async () => {
     // Clear timers
     if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -303,12 +304,53 @@ export default function useChunkedRecording(stream, {
       clearTimeout(chunkTimerRef.current);
       chunkTimerRef.current = null;
     }
-    
+
+    // Stop current chunk recording and wait for onstop
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      await new Promise((resolve) => {
+        const recorder = mediaRecorderRef.current;
+        const origOnStop = recorder.onstop;
+        recorder.onstop = (e) => {
+          try {
+            if (origOnStop) origOnStop(e);
+          } finally {
+            resolve();
+          }
+        };
+        recorder.stop();
+      });
+    }
+
+    // Wait for all chunk uploads including the final chunk to complete (C-B7)
+    if (pendingUploadsRef.current.length > 0) {
+      await Promise.all(pendingUploadsRef.current);
+    }
+
+    // Compute duration from chunk timestamps instead of missing totalDuration field (C-B7)
+    const allChunks = chunksRef.current;
+    let totalDuration = 0;
+    let totalSize = 0;
+    if (allChunks.length > 0) {
+      const minStart = Math.min(...allChunks.map(c => c.startTime));
+      const maxEnd = Math.max(...allChunks.map(c => c.endTime));
+      totalDuration = maxEnd - minStart;
+      totalSize = allChunks.reduce((acc, c) => acc + (c.size || 0), 0);
+    } else if (recordingStartTimeRef.current) {
+      totalDuration = Date.now() - recordingStartTimeRef.current;
+    }
+
     // Update recording status
     setIsRecording(false);
     isRecordingRef.current = false;
     setCurrentChunk(null);
-    
+
+    return {
+      recordingId: recordingIdRef.current,
+      totalDuration,
+      totalSize,
+      chunkCount: allChunks.length,
+      chunks: allChunks
+    };
   }, []);
 
   // Mark a chunk as uploaded

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { formatDuration, formatDate, formatFileSize } from '../utils/formatters';
 
 export default function DownloadRecordings({ roomId, recordingId }) {
   const [recording, setRecording] = useState(null);
@@ -8,31 +9,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
   const [error, setError] = useState(null);
   const [downloadStatus, setDownloadStatus] = useState('idle'); // idle, preparing, downloading, complete, error
   
-  // Format time for display (mm:ss)
-  const formatDuration = (ms) => {
-    if (!ms) return '00:00';
-    const totalSeconds = Math.floor(ms / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-  };
-  
-  // Format file size for display
-  const formatFileSize = (bytes) => {
-    if (bytes === 0) return '0 Bytes';
-    
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
-  
-  // Format date for display
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    return date.toLocaleString();
-  };
+
   
   // Fetch recording info
   useEffect(() => {

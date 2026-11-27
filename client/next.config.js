@@ -20,6 +20,9 @@ const nextConfig = {
       fs: false,
       net: false,
       tls: false,
+      bufferutil: false,
+      'utf-8-validate': false,
+      'supports-color': false,
     };
     
     return config;

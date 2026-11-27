@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DownloadRecordings from '../../../components/DownloadRecordings';
 import MultiTrackPlayer from '../../../components/MultiTrackPlayer';
+import { formatDuration, formatDate } from '../../../utils/formatters';
 
 export default function RecordingDetailsPage({ params }) {
   const { recordingId } = params;
@@ -59,20 +60,7 @@ export default function RecordingDetailsPage({ params }) {
     }
   }, [recordingId]);
   
-  // Format time for display
-  const formatDuration = (ms) => {
-    if (!ms) return '00:00';
-    const totalSeconds = Math.floor(ms / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-  };
-  
-  // Format date for display
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    return date.toLocaleString();
-  };
+
   
   if (loading) {
     return (
@@ -168,17 +156,15 @@ export default function RecordingDetailsPage({ params }) {
             <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
               <h2 className="text-lg font-bold mb-4">Preview</h2>
               
-              {recording.chunks && recording.chunks.length > 0 && (
-                <div className="aspect-video bg-black rounded-lg overflow-hidden border border-white/10">
-                  <video 
-                    controls
-                    className="w-full h-full"
-                    src={`http://localhost:5000/api/recordings/stream/${recording.roomId}/${recording.isMerged ? `${recordingId}_merged.webm` : recording.chunks[0].fileName}`}
-                  >
-                    Your browser does not support the video tag.
-                  </video>
-                </div>
-              )}
+              <div className="aspect-video bg-black rounded-lg overflow-hidden border border-white/10">
+                <video 
+                  controls
+                  className="w-full h-full"
+                  src={`http://localhost:5000/api/recordings/stream/${recording.roomId}/${recordingId}_merged.webm`}
+                >
+                  Your browser does not support the video tag.
+                </video>
+              </div>
             </div>
           )}
           
@@ -220,7 +206,7 @@ export default function RecordingDetailsPage({ params }) {
                   <div key={index} className="p-4 bg-gray-800/80 rounded-xl border border-white/5 flex justify-between items-center text-sm">
                     <div className="font-medium text-white">Chunk {index + 1}</div>
                     <div className="text-gray-400 font-mono">
-                      {formatDuration((chunk.endTime - chunk.startTime) / 1000)}
+                      {formatDuration(chunk.endTime - chunk.startTime)}
                     </div>
                   </div>
                 ))}

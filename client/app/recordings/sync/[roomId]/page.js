@@ -278,7 +278,7 @@ export default function SyncPage({ params }) {
                   data-recording-id={recording.id}
                   className="w-full aspect-video object-cover bg-black"
                   controls={!currentPlayback}
-                  src={`http://localhost:5000/api/recordings/stream/${recording.roomId}/${recording.chunks[0].fileName}`}
+                  src={`http://localhost:5000/api/recordings/stream/${recording.roomId}/${recording.id}_merged.webm`}
                 />
                 
                 {timeOffsets[recording.id] !== undefined && (

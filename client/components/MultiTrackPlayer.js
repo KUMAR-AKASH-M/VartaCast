@@ -65,7 +65,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
             name: 'Main Recording',
             participantName: recording.userName || 'Anonymous',
             type: 'video',
-            url: `http://localhost:5000/api/recordings/stream/${recording.roomId}/${recording.chunks[0].fileName}`,
+            url: `http://localhost:5000/api/recordings/stream/${recording.roomId}/${recording.id || recordingId}_merged.webm`,
             initialVolume: 1,
             isMain: true
           });
@@ -88,7 +88,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
                   name: 'Synced Recording',
                   participantName: sync.userName || 'Anonymous',
                   type: 'video',
-                  url: `http://localhost:5000/api/recordings/stream/${roomId}/${syncData.recording.chunks[0].fileName}`,
+                  url: `http://localhost:5000/api/recordings/stream/${roomId}/${sync.id}_merged.webm`,
                   initialVolume: 0.8, // Slightly lower volume for synced tracks
                   isMain: false
                 });

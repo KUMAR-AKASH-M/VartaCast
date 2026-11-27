@@ -1,4 +1,3 @@
-import { Inter, Source_Code_Pro } from "next/font/google";
 import "./globals.css";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -6,20 +5,6 @@ import dynamic from "next/dynamic";
 // Dynamically import PendingUploads to ensure it only runs on client
 const PendingUploads = dynamic(() => import('../components/PendingUploadsManager'), {
   ssr: false,
-});
-
-// Load Inter font for regular text
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-// Load Source Code Pro for monospace text
-const sourceCodePro = Source_Code_Pro({
-  variable: "--font-source-code",
-  subsets: ["latin"],
-  display: "swap",
 });
 
 export const metadata = {
@@ -30,7 +15,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${sourceCodePro.variable} antialiased bg-gray-900 text-gray-100 min-h-screen flex flex-col`}>
+      <body className="antialiased bg-gray-900 text-gray-100 min-h-screen flex flex-col">
         <header className="fixed top-0 w-full z-50 bg-black/30 backdrop-blur-lg border-b border-white/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between items-center h-16">

@@ -34,9 +34,8 @@ async function mergeChunks(roomId, recordingId) {
     // Create concat file for FFmpeg
     let concatList = '';
     for (const chunk of sortedChunks) {
-      // ffmpeg expects relative paths or safe absolute paths
-      // Using relative paths to the roomDir
-      concatList += `file '${chunk.fileName}'\n`;
+      const safeChunkName = path.basename(chunk.fileName).replace(/'/g, "'\\''");
+      concatList += `file '${safeChunkName}'\n`;
     }
     
     fs.writeFileSync(concatFilePath, concatList);

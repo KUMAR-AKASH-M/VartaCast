@@ -2,21 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-
-// Use internal formatting functions instead of importing the utilities that don't exist yet
-function formatDuration(ms) {
-  if (!ms) return '00:00';
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-}
-
-function formatDate(dateString) {
-  if (!dateString) return '';
-  const date = new Date(dateString);
-  return date.toLocaleString();
-}
+import { formatDuration, formatDate } from '../../utils/formatters';
 
 export default function RecordingsPage() {
   const [rooms, setRooms] = useState([]);
