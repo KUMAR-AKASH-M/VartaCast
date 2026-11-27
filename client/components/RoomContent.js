@@ -20,7 +20,7 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     connectionStatus,
     reconnectAttempt,
     localStream,
-    remoteStream,
+    remoteStreams,
     screenStream,
     participants,
     isMuted,
@@ -360,7 +360,7 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
       {/* Video streams */}
       <VideoArea 
         localStream={localStream}
-        remoteStream={remoteStream}
+        remoteStreams={remoteStreams}
         userName={userName}
         participants={participants}
         socketId={socket.id}
@@ -433,3 +433,4 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     </div>
   );
 }
+
