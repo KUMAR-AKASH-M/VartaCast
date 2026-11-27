@@ -247,7 +247,7 @@ io.on('connection', (socket) => {
       const { answer, target } = payload;
       if (!answer || !target) return;
       console.log(`Relaying answer from ${socket.id} to ${target}`);
-      io.to(target).emit('answer', { answer });
+      io.to(target).emit('answer', { answer, sender: socket.id });
     } catch (err) {
       console.error('Error in answer handler:', err);
     }
