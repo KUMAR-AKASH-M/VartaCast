@@ -6,11 +6,15 @@ import socket from '../utils/socket';
 export default function useWebRTC(roomId, userName, deviceSettings = {}) {
   // Refs for media elements
   const localStreamRef = useRef(null);
-  const remoteStreamRef = useRef(null);
+  // One peer connection and one remote stream per participant (mesh).
+  // Both maps are keyed by the peer's socket id.
+  const peerConnectionsRef = useRef(new Map());
+  const remoteStreamsRef = useRef(new Map());
+  // First peer connection, kept for the network-quality hook which reads a
+  // single connection's stats. Updated whenever the map changes.
   const peerConnectionRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
-  const remotePeerIdRef = useRef(null);
   
   // Connection status states
   const [isConnected, setIsConnected] = useState(false);
@@ -36,6 +40,10 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     hostOnlyChat: false
   });
   const [hostCommands, setHostCommands] = useState([]);
+
+  // Remote streams, one entry per connected peer: { peerId, stream }.
+  // Kept in state (not just a ref) so VideoArea re-renders as peers join.
+  const [remoteStreams, setRemoteStreams] = useState([]);
   
   // Generate a consistent device ID for host persistence safely without breaking SSR
   const getDeviceId = useCallback(() => {
@@ -54,18 +62,64 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     setDeviceId(getDeviceId());
   }, [getDeviceId]);
 
+  // Keep peerConnectionRef pointing at the first live peer connection.
+  const updatePrimaryConnection = useCallback(() => {
+    const first = peerConnectionsRef.current.values().next();
+    peerConnectionRef.current = first.done ? null : first.value;
+  }, []);
+
+  const setRemoteStream = useCallback((peerId, stream) => {
+    remoteStreamsRef.current.set(peerId, stream);
+    setRemoteStreams(prev => {
+      const next = prev.filter(s => s.peerId !== peerId);
+      next.push({ peerId, stream });
+      return next;
+    });
+  }, []);
+
+  const removeRemoteStream = useCallback((peerId) => {
+    remoteStreamsRef.current.delete(peerId);
+    setRemoteStreams(prev => prev.filter(s => s.peerId !== peerId));
+  }, []);
+
+  // Close and forget one peer's connection and stream. Other peers untouched.
+  const closePeerConnection = useCallback((peerId) => {
+    const pc = peerConnectionsRef.current.get(peerId);
+    if (pc) {
+      try { pc.close(); } catch (e) { /* already closed */ }
+      peerConnectionsRef.current.delete(peerId);
+    }
+    removeRemoteStream(peerId);
+    updatePrimaryConnection();
+  }, [removeRemoteStream, updatePrimaryConnection]);
+
+  // Replace the outgoing video track on every peer connection (camera
+  // re-acquire, screen share start/stop). The old code only replaced it on
+  // the one connection, so other peers kept seeing the old track.
+  const replaceVideoTrackOnAllPeers = useCallback((newVideoTrack) => {
+    for (const pc of peerConnectionsRef.current.values()) {
+      const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+      if (sender) {
+        sender.replaceTrack(newVideoTrack).catch(err => {
+          console.error('Error replacing video track:', err);
+        });
+      }
+    }
+  }, []);
+
   // Clean up all resources
   const cleanupResources = useCallback(() => {
     // Stop all media tracks
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(track => track.stop());
     }
-    
-    // Close peer connection
-    if (peerConnectionRef.current) {
-      peerConnectionRef.current.close();
+
+    // Close every peer connection and forget every remote stream
+    for (const peerId of [...peerConnectionsRef.current.keys()]) {
+      closePeerConnection(peerId);
     }
-    
+    setRemoteStreams([]);
+
     // Remove all socket listeners to prevent memory leaks
     socket.off("user-joined");
     socket.off("offer");
@@ -76,7 +130,12 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("pong");
     socket.off("chat-message");
     socket.off("room-error");
-  }, []);
+    socket.off("disconnect");
+    socket.off("host-command");
+    socket.off("participant-updated");
+    socket.off("participant-kicked");
+    socket.off("room-settings-updated");
+  }, [closePeerConnection]);
 
     // Get media constraints based on quality setting and device selection
     const getMediaConstraints = useCallback((forcedQuality) => {
@@ -130,49 +189,55 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       return qualities[activeQuality] || qualities.medium;
     }, [videoQuality, deviceSettings]);
 
-  // Apply bandwidth restrictions based on quality
-  const applyBandwidthConstraints = useCallback(async () => {
-    if (!peerConnectionRef.current) return;
-    
-    try {
-      const senders = peerConnectionRef.current.getSenders();
-      const videoSender = senders.find(sender => 
-        sender.track && sender.track.kind === 'video'
-      );
-      
-      if (!videoSender) return;
-      
-      const parameters = videoSender.getParameters();
-      if (!parameters.encodings) {
-        parameters.encodings = [{}];
+  // Apply bandwidth restrictions based on quality. With no argument it
+  // applies to every peer connection; pass one pc to target just that peer.
+  const applyBandwidthConstraints = useCallback(async (targetPc) => {
+    const pcs = targetPc ? [targetPc] : [...peerConnectionsRef.current.values()];
+    for (const pc of pcs) {
+      try {
+        const senders = pc.getSenders();
+        const videoSender = senders.find(sender =>
+          sender.track && sender.track.kind === 'video'
+        );
+
+        if (!videoSender) continue;
+
+        const parameters = videoSender.getParameters();
+        if (!parameters.encodings) {
+          parameters.encodings = [{}];
+        }
+
+        // Set bitrate limits based on quality
+        const maxBitrates = {
+          low: 150000,    // 150kbps
+          medium: 500000, // 500kbps
+          high: 2500000   // 2.5Mbps
+        };
+
+        parameters.encodings[0].maxBitrate = maxBitrates[videoQuality];
+
+        // Apply the changes
+        await videoSender.setParameters(parameters);
+        console.log(`Applied ${videoQuality} bandwidth constraints: ${maxBitrates[videoQuality] / 1000}kbps`);
+      } catch (e) {
+        console.error('Failed to apply bandwidth constraints:', e);
       }
-      
-      // Set bitrate limits based on quality
-      const maxBitrates = {
-        low: 150000,    // 150kbps
-        medium: 500000, // 500kbps
-        high: 2500000   // 2.5Mbps
-      };
-      
-      parameters.encodings[0].maxBitrate = maxBitrates[videoQuality];
-      
-      // Apply the changes
-      await videoSender.setParameters(parameters);
-      console.log(`Applied ${videoQuality} bandwidth constraints: ${maxBitrates[videoQuality] / 1000}kbps`);
-    } catch (e) {
-      console.error('Failed to apply bandwidth constraints:', e);
     }
   }, [videoQuality]);
 
-  // Create peer connection with optimized settings
+  // Create a peer connection to one participant. Each peer gets its own
+  // connection; creating one must never close another peer's connection
+  // (the old code closed peerConnectionRef, which is why a third joiner
+  // broke the existing call).
   const createPeerConnection = useCallback((isInitiator, targetId) => {
-    console.log(`Creating peer connection, initiator: ${isInitiator}`);
-    
-    // Close any existing connection
-    if (peerConnectionRef.current) {
-      peerConnectionRef.current.close();
+    console.log(`Creating peer connection to ${targetId}, initiator: ${isInitiator}`);
+
+    // Close any existing connection to THIS peer only
+    const existing = peerConnectionsRef.current.get(targetId);
+    if (existing) {
+      try { existing.close(); } catch (e) { /* already closed */ }
     }
-    
+
     // Create RTCPeerConnection with optimized STUN/TURN servers
     const pc = new RTCPeerConnection({
       iceServers: [
@@ -195,25 +260,26 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       iceTransportPolicy: 'all',
       bundlePolicy: 'max-bundle'
     });
-    peerConnectionRef.current = pc;
+    peerConnectionsRef.current.set(targetId, pc);
+    updatePrimaryConnection();
 
     // Track connection state changes
     pc.onconnectionstatechange = () => {
-      console.log("Connection state changed:", pc.connectionState);
+      console.log(`Connection state changed for ${targetId}:`, pc.connectionState);
       setConnectionStatus(`Connection: ${pc.connectionState}`);
-      
+
       // Apply bandwidth constraints when connected
       if (pc.connectionState === 'connected') {
-        applyBandwidthConstraints();
+        applyBandwidthConstraints(pc);
       }
     };
 
     pc.oniceconnectionstatechange = () => {
-      console.log("ICE connection state changed:", pc.iceConnectionState);
-      
+      console.log(`ICE connection state changed for ${targetId}:`, pc.iceConnectionState);
+
       // Handle ICE connection failures
       if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
-        console.warn("ICE connection failed or disconnected, may need to restart");
+        console.warn(`ICE connection to ${targetId} failed or disconnected, may need to restart`);
       }
     };
 
@@ -235,11 +301,10 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       console.warn("Local stream not available when creating peer connection");
     }
 
-    // Handle incoming tracks (remote stream)
+    // Handle incoming tracks (remote stream for this peer)
     pc.ontrack = (event) => {
-      console.log("Got remote track:", event.streams[0].id);
-      remoteStreamRef.current = event.streams[0];
-      setParticipants(prev => [...prev]); // Force re-render
+      console.log(`Got remote track from ${targetId}:`, event.streams[0].id);
+      setRemoteStream(targetId, event.streams[0]);
     };
 
     // ICE candidate handling
@@ -281,7 +346,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
         setConnectionStatus(`Offer error: ${err.message}`);
       });
     }
-  }, [applyBandwidthConstraints, reconnectAttempt, videoQuality]);
+  }, [applyBandwidthConstraints, reconnectAttempt, videoQuality, setRemoteStream, updatePrimaryConnection]);
 
   // Optimize SDP for slow networks
   const optimizeSdpForSlowNetwork = useCallback((sdp, quality) => {
@@ -338,6 +403,11 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("pong");
     socket.off("chat-message");
     socket.off("room-error");
+    socket.off("disconnect");
+    socket.off("host-command");
+    socket.off("participant-updated");
+    socket.off("participant-kicked");
+    socket.off("room-settings-updated");
 
     // Handle room error (C-B19)
     socket.on("room-error", ({ message }) => {
@@ -346,19 +416,19 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       setIsConnected(false);
     });
 
-    // When a new user joins
+    // When a new user joins: every existing peer offers to the newcomer, so
+    // a room of N ends up with a connection between every pair (mesh).
     socket.on("user-joined", ({ id, name }) => {
       console.log(`User joined: ${name || 'Anonymous'} (${id})`);
       setConnectionStatus(`${name || 'Someone'} joined. Establishing connection...`);
-      
-      // Store the remote peer ID for potential reconnection
-      remotePeerIdRef.current = id;
-      
+
       // Create peer connection as the initiator
       createPeerConnection(true, id);
-      
-      // Update participants list
-      setParticipants(prev => [...prev, { id, name: name || 'Anonymous' }]);
+
+      // Update participants list (dedupe: a rejoin must not add a second row)
+      setParticipants(prev => prev.some(p => p.id === id)
+        ? prev
+        : [...prev, { id, name: name || 'Anonymous' }]);
     });
 
     // Receive room information
@@ -371,38 +441,34 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
         setRoomSettings(settings);
       }
       
-      // Find potential existing peers to connect with
-      const remotePeers = roomParticipants.filter(p => p.id !== socket.id);
-      if (remotePeers.length > 0) {
-        console.log("Found existing peers in the room:", remotePeers);
-        // Store the first remote peer ID for potential reconnection
-        remotePeerIdRef.current = remotePeers[0].id;
-      }
+      // No need to initiate connections to existing peers here: each of
+      // them receives our user-joined broadcast and offers to us. Initiating
+      // from both sides would create duplicate connections (glare).
     });
 
     // Receive an offer
     socket.on("offer", async ({ offer, sender }) => {
       console.log(`Received offer from: ${sender}`);
       setConnectionStatus("Received connection offer...");
-      
+
       try {
-        // Store the remote peer ID for potential reconnection
-        remotePeerIdRef.current = sender;
-        
         // Create peer connection as the receiver
         createPeerConnection(false, sender);
-        
+
+        const pc = peerConnectionsRef.current.get(sender);
+        if (!pc) return;
+
         // Set the remote description (the offer)
-        await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(offer));
-        
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+
         // Create an answer
-        const answer = await peerConnectionRef.current.createAnswer();
-        
+        const answer = await pc.createAnswer();
+
         // Optimize SDP for slow networks
         answer.sdp = optimizeSdpForSlowNetwork(answer.sdp, videoQuality);
-        
-        await peerConnectionRef.current.setLocalDescription(answer);
-        
+
+        await pc.setLocalDescription(answer);
+
         // Send the answer back to the offering peer
         console.log("Sending answer:", answer);
         socket.emit("answer", { target: sender, answer });
@@ -413,24 +479,28 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       }
     });
 
-    socket.on("answer", async ({ answer }) => {
+    // An answer must be routed to the connection that sent the offer. The
+    // server now includes the sender (see server/index.js answer relay).
+    socket.on("answer", async ({ answer, sender }) => {
       try {
-        if (peerConnectionRef.current && peerConnectionRef.current.signalingState !== "closed") {
-          await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+        const pc = peerConnectionsRef.current.get(sender);
+        if (pc && pc.signalingState !== "closed") {
+          await pc.setRemoteDescription(new RTCSessionDescription(answer));
           setConnectionStatus("Connection established");
-          
+
           // Apply bandwidth constraints after connection is established
-          applyBandwidthConstraints();
+          applyBandwidthConstraints(pc);
         }
       } catch (err) {
         console.error("Error handling answer:", err);
       }
     });
-    
-    socket.on("ice-candidate", async ({ candidate }) => {
+
+    socket.on("ice-candidate", async ({ candidate, sender }) => {
       try {
-        if (peerConnectionRef.current && peerConnectionRef.current.remoteDescription) {
-          await peerConnectionRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+        const pc = peerConnectionsRef.current.get(sender);
+        if (pc && pc.remoteDescription) {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
         }
       } catch (err) {
         console.error("Error handling ICE candidate:", err);
@@ -439,11 +509,9 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     
     socket.on("user-left", ({ id }) => {
       setParticipants(prev => prev.filter(p => p.id !== id));
-      
-      if (remotePeerIdRef.current === id) {
-        remotePeerIdRef.current = null;
-        remoteStreamRef.current = null;
-        setConnectionStatus("Remote peer disconnected");
+      closePeerConnection(id);
+      if (peerConnectionsRef.current.size === 0) {
+        setConnectionStatus("Waiting for participants...");
       }
     });
     
@@ -554,13 +622,14 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     // Handle participant kicked
     socket.on("participant-kicked", ({ id }) => {
       setParticipants(prev => prev.filter(p => p.id !== id));
+      closePeerConnection(id);
     });
 
     // Handle room settings updates
     socket.on("room-settings-updated", ({ settings }) => {
       setRoomSettings(settings);
     });
-  }, [createPeerConnection, optimizeSdpForSlowNetwork, videoQuality, applyBandwidthConstraints]);
+  }, [createPeerConnection, optimizeSdpForSlowNetwork, videoQuality, applyBandwidthConstraints, closePeerConnection]);
 
   const setupWebRTC = useCallback(async () => {
     try {
@@ -641,34 +710,38 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
 
   // Handle changes to video quality
   useEffect(() => {
-    if (isConnected && peerConnectionRef.current) {
+    if (isConnected && peerConnectionsRef.current.size > 0) {
       console.log(`Video quality changed to ${videoQuality}, applying constraints`);
       applyBandwidthConstraints();
     }
   }, [videoQuality, isConnected, applyBandwidthConstraints]);
 
-  // Monitor connection state for reconnection attempts
+  // Monitor connection state for reconnection attempts, per peer
   useEffect(() => {
     const connectionStateCheck = setInterval(() => {
-      const pc = peerConnectionRef.current;
-      if (pc && remotePeerIdRef.current) {
+      // Iterate a copy: the loop closes entries and may add new ones.
+      for (const [peerId, pc] of [...peerConnectionsRef.current.entries()]) {
         if (
-          (pc.connectionState === 'failed' || 
-           pc.connectionState === 'disconnected' ||
-           pc.iceConnectionState === 'failed' ||
-           pc.iceConnectionState === 'disconnected')
+          pc.connectionState === 'failed' ||
+          pc.connectionState === 'disconnected' ||
+          pc.iceConnectionState === 'failed' ||
+          pc.iceConnectionState === 'disconnected'
         ) {
-          console.log("Connection appears to be failing, attempting to reconnect");
-          pc.close();
-          peerConnectionRef.current = null;
+          console.log(`Connection to ${peerId} appears to be failing, attempting to reconnect`);
+          closePeerConnection(peerId);
           setReconnectAttempt(prev => prev + 1);
-          createPeerConnection(true, remotePeerIdRef.current);
+          // Polite-peer rule: only the side with the lower socket id
+          // re-initiates, so both sides don't send offers at once (glare).
+          // The other side answers the new offer.
+          if (socket.id < peerId) {
+            createPeerConnection(true, peerId);
+          }
         }
       }
     }, 5000);
 
     return () => clearInterval(connectionStateCheck);
-  }, [createPeerConnection]);
+  }, [createPeerConnection, closePeerConnection]);
 
   // Initialize WebRTC connection
   useEffect(() => {
@@ -748,18 +821,9 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
               // Add new video track to existing stream
               const newVideoTrack = newStream.getVideoTracks()[0];
               if (newVideoTrack) {
-                // Replace the existing video track if there is one
-                if (peerConnectionRef.current) {
-                  const sender = peerConnectionRef.current.getSenders()
-                    .find(s => s.track && s.track.kind === 'video');
-                  
-                  if (sender) {
-                    console.log('Replacing video track in RTCPeerConnection');
-                    sender.replaceTrack(newVideoTrack).catch(err => {
-                      console.error('Error replacing video track:', err);
-                    });
-                  }
-                }
+                // Replace the video track on every peer connection
+                console.log('Replacing video track on all peer connections');
+                replaceVideoTrackOnAllPeers(newVideoTrack);
                 
                 // Remove any existing video tracks from local stream
                 videoTracks.forEach(track => {
@@ -790,7 +854,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       // Update state to reflect new video status
       setIsVideoOff(!isVideoOff);
     }
-  }, [isVideoOff]);
+  }, [isVideoOff, replaceVideoTrackOnAllPeers]);
 
   const toggleScreenShare = useCallback(async () => {
     if (isScreenSharing && screenStream) {
@@ -798,12 +862,11 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       setScreenStream(null);
       setIsScreenSharing(false);
       
-      // Restore original camera track
-      if (peerConnectionRef.current && localStreamRef.current) {
-        const sender = peerConnectionRef.current.getSenders().find(s => s?.track?.kind === 'video');
+      // Restore original camera track on every peer connection
+      if (localStreamRef.current) {
         const videoTrack = localStreamRef.current.getVideoTracks()[0];
-        if (sender && videoTrack) {
-          sender.replaceTrack(videoTrack).catch(e => console.error("Error restoring track", e));
+        if (videoTrack) {
+          replaceVideoTrackOnAllPeers(videoTrack);
         }
       }
     } else {
@@ -816,27 +879,21 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
         stream.getVideoTracks()[0].onended = () => {
           setScreenStream(null);
           setIsScreenSharing(false);
-          if (peerConnectionRef.current && localStreamRef.current) {
-            const sender = peerConnectionRef.current.getSenders().find(s => s?.track?.kind === 'video');
+          if (localStreamRef.current) {
             const videoTrack = localStreamRef.current.getVideoTracks()[0];
-            if (sender && videoTrack) {
-              sender.replaceTrack(videoTrack).catch(e => console.error("Error restoring track", e));
+            if (videoTrack) {
+              replaceVideoTrackOnAllPeers(videoTrack);
             }
           }
         };
 
-        // Replace video track for remote peer
-        if (peerConnectionRef.current) {
-          const sender = peerConnectionRef.current.getSenders().find(s => s?.track?.kind === 'video');
-          if (sender) {
-            sender.replaceTrack(stream.getVideoTracks()[0]).catch(e => console.error("Error replacing track", e));
-          }
-        }
+        // Replace video track on every peer connection
+        replaceVideoTrackOnAllPeers(stream.getVideoTracks()[0]);
       } catch (err) {
         console.error("Error sharing screen", err);
       }
     }
-  }, [isScreenSharing, screenStream]);
+  }, [isScreenSharing, screenStream, replaceVideoTrackOnAllPeers]);
 
   // Function to set video quality explicitly
   const setVideoQualityManually = useCallback((quality) => {
@@ -916,7 +973,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     connectionStatus,
     reconnectAttempt,
     localStream: localStreamRef.current,
-    remoteStream: remoteStreamRef.current,
+    remoteStreams,
     screenStream,
     participants,
     isMuted,
