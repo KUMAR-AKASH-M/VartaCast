@@ -58,17 +58,22 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
   const [showRecordingOptions, setShowRecordingOptions] = useState(false);
   const [recordingError, setRecordingError] = useState(null);
   
-  // Generate a unique user ID if not already set
+  // Generate a unique user ID safely without breaking SSR
   const getUserId = useCallback(() => {
-    let userId = localStorage.getItem("userId");
-    if (!userId) {
-      userId = `user-${Math.random().toString(36).substring(2, 9)}`;
-      localStorage.setItem("userId", userId);
+    if (typeof window === 'undefined') return '';
+    let storedId = localStorage.getItem("userId");
+    if (!storedId) {
+      storedId = `user-${Math.random().toString(36).substring(2, 9)}`;
+      localStorage.setItem("userId", storedId);
     }
-    return userId;
+    return storedId;
   }, []);
   
-  const userId = getUserId();
+  const [userId, setUserId] = useState('');
+
+  useEffect(() => {
+    setUserId(getUserId());
+  }, [getUserId]);
   
   // Prepare high-quality stream for recording
   const initHighQualityStream = useCallback(async () => {

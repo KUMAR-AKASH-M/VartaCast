@@ -1,3 +1,12 @@
+// Global process-level error handlers (S-B1)
+process.on('uncaughtException', (err) => {
+  console.error('CRITICAL: Uncaught Exception:', err);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('CRITICAL: Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -6,12 +15,16 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
+const { exec, execSync } = require('child_process');
+const util = require('util');
+const execPromise = util.promisify(exec);
 require('dotenv').config();
 
 // Import models
 const Room = require('./models/Room');
 const Recording = require('./models/Recording');
 const { extractAudio, generateTranscript, generateShowNotes } = require('./utils/transcribe');
+const { mergeChunks, composeRoom } = require('./utils/compose');
 
 const app = express();
 const server = http.createServer(app);
@@ -31,6 +44,15 @@ app.use(express.json());
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+// Unified helper for merged file path (S-B4)
+function getMergedFilePath(roomId, recordingId) {
+  const roomDir = path.join(uploadsDir, roomId);
+  if (!fs.existsSync(roomDir)) {
+    fs.mkdirSync(roomDir, { recursive: true });
+  }
+  return path.join(roomDir, `${recordingId}_merged.webm`);
 }
 
 // Configure multer storage
@@ -63,23 +85,32 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-// Create a shared activeRooms Map at module level instead of per-connection
+// Shared activeRooms Map at module level
 const activeRooms = new Map();
 
-// WebSocket Handling
+// WebSocket Handling with payload guards and try/catch in every handler (S-B1)
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
 
   // Join a room
-  socket.on('join-room', async ({ roomId, userName, deviceId }) => {
-    socket.join(roomId);
-    console.log(`${userName || 'Anonymous'} (${socket.id}) joined room ${roomId}`);
-    
-    // Store user's current room for reconnection handling
-    activeRooms.set(socket.id, { roomId, userName, deviceId });
-
-    // Add user to room in database
+  socket.on('join-room', async (payload) => {
     try {
+      if (!payload || typeof payload !== 'object') {
+        socket.emit('room-error', { message: 'Invalid payload' });
+        return;
+      }
+      const { roomId, userName, deviceId } = payload;
+      if (!roomId) {
+        socket.emit('room-error', { message: 'Room ID is required' });
+        return;
+      }
+
+      socket.join(roomId);
+      console.log(`${userName || 'Anonymous'} (${socket.id}) joined room ${roomId}`);
+      
+      // Store user's current room for reconnection handling
+      activeRooms.set(socket.id, { roomId, userName, deviceId });
+
       let room = await Room.findOne({ roomId });
       let isHost = false;
       
@@ -141,159 +172,171 @@ io.on('connection', (socket) => {
         hostId: room.hostId
       });
     } catch (err) {
-      console.error('Error managing room:', err);
+      console.error('Error in join-room handler:', err);
       socket.emit('room-error', { message: 'Error joining room' });
     }
   });
 
-  // Add keep-alive ping handler
-  socket.on('ping', ({ roomId }) => {
-    socket.emit('pong');
-  });
-
-  // WebRTC signaling
-  socket.on('offer', ({ offer, target }) => {
-    console.log(`Relaying offer from ${socket.id} to ${target}`);
-    io.to(target).emit('offer', { offer, sender: socket.id });
-  });
-
-  socket.on('answer', ({ answer, target }) => {
-    console.log(`Relaying answer from ${socket.id} to ${target}`);
-    io.to(target).emit('answer', { answer });
-  });
-
-  socket.on('ice-candidate', ({ candidate, target }) => {
-    // Add sender information to help with debugging
-    io.to(target).emit('ice-candidate', { 
-      candidate,
-      sender: socket.id 
-    });
-  });
-
-  // Handle reconnection attempt
-  socket.on('reconnect-attempt', async ({ roomId, userName }) => {
-    if (roomId) {
-      // Re-join the room
-      socket.join(roomId);
-      console.log(`${userName || 'User'} (${socket.id}) reconnected to room ${roomId}`);
-      
-      // Update active rooms map
-      activeRooms.set(socket.id, { roomId, userName });
-      
-      try {
-        // Find room in database
-        let room = await Room.findOne({ roomId });
-        
-        if (room) {
-          // Update participant or add if not exists
-          const participantIndex = room.participants.findIndex(
-            p => p.socketId === socket.id
-          );
-          
-          if (participantIndex >= 0) {
-            // Update existing participant
-            room.participants[participantIndex].joinedAt = new Date();
-          } else {
-            // Add new participant
-            room.participants.push({ 
-              socketId: socket.id,
-              name: userName,
-              joinedAt: new Date()
-            });
-          }
-          
-          await room.save();
-          
-          // Notify others in the room
-          socket.to(roomId).emit('user-joined', { 
-            id: socket.id,
-            name: userName 
-          });
-          
-          // Send room info to the reconnected user
-          socket.emit('room-info', {
-            participants: room.participants.map(p => ({
-              id: p.socketId,
-              name: p.name
-            }))
-          });
-        }
-      } catch (err) {
-        console.error('Error handling reconnection:', err);
-      }
+  // Keep-alive ping handler
+  socket.on('ping', (payload) => {
+    try {
+      socket.emit('pong');
+    } catch (err) {
+      console.error('Error in ping handler:', err);
     }
   });
 
-  // Handle disconnection with improved cleanup
-  socket.on('disconnect', async () => {
-    console.log('User disconnected:', socket.id);
-    
-    // Get the room this user was in
-    const userRoom = activeRooms.get(socket.id);
-    activeRooms.delete(socket.id);
-    
+  // WebRTC signaling: offer
+  socket.on('offer', (payload) => {
     try {
-      // Find all rooms where this user was a participant
+      if (!payload || typeof payload !== 'object') return;
+      const { offer, target } = payload;
+      if (!offer || !target) return;
+      console.log(`Relaying offer from ${socket.id} to ${target}`);
+      io.to(target).emit('offer', { offer, sender: socket.id });
+    } catch (err) {
+      console.error('Error in offer handler:', err);
+    }
+  });
+
+  // WebRTC signaling: answer
+  socket.on('answer', (payload) => {
+    try {
+      if (!payload || typeof payload !== 'object') return;
+      const { answer, target } = payload;
+      if (!answer || !target) return;
+      console.log(`Relaying answer from ${socket.id} to ${target}`);
+      io.to(target).emit('answer', { answer });
+    } catch (err) {
+      console.error('Error in answer handler:', err);
+    }
+  });
+
+  // WebRTC signaling: ice-candidate
+  socket.on('ice-candidate', (payload) => {
+    try {
+      if (!payload || typeof payload !== 'object') return;
+      const { candidate, target } = payload;
+      if (!candidate || !target) return;
+      io.to(target).emit('ice-candidate', { 
+        candidate,
+        sender: socket.id 
+      });
+    } catch (err) {
+      console.error('Error in ice-candidate handler:', err);
+    }
+  });
+
+  // Handle reconnection attempt
+  socket.on('reconnect-attempt', async (payload) => {
+    try {
+      if (!payload || typeof payload !== 'object') return;
+      const { roomId, userName } = payload;
+      if (!roomId) return;
+
+      socket.join(roomId);
+      console.log(`${userName || 'User'} (${socket.id}) reconnected to room ${roomId}`);
+      
+      activeRooms.set(socket.id, { roomId, userName });
+      
+      let room = await Room.findOne({ roomId });
+      
+      if (room) {
+        const participantIndex = room.participants.findIndex(
+          p => p.socketId === socket.id
+        );
+        
+        if (participantIndex >= 0) {
+          room.participants[participantIndex].joinedAt = new Date();
+        } else {
+          room.participants.push({ 
+            socketId: socket.id, 
+            name: userName,
+            joinedAt: new Date()
+          });
+        }
+        
+        await room.save();
+        
+        socket.to(roomId).emit('user-joined', { 
+          id: socket.id,
+          name: userName 
+        });
+        
+        socket.emit('room-info', {
+          participants: room.participants.map(p => ({
+            id: p.socketId,
+            name: p.name
+          }))
+        });
+      }
+    } catch (err) {
+      console.error('Error in reconnect-attempt handler:', err);
+    }
+  });
+
+  // Handle disconnection
+  socket.on('disconnect', async () => {
+    try {
+      console.log('User disconnected:', socket.id);
+      
+      activeRooms.delete(socket.id);
+      
       const rooms = await Room.find({
         "participants.socketId": socket.id
       });
       
       for (const room of rooms) {
-        // Filter out the disconnected user
         room.participants = room.participants.filter(
           p => p.socketId !== socket.id
         );
         
-        // If room is empty, delete it
         if (room.participants.length === 0) {
           await Room.deleteOne({ _id: room._id });
         } else {
-          // Otherwise, save the updated participants list
           await room.save();
-          
-          // Notify others in the room
           socket.to(room.roomId).emit('user-left', { id: socket.id });
         }
       }
     } catch (err) {
-      console.error('Error handling disconnect:', err);
+      console.error('Error in disconnect handler:', err);
     }
   });
 
   // Handle chat messages
-  socket.on('chat-message', async ({ roomId, text, timestamp }) => {
+  socket.on('chat-message', async (payload) => {
     try {
-      // Find the room to get the user's name
+      if (!payload || typeof payload !== 'object') return;
+      const { roomId, text, timestamp } = payload;
+      if (!roomId || !text) return;
+      
       const room = await Room.findOne({ roomId });
       if (!room) return;
       
-      // Find the participant who sent the message
       const participant = room.participants.find(p => p.socketId === socket.id);
       if (!participant) return;
       
       const senderName = participant.name || 'Anonymous';
       
-      // Broadcast the message to everyone in the room including the sender
       io.to(roomId).emit('chat-message', {
         senderId: socket.id,
         senderName,
         text,
-        timestamp
+        timestamp: timestamp || Date.now()
       });
-      
-      // Optionally store the message in the database
-      // This could be added to the Room model or a separate Message model
     } catch (err) {
-      console.error('Error handling chat message:', err);
+      console.error('Error in chat-message handler:', err);
     }
   });
   
   // Handle host actions (mute, kick, etc.)
-  socket.on('host-action', async ({ roomId, action, targetId, value }) => {
+  socket.on('host-action', async (payload) => {
     try {
-      // Verify this socket is actually the host
+      if (!payload || typeof payload !== 'object') return;
+      const { roomId, action, targetId, value } = payload;
+      if (!roomId || !action) return;
+
       const room = await Room.findOne({ roomId });
-      
       if (!room || room.hostId !== socket.id) {
         console.log(`Unauthorized host action from ${socket.id}`);
         return;
@@ -303,67 +346,65 @@ io.on('connection', (socket) => {
       
       switch (action) {
         case 'kick':
-          // Find the target socket in the room and kick them
+          if (!targetId) return;
           io.to(targetId).emit('host-command', { 
             command: 'kicked',
             message: 'You have been removed from the room by the host'
           });
           
-          // Remove from room participants
           room.participants = room.participants.filter(
             p => p.socketId !== targetId
           );
           
           await room.save();
-          
-          // Notify all remaining participants
           io.to(roomId).emit('participant-kicked', { id: targetId });
           break;
           
         case 'mute':
-          // Update participant's mute status
-          const muteIdx = room.participants.findIndex(p => p.socketId === targetId);
-          if (muteIdx >= 0) {
-            room.participants[muteIdx].isMuted = value;
-            await room.save();
-            
-            // Notify target and all participants
-            io.to(targetId).emit('host-command', { 
-              command: 'mute',
-              value: value,
-              message: value ? 'You have been muted by the host' : 'You have been unmuted by the host'
-            });
-            
-            io.to(roomId).emit('participant-updated', { 
-              id: targetId, 
-              isMuted: value 
-            });
+          if (!targetId) return;
+          {
+            const muteIdx = room.participants.findIndex(p => p.socketId === targetId);
+            if (muteIdx >= 0) {
+              room.participants[muteIdx].isMuted = value;
+              await room.save();
+              
+              io.to(targetId).emit('host-command', { 
+                command: 'mute',
+                value: value,
+                message: value ? 'You have been muted by the host' : 'You have been unmuted by the host'
+              });
+              
+              io.to(roomId).emit('participant-updated', { 
+                id: targetId, 
+                isMuted: value 
+              });
+            }
           }
           break;
           
         case 'video':
-          // Update participant's video status
-          const videoIdx = room.participants.findIndex(p => p.socketId === targetId);
-          if (videoIdx >= 0) {
-            room.participants[videoIdx].isVideoOff = value;
-            await room.save();
-            
-            // Notify target and all participants
-            io.to(targetId).emit('host-command', { 
-              command: 'video',
-              value: value,
-              message: value ? 'Your video has been turned off by the host' : 'Your video has been turned on by the host'
-            });
-            
-            io.to(roomId).emit('participant-updated', { 
-              id: targetId, 
-              isVideoOff: value 
-            });
+          if (!targetId) return;
+          {
+            const videoIdx = room.participants.findIndex(p => p.socketId === targetId);
+            if (videoIdx >= 0) {
+              room.participants[videoIdx].isVideoOff = value;
+              await room.save();
+              
+              io.to(targetId).emit('host-command', { 
+                command: 'video',
+                value: value,
+                message: value ? 'Your video has been turned off by the host' : 'Your video has been turned on by the host'
+              });
+              
+              io.to(roomId).emit('participant-updated', { 
+                id: targetId, 
+                isVideoOff: value 
+              });
+            }
           }
           break;
           
         case 'start-recording-all':
-          // Tell all participants to start recording
           io.to(roomId).emit('host-command', { 
             command: 'start-recording',
             message: 'The host has started recording for everyone'
@@ -371,43 +412,39 @@ io.on('connection', (socket) => {
           break;
           
         case 'stop-recording-all':
-          // Tell all participants to stop recording
           io.to(roomId).emit('host-command', { 
             command: 'stop-recording',
             message: 'The host has stopped recording for everyone'
           });
           break;
       }
-      
     } catch (err) {
-      console.error('Error handling host action:', err);
+      console.error('Error in host-action handler:', err);
     }
   });
 
   // Update room settings
-  socket.on('update-room-settings', async ({ roomId, settings }) => {
+  socket.on('update-room-settings', async (payload) => {
     try {
-      // Verify this socket is the host
+      if (!payload || typeof payload !== 'object') return;
+      const { roomId, settings } = payload;
+      if (!roomId || !settings) return;
+
       const room = await Room.findOne({ roomId, hostId: socket.id });
-      
       if (!room) {
         console.log(`Unauthorized room settings update from ${socket.id}`);
         return;
       }
       
-      // Update room settings
       room.settings = {
         ...room.settings,
         ...settings
       };
       
       await room.save();
-      
-      // Notify all participants of the settings change
       io.to(roomId).emit('room-settings-updated', { settings: room.settings });
-      
     } catch (err) {
-      console.error('Error updating room settings:', err);
+      console.error('Error in update-room-settings handler:', err);
     }
   });
 });
@@ -491,7 +528,6 @@ app.post('/api/recordings/metadata', async (req, res) => {
       });
     }
     
-    // Look for an existing recording entry or create a new one
     let recording = await Recording.findOne({
       roomId,
       userId,
@@ -500,7 +536,6 @@ app.post('/api/recordings/metadata', async (req, res) => {
     
     const filePath = path.join(uploadsDir, roomId, fileName);
     
-    // If no recording found, create a new one
     if (!recording) {
       recording = new Recording({
         _id: recordingId,
@@ -513,7 +548,6 @@ app.post('/api/recordings/metadata', async (req, res) => {
       });
     }
     
-    // Add the new chunk
     recording.chunks.push({
       chunkIndex,
       startTime,
@@ -526,11 +560,9 @@ app.post('/api/recordings/metadata', async (req, res) => {
       uploadedAt: new Date()
     });
     
-    // Update recording metadata
     recording.totalSize = (recording.totalSize || 0) + size;
     recording.totalDuration = endTime - recording.startedAt.getTime();
     
-    // Save the updated recording
     await recording.save();
     
     res.status(200).json({
@@ -569,7 +601,6 @@ app.post('/api/recordings/complete', async (req, res) => {
       });
     }
     
-    // Find the recording
     const recording = await Recording.findOne({
       _id: recordingId,
       roomId,
@@ -583,26 +614,17 @@ app.post('/api/recordings/complete', async (req, res) => {
       });
     }
     
-    // Update recording completion details
     recording.finishedAt = new Date(finishedAt || Date.now());
     recording.isComplete = true;
     recording.totalDuration = totalDuration || recording.totalDuration;
     recording.totalSize = totalSize || recording.totalSize;
     
-    // Save the updated recording
     await recording.save();
     
-    // Import composition tools
-    const { mergeChunks, composeRoom } = require('./utils/compose');
-    
     // Trigger merging of chunks in the background
-    // We don't await this because it can take a long time
     mergeChunks(roomId, recordingId)
       .then(async (mergedPath) => {
-        console.log(`Finished merging chunks for ${recordingId}`);
-        // Optionally trigger composition if all users in room have merged recordings
-        // For simplicity, we just trigger composeRoom here which will grab whatever is merged so far
-        // A robust system would wait until ALL active participants have completed their recordings
+        console.log(`Finished merging chunks for ${recordingId}: ${mergedPath}`);
       })
       .catch(err => {
         console.error(`Failed to merge chunks for ${recordingId}:`, err);
@@ -619,7 +641,8 @@ app.post('/api/recordings/complete', async (req, res) => {
         finishedAt: recording.finishedAt,
         totalDuration: recording.totalDuration,
         totalSize: recording.totalSize,
-        chunkCount: recording.chunks.length
+        chunkCount: recording.chunks.length,
+        isMerged: !!recording.isMerged
       }
     });
     
@@ -638,18 +661,14 @@ app.post('/api/recordings/compose/:roomId', async (req, res) => {
   try {
     const { roomId } = req.params;
     
-    // Check if room exists
     const room = await Room.findOne({ roomId });
     if (!room) {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
     
-    const { composeRoom } = require('./utils/compose');
-    
-    // We can respond immediately and run composition in the background
     composeRoom(roomId)
       .then(composedPath => {
-        console.log(`Composition finished for ${roomId}`);
+        console.log(`Composition finished for ${roomId}: ${composedPath}`);
       })
       .catch(err => {
         console.error(`Composition failed for ${roomId}:`, err);
@@ -670,7 +689,7 @@ app.post('/api/recordings/compose/:roomId', async (req, res) => {
   }
 });
 
-// Add room validation endpoints
+// Room validation endpoints
 app.get('/api/room/validate/:roomId', async (req, res) => {
   try {
     const { roomId } = req.params;
@@ -678,7 +697,6 @@ app.get('/api/room/validate/:roomId', async (req, res) => {
       return res.status(400).json({ valid: false, message: 'Room ID is required' });
     }
     
-    // Check if room exists in database
     const room = await Room.findOne({ roomId });
     
     if (!room) {
@@ -688,7 +706,6 @@ app.get('/api/room/validate/:roomId', async (req, res) => {
       });
     }
     
-    // Check if room is active and not expired
     const isExpired = new Date(room.createdAt).getTime() + (24 * 60 * 60 * 1000) < Date.now();
     
     if (isExpired || !room.active) {
@@ -698,7 +715,6 @@ app.get('/api/room/validate/:roomId', async (req, res) => {
       });
     }
     
-    // Room is valid
     return res.json({ 
       valid: true, 
       message: 'Valid room',
@@ -713,188 +729,9 @@ app.get('/api/room/validate/:roomId', async (req, res) => {
   }
 });
 
-// API to get recordings for a specific room
-app.get('/api/recordings/:roomId', async (req, res) => {
-  try {
-    const { roomId } = req.params;
-    
-    if (!roomId) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Room ID is required' 
-      });
-    }
-    
-    // Find all recordings for this room
-    const recordings = await Recording.find({ 
-      roomId, 
-      isComplete: true 
-    }).sort({ startedAt: -1 });
-    
-    // Format the response
-    const formattedRecordings = recordings.map(recording => ({
-      id: recording._id,
-      roomId: recording.roomId,
-      userId: recording.userId,
-      userName: recording.userName,
-      startedAt: recording.startedAt,
-      finishedAt: recording.finishedAt,
-      duration: recording.totalDuration,
-      size: recording.totalSize,
-      chunkCount: recording.chunks.length
-    }));
-    
-    res.status(200).json({
-      success: true,
-      recordings: formattedRecordings
-    });
-  } catch (error) {
-    console.error('Error getting recordings:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to get recordings',
-      error: error.message
-    });
-  }
-});
-
-// API to get specific recording details with chunk information
-app.get('/api/recordings/:roomId/:recordingId', async (req, res) => {
-  try {
-    const { roomId, recordingId } = req.params;
-    
-    if (!roomId || !recordingId) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Room ID and Recording ID are required' 
-      });
-    }
-    
-    // Find the specific recording
-    const recording = await Recording.findOne({ 
-      _id: recordingId,
-      roomId 
-    });
-    
-    if (!recording) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Recording not found' 
-      });
-    }
-    
-    // Get synchronized recordings (others in the same room with overlapping time)
-    const syncedRecordings = await Recording.find({
-      roomId,
-      _id: { $ne: recordingId },
-      $or: [
-        { 
-          startedAt: { 
-            $lte: recording.finishedAt 
-          }, 
-          finishedAt: { 
-            $gte: recording.startedAt 
-          } 
-        }
-      ]
-    }).select('-chunks');
-    
-    res.status(200).json({
-      success: true,
-      recording: {
-        id: recording._id,
-        roomId: recording.roomId,
-        userId: recording.userId,
-        userName: recording.userName,
-        startedAt: recording.startedAt,
-        finishedAt: recording.finishedAt,
-        totalDuration: recording.totalDuration,
-        totalSize: recording.totalSize,
-        chunks: recording.chunks.map(chunk => ({
-          index: chunk.chunkIndex,
-          startTime: chunk.startTime,
-          endTime: chunk.endTime,
-          fileName: chunk.fileName,
-          size: chunk.fileSize
-        })),
-        syncedRecordings: syncedRecordings.map(rec => ({
-          id: rec._id,
-          userId: rec.userId,
-          userName: rec.userName,
-          startedAt: rec.startedAt,
-          finishedAt: rec.finishedAt,
-          totalDuration: rec.totalDuration
-        }))
-      }
-    });
-  } catch (error) {
-    console.error('Error getting recording details:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to get recording details',
-      error: error.message
-    });
-  }
-});
-
-// Serve recording chunks for playback
-app.get('/api/recordings/stream/:roomId/:fileName', (req, res) => {
-  try {
-    const { roomId, fileName } = req.params;
-    const filePath = path.join(uploadsDir, roomId, fileName);
-    
-    // Check if file exists
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({
-        success: false,
-        message: 'Recording file not found'
-      });
-    }
-    
-    // Set proper headers for streaming
-    const stat = fs.statSync(filePath);
-    const fileSize = stat.size;
-    const range = req.headers.range;
-    
-    if (range) {
-      // Handle range requests (partial content)
-      const parts = range.replace(/bytes=/, "").split("-");
-      const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-      const chunkSize = (end - start) + 1;
-      const file = fs.createReadStream(filePath, { start, end });
-      
-      res.writeHead(206, {
-        'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-        'Accept-Ranges': 'bytes',
-        'Content-Length': chunkSize,
-        'Content-Type': 'video/webm'
-      });
-      
-      file.pipe(res);
-    } else {
-      // Send entire file
-      res.writeHead(200, {
-        'Content-Length': fileSize,
-        'Content-Type': 'video/webm'
-      });
-      
-      fs.createReadStream(filePath).pipe(res);
-    }
-  } catch (error) {
-    console.error('Error streaming recording:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to stream recording',
-      error: error.message
-    });
-  }
-});
-
 // API to get rooms with recordings
 app.get('/api/rooms/with-recordings', async (req, res) => {
   try {
-    // Find unique rooms with recordings
     const recordings = await Recording.aggregate([
       { $match: { isComplete: true } },
       { $sort: { startedAt: -1 } },
@@ -922,24 +759,18 @@ app.get('/api/rooms/with-recordings', async (req, res) => {
     });
   } catch (error) {
     console.error('Error getting rooms with recordings:', error);
-    res.status(500).json({
-      success: false,
+    res.status(500).json({ 
+      success: false, 
       message: 'Failed to get rooms with recordings',
       error: error.message
     });
   }
 });
 
-// Add child_process for executing ffmpeg commands
-const { exec, spawn } = require('child_process');
-const util = require('util');
-const execPromise = util.promisify(exec);
-
-// Create directory for merged recordings
-const mergedUploadsDir = path.join(uploadsDir, 'merged');
-if (!fs.existsSync(mergedUploadsDir)) {
-  fs.mkdirSync(mergedUploadsDir, { recursive: true });
-}
+/* =========================================================================
+   DOWNLOAD & SPECIFIC RECORDING ENDPOINTS (S-B2)
+   Registered BEFORE the generic /:roomId/:recordingId route
+   ========================================================================= */
 
 // API endpoint to extract and download just the MP3 audio
 app.get('/api/recordings/download-audio/:recordingId', async (req, res) => {
@@ -955,9 +786,8 @@ app.get('/api/recordings/download-audio/:recordingId', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Recording not found' });
     }
     
-    // Require the merged video file to extract audio from
-    const mergedFileName = `${recording.roomId}-${recording._id}-merged.webm`;
-    const mergedFilePath = path.join(mergedUploadsDir, mergedFileName);
+    // Unified merged file path (S-B4)
+    const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
     
     if (!fs.existsSync(mergedFilePath)) {
       return res.status(400).json({ 
@@ -966,10 +796,8 @@ app.get('/api/recordings/download-audio/:recordingId', async (req, res) => {
       });
     }
     
-    // Extract audio using our transcribe utility
     const audioPath = await extractAudio(mergedFilePath);
     
-    // Send the MP3 file
     res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.mp3"`);
     res.setHeader('Content-Type', 'audio/mpeg');
     
@@ -985,7 +813,7 @@ app.get('/api/recordings/download-audio/:recordingId', async (req, res) => {
   }
 });
 
-// API endpoint to merge and download a complete recording
+// API endpoint to merge and download a complete recording (S-B2, S-B4)
 app.get('/api/recordings/download/:recordingId', async (req, res) => {
   try {
     const { recordingId } = req.params;
@@ -997,9 +825,7 @@ app.get('/api/recordings/download/:recordingId', async (req, res) => {
       });
     }
     
-    // Find the recording
     const recording = await Recording.findById(recordingId);
-    
     if (!recording) {
       return res.status(404).json({ 
         success: false, 
@@ -1007,32 +833,35 @@ app.get('/api/recordings/download/:recordingId', async (req, res) => {
       });
     }
     
-    // Check if a merged file already exists
-    const mergedFileName = `${recording.roomId}-${recording._id}-merged.webm`;
-    const mergedFilePath = path.join(mergedUploadsDir, mergedFileName);
+    // Unified merged file path (S-B4)
+    const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
     
-    // If merged file exists and is newer than the recording's last update, serve it
+    // If merged file exists and is valid, serve it
     if (fs.existsSync(mergedFilePath)) {
       const mergedFileStats = fs.statSync(mergedFilePath);
-      const recordingLastModified = new Date(recording.updatedAt || recording.finishedAt);
+      const recordingLastModified = new Date(recording.updatedAt || recording.finishedAt || recording.startedAt);
       
-      if (mergedFileStats.mtime > recordingLastModified) {
-        console.log('Serving existing merged recording');
+      if (mergedFileStats.mtime > recordingLastModified || recording.isMerged) {
+        console.log('Serving existing merged recording:', mergedFilePath);
         
-        // Set headers for download
+        // Ensure db is in sync
+        if (!recording.isMerged || recording.mergedFilePath !== mergedFilePath) {
+          recording.isMerged = true;
+          recording.mergedFilePath = mergedFilePath;
+          await recording.save();
+        }
+
         res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.webm"`);
         res.setHeader('Content-Type', 'video/webm');
         
-        // Stream the file to the client
         const fileStream = fs.createReadStream(mergedFilePath);
         return fileStream.pipe(res);
       }
     }
     
     // If no merged file exists or it's outdated, merge the chunks
-    console.log(`Merging ${recording.chunks.length} chunks for recording ${recordingId}`);
+    console.log(`Merging ${recording.chunks ? recording.chunks.length : 0} chunks for recording ${recordingId}`);
     
-    // Check if chunks exist
     if (!recording.chunks || recording.chunks.length === 0) {
       return res.status(400).json({ 
         success: false, 
@@ -1040,45 +869,47 @@ app.get('/api/recordings/download/:recordingId', async (req, res) => {
       });
     }
     
-    // Create temporary file listing all chunks for ffmpeg
-    const chunkListPath = path.join(uploadsDir, `${recordingId}-chunks.txt`);
+    const roomDir = path.join(uploadsDir, recording.roomId);
+    if (!fs.existsSync(roomDir)) {
+      fs.mkdirSync(roomDir, { recursive: true });
+    }
+
+    const chunkListPath = path.join(roomDir, `${recordingId}-chunks.txt`);
     const chunkList = recording.chunks
-      .sort((a, b) => a.chunkIndex - b.chunkIndex) // Ensure correct order
+      .sort((a, b) => a.chunkIndex - b.chunkIndex)
       .map(chunk => `file '${chunk.filePath}'`)
       .join('\n');
     
     fs.writeFileSync(chunkListPath, chunkList);
     
-    // Execute ffmpeg command to merge chunks
     try {
-      // Create the merge command
-      const ffmpegCommand = `ffmpeg -f concat -safe 0 -i "${chunkListPath}" -c copy "${mergedFilePath}"`;
-      
+      const ffmpegCommand = `ffmpeg -f concat -safe 0 -i "${chunkListPath}" -c copy -y "${mergedFilePath}"`;
       console.log(`Executing: ${ffmpegCommand}`);
       await execPromise(ffmpegCommand);
       
-      // Clean up the temporary file
-      fs.unlinkSync(chunkListPath);
-      
-      // Set headers for download
-      res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.webm"`);
-      res.setHeader('Content-Type', 'video/webm');
-      
-      // Stream the merged file to the client
-      const fileStream = fs.createReadStream(mergedFilePath);
-      fileStream.pipe(res);
-    } catch (error) {
-      console.error('Error merging chunks with ffmpeg:', error);
-      
-      // Clean up temp file if it exists
       if (fs.existsSync(chunkListPath)) {
         fs.unlinkSync(chunkListPath);
       }
       
+      // Update recording with unified merged file path and isMerged flag (S-B4)
+      recording.mergedFilePath = mergedFilePath;
+      recording.isMerged = true;
+      await recording.save();
+
+      res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.webm"`);
+      res.setHeader('Content-Type', 'video/webm');
+      
+      const fileStream = fs.createReadStream(mergedFilePath);
+      return fileStream.pipe(res);
+    } catch (ffmpegErr) {
+      console.error('Error merging chunks with ffmpeg:', ffmpegErr);
+      if (fs.existsSync(chunkListPath)) {
+        fs.unlinkSync(chunkListPath);
+      }
       return res.status(500).json({ 
         success: false, 
         message: 'Failed to merge recording chunks',
-        error: error.message
+        error: ffmpegErr.message
       });
     }
   } catch (error) {
@@ -1091,7 +922,7 @@ app.get('/api/recordings/download/:recordingId', async (req, res) => {
   }
 });
 
-// API endpoint to check merge status and get info about a downloadable recording
+// API endpoint to check merge status and get info about a downloadable recording (S-B2, S-B4)
 app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
   try {
     const { recordingId } = req.params;
@@ -1103,9 +934,7 @@ app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
       });
     }
     
-    // Find the recording
     const recording = await Recording.findById(recordingId);
-    
     if (!recording) {
       return res.status(404).json({ 
         success: false, 
@@ -1113,21 +942,19 @@ app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
       });
     }
     
-    // Check if a merged file already exists
-    const mergedFileName = `${recording.roomId}-${recording._id}-merged.webm`;
-    const mergedFilePath = path.join(mergedUploadsDir, mergedFileName);
-    
-    // Calculate total duration and file size
-    const totalDuration = recording.totalDuration;
-    const totalSize = recording.totalSize;
-    
-    // Check if merged file exists
+    // Unified merged file path (S-B4)
+    const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
     const mergedFileExists = fs.existsSync(mergedFilePath);
     let mergedFileSize = 0;
     
     if (mergedFileExists) {
       const stats = fs.statSync(mergedFilePath);
       mergedFileSize = stats.size;
+      if (!recording.isMerged || recording.mergedFilePath !== mergedFilePath) {
+        recording.isMerged = true;
+        recording.mergedFilePath = mergedFilePath;
+        await recording.save();
+      }
     }
     
     res.status(200).json({
@@ -1139,9 +966,11 @@ app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
         userName: recording.userName,
         startedAt: recording.startedAt,
         finishedAt: recording.finishedAt,
-        totalDuration,
-        totalSize,
-        chunkCount: recording.chunks.length,
+        totalDuration: recording.totalDuration,
+        totalSize: recording.totalSize,
+        chunkCount: recording.chunks ? recording.chunks.length : 0,
+        isMerged: !!recording.isMerged,
+        mergedFilePath: recording.mergedFilePath || (mergedFileExists ? mergedFilePath : undefined),
         mergedFileExists,
         mergedFileSize
       }
@@ -1170,7 +999,6 @@ app.post('/api/recordings/transcribe/:recordingId', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Recording not found' });
     }
 
-    // If transcript already exists, return it
     if (recording.transcript && recording.transcript.length > 0) {
       return res.status(200).json({
         success: true,
@@ -1178,9 +1006,7 @@ app.post('/api/recordings/transcribe/:recordingId', async (req, res) => {
       });
     }
 
-    // Ensure the merged file exists for audio extraction
-    const mergedFileName = `${recording.roomId}-${recording._id}-merged.webm`;
-    const mergedFilePath = path.join(mergedUploadsDir, mergedFileName);
+    const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
 
     if (!fs.existsSync(mergedFilePath)) {
       return res.status(400).json({ 
@@ -1189,13 +1015,9 @@ app.post('/api/recordings/transcribe/:recordingId', async (req, res) => {
       });
     }
 
-    // Extract audio
     const audioPath = await extractAudio(mergedFilePath);
-
-    // Generate transcript
     const transcript = await generateTranscript(audioPath, recording.totalDuration);
 
-    // Save transcript to database
     recording.transcript = transcript;
     await recording.save();
 
@@ -1227,7 +1049,6 @@ app.post('/api/recordings/shownotes/:recordingId', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Recording not found' });
     }
 
-    // If show notes already exist, return them
     if (recording.showNotes) {
       return res.status(200).json({
         success: true,
@@ -1235,7 +1056,6 @@ app.post('/api/recordings/shownotes/:recordingId', async (req, res) => {
       });
     }
 
-    // Ensure we have a transcript first
     if (!recording.transcript || recording.transcript.length === 0) {
       return res.status(400).json({ 
         success: false, 
@@ -1243,10 +1063,8 @@ app.post('/api/recordings/shownotes/:recordingId', async (req, res) => {
       });
     }
 
-    // Generate show notes
     const showNotes = await generateShowNotes(recording.transcript);
 
-    // Save show notes to database
     recording.showNotes = showNotes;
     await recording.save();
 
@@ -1264,12 +1082,211 @@ app.post('/api/recordings/shownotes/:recordingId', async (req, res) => {
   }
 });
 
-// MongoDB Connection
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => {
-    console.log('Connected to MongoDB');
-    server.listen(5000, () => {
-      console.log('Server running on http://localhost:5000');
+// Serve recording chunks for playback
+app.get('/api/recordings/stream/:roomId/:fileName', (req, res) => {
+  try {
+    const { roomId, fileName } = req.params;
+    const filePath = path.join(uploadsDir, roomId, fileName);
+    
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Recording file not found'
+      });
+    }
+    
+    const stat = fs.statSync(filePath);
+    const fileSize = stat.size;
+    const range = req.headers.range;
+    
+    if (range) {
+      const parts = range.replace(/bytes=/, "").split("-");
+      const start = parseInt(parts[0], 10);
+      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+      const chunkSize = (end - start) + 1;
+      const file = fs.createReadStream(filePath, { start, end });
+      
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': chunkSize,
+        'Content-Type': 'video/webm'
+      });
+      
+      file.pipe(res);
+    } else {
+      res.writeHead(200, {
+        'Content-Length': fileSize,
+        'Content-Type': 'video/webm'
+      });
+      
+      fs.createReadStream(filePath).pipe(res);
+    }
+  } catch (error) {
+    console.error('Error streaming recording:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to stream recording',
+      error: error.message
     });
-  })
-  .catch(err => console.error('MongoDB connection error:', err));
+  }
+});
+
+// API to get recordings for a specific room (includes isMerged in response - C-B4)
+app.get('/api/recordings/:roomId', async (req, res) => {
+  try {
+    const { roomId } = req.params;
+    
+    if (!roomId) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Room ID is required' 
+      });
+    }
+    
+    const recordings = await Recording.find({ 
+      roomId, 
+      isComplete: true 
+    }).sort({ startedAt: -1 });
+    
+    const formattedRecordings = recordings.map(recording => ({
+      id: recording._id,
+      roomId: recording.roomId,
+      userId: recording.userId,
+      userName: recording.userName,
+      startedAt: recording.startedAt,
+      finishedAt: recording.finishedAt,
+      duration: recording.totalDuration,
+      size: recording.totalSize,
+      chunkCount: recording.chunks ? recording.chunks.length : 0,
+      isMerged: !!recording.isMerged
+    }));
+    
+    res.status(200).json({
+      success: true,
+      recordings: formattedRecordings
+    });
+  } catch (error) {
+    console.error('Error getting recordings:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to get recordings',
+      error: error.message
+    });
+  }
+});
+
+// API to get specific recording details with chunk information (includes isMerged - C-B4)
+app.get('/api/recordings/:roomId/:recordingId', async (req, res) => {
+  try {
+    const { roomId, recordingId } = req.params;
+    
+    if (!roomId || !recordingId) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Room ID and Recording ID are required' 
+      });
+    }
+    
+    const recording = await Recording.findOne({ 
+      _id: recordingId,
+      roomId 
+    });
+    
+    if (!recording) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'Recording not found' 
+      });
+    }
+    
+    const syncedRecordings = await Recording.find({
+      roomId,
+      _id: { $ne: recordingId },
+      $or: [
+        { 
+          startedAt: { 
+            $lte: recording.finishedAt 
+          }, 
+          finishedAt: { 
+            $gte: recording.startedAt 
+          } 
+        }
+      ]
+    }).select('-chunks');
+    
+    res.status(200).json({
+      success: true,
+      recording: {
+        id: recording._id,
+        roomId: recording.roomId,
+        userId: recording.userId,
+        userName: recording.userName,
+        startedAt: recording.startedAt,
+        finishedAt: recording.finishedAt,
+        totalDuration: recording.totalDuration,
+        totalSize: recording.totalSize,
+        isMerged: !!recording.isMerged,
+        mergedFilePath: recording.mergedFilePath,
+        chunks: recording.chunks ? recording.chunks.map(chunk => ({
+          index: chunk.chunkIndex,
+          startTime: chunk.startTime,
+          endTime: chunk.endTime,
+          fileName: chunk.fileName,
+          size: chunk.fileSize
+        })) : [],
+        syncedRecordings: syncedRecordings.map(rec => ({
+          id: rec._id,
+          userId: rec.userId,
+          userName: rec.userName,
+          startedAt: rec.startedAt,
+          finishedAt: rec.finishedAt,
+          totalDuration: rec.totalDuration,
+          isMerged: !!rec.isMerged
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('Error getting recording details:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to get recording details',
+      error: error.message
+    });
+  }
+});
+
+// Startup sequence: verify env, ffmpeg, mongo before serving (S-B1)
+async function startServer() {
+  try {
+    // 1. Verify MONGO_URI
+    if (!process.env.MONGO_URI) {
+      console.error('Fatal: MONGO_URI is missing from environment variables (.env)');
+      process.exit(1);
+    }
+
+    // 2. Verify ffmpeg on PATH
+    try {
+      execSync('ffmpeg -version', { stdio: 'ignore' });
+      console.log('FFmpeg detected on PATH');
+    } catch (ffmpegErr) {
+      console.error('Fatal: FFmpeg is not found on PATH or failed to execute.');
+      process.exit(1);
+    }
+
+    // 3. Connect to MongoDB
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log('Connected to MongoDB');
+
+    // 4. Start HTTP & Socket server
+    const PORT = process.env.PORT || 5000;
+    server.listen(PORT, () => {
+      console.log(`Server running on http://localhost:${PORT}`);
+    });
+  } catch (err) {
+    console.error('Fatal server startup error:', err);
+    process.exit(1);
+  }
+}
+
+startServer();

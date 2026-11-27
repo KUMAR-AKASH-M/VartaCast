@@ -37,8 +37,9 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
   });
   const [hostCommands, setHostCommands] = useState([]);
   
-  // Generate a consistent device ID for host persistence
+  // Generate a consistent device ID for host persistence safely without breaking SSR
   const getDeviceId = useCallback(() => {
+    if (typeof window === 'undefined') return '';
     const existingId = localStorage.getItem('deviceId');
     if (existingId) return existingId;
     
@@ -47,7 +48,11 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     return newId;
   }, []);
   
-  const deviceId = getDeviceId();
+  const [deviceId, setDeviceId] = useState('');
+
+  useEffect(() => {
+    setDeviceId(getDeviceId());
+  }, [getDeviceId]);
 
   // Clean up all resources
   const cleanupResources = useCallback(() => {
@@ -606,7 +611,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       
       // Join the room with user information
       setConnectionStatus("Joining room...");
-      socket.emit("join-room", { roomId, userName });
+      socket.emit("join-room", { roomId, userName, deviceId: deviceId || getDeviceId() });
       
       // Set up periodic keep-alive pings
       const pingInterval = setInterval(() => {

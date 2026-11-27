@@ -25,6 +25,9 @@ async function mergeChunks(roomId, recordingId) {
     const sortedChunks = recording.chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
     
     const roomDir = path.join(uploadsDir, roomId);
+    if (!fs.existsSync(roomDir)) {
+      fs.mkdirSync(roomDir, { recursive: true });
+    }
     const concatFilePath = path.join(roomDir, `${recordingId}_concat.txt`);
     const outputFilePath = path.join(roomDir, `${recordingId}_merged.webm`);
     
@@ -109,6 +112,9 @@ async function composeRoom(roomId) {
     }
 
     const roomDir = path.join(uploadsDir, roomId);
+    if (!fs.existsSync(roomDir)) {
+      fs.mkdirSync(roomDir, { recursive: true });
+    }
     const outputFilePath = path.join(roomDir, `composed_${roomId}_${Date.now()}.mp4`);
     
     const command = ffmpeg();
