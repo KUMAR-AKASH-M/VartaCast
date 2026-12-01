@@ -78,7 +78,7 @@ export default function SharedRecordingPage({ params }) {
     return (
       <div className="container mx-auto p-8">
         <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 max-w-lg mx-auto text-center">
-          <h1 className="font-bold text-xl text-white mb-2">{recording.userName}&rsquo;s Recording</h1>
+          <h1 className="font-bold text-xl text-white mb-2">{recording.title || `${recording.userName}'s Recording`}</h1>
           <p className="text-gray-400">This recording is still being rendered. Please try again in a bit.</p>
           <div className="mt-6">
             <button
@@ -96,7 +96,7 @@ export default function SharedRecordingPage({ params }) {
   return (
     <div className="container mx-auto py-8 px-4 max-w-4xl">
       <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mb-6">
-        <h1 className="text-3xl font-bold text-white mb-2">{recording.userName}&rsquo;s Recording</h1>
+        <h1 className="text-3xl font-bold text-white mb-2">{recording.title || `${recording.userName}'s Recording`}</h1>
         <div className="flex items-center gap-4 text-sm text-gray-400">
           <span>{formatDate(recording.startedAt)}</span>
           <span>{formatDuration(recording.totalDuration)}</span>

@@ -686,6 +686,7 @@ app.post('/api/recordings/complete', async (req, res) => {
         id: recording._id,
         roomId: recording.roomId,
         userId: recording.userId,
+        title: displayTitle(recording),
         startedAt: recording.startedAt,
         finishedAt: recording.finishedAt,
         totalDuration: recording.totalDuration,
@@ -779,6 +780,123 @@ app.get('/api/room/validate/:roomId', async (req, res) => {
 });
 
 // API to get rooms with recordings
+/* =========================================================================
+   RECORDINGS LIBRARY (item 14)
+   Recordings outlive their room: the disconnect handler deletes only the
+   Room document when the last participant leaves, and room expiry is a
+   join-time check — no code path ever deletes Recording documents. But
+   until now there was no way back to a recording once its room was gone:
+   the library page was room-scoped and every list endpoint took a roomId.
+   This section adds a room-independent library list plus episode titles.
+   ========================================================================= */
+
+// Display title for a recording: the stored episode title when the owner
+// set one, otherwise "<userName>'s Recording" — the label the UI showed
+// before titles existed, so older recordings need no migration.
+function displayTitle(recording) {
+  if (recording && typeof recording.title === 'string' && recording.title.trim().length > 0) {
+    return recording.title.trim();
+  }
+  const name = (recording && recording.userName) || 'Anonymous';
+  return `${name}'s Recording`;
+}
+
+// Library row shape, shared by the global list and the room-scoped list.
+// Deliberately minimal: no chunks, no mergedFilePath (an absolute server
+// path), no shareToken (a secret) — a list row needs none of those.
+function formatLibraryRecording(recording) {
+  return {
+    id: recording._id,
+    roomId: recording.roomId,
+    userId: recording.userId,
+    userName: recording.userName,
+    title: displayTitle(recording),
+    startedAt: recording.startedAt,
+    finishedAt: recording.finishedAt,
+    duration: recording.totalDuration,
+    size: recording.totalSize,
+    chunkCount: recording.chunks ? recording.chunks.length : 0,
+    isMerged: !!recording.isMerged
+  };
+}
+
+// GET /api/recordings — the library: every finished recording across all
+// rooms, newest first. Queries Recording directly, never Room, so a
+// recording whose room expired (or was deleted when its last participant
+// left) still lists. Only finished recordings: one still being captured
+// is not an episode yet.
+async function handleLibraryList(req, res) {
+  try {
+    const recordings = await Recording.find({
+      isComplete: true
+    }).sort({ startedAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      recordings: recordings.map(formatLibraryRecording)
+    });
+  } catch (error) {
+    console.error('Error getting recordings library:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get recordings',
+      error: error.message
+    });
+  }
+}
+app.get('/api/recordings', handleLibraryList);
+
+// PATCH /api/recordings/:recordingId — rename an episode. The title is
+// the only writable field. Empty/whitespace-only titles are rejected so
+// a rename can never blank the display title (the fallback covers null,
+// never an empty string); titles are trimmed and capped at 200 chars.
+async function handleRenameRecording(req, res) {
+  try {
+    const { recordingId } = req.params;
+    const { title } = (req.body || {});
+
+    if (typeof title !== 'string' || title.trim().length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'A non-empty title is required'
+      });
+    }
+    if (title.trim().length > 200) {
+      return res.status(400).json({
+        success: false,
+        message: 'Title must be 200 characters or fewer'
+      });
+    }
+
+    const recording = await Recording.findById(recordingId);
+    if (!recording) {
+      return res.status(404).json({
+        success: false,
+        message: 'Recording not found'
+      });
+    }
+
+    recording.title = title.trim();
+    await recording.save();
+
+    return res.status(200).json({
+      success: true,
+      recording: {
+        id: recording._id,
+        title: displayTitle(recording)
+      }
+    });
+  } catch (error) {
+    console.error('Error renaming recording:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to rename recording',
+      error: error.message
+    });
+  }
+}
+app.patch('/api/recordings/:recordingId', handleRenameRecording);
+
 app.get('/api/rooms/with-recordings', async (req, res) => {
   try {
     const recordings = await Recording.aggregate([
@@ -1016,6 +1134,7 @@ app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
         roomId: recording.roomId,
         userId: recording.userId,
         userName: recording.userName,
+        title: displayTitle(recording),
         startedAt: recording.startedAt,
         finishedAt: recording.finishedAt,
         totalDuration: recording.totalDuration,
@@ -1299,6 +1418,7 @@ async function handleSharedResolve(req, res) {
         id: recording._id,
         roomId: recording.roomId,
         userName: recording.userName,
+        title: displayTitle(recording),
         startedAt: recording.startedAt,
         finishedAt: recording.finishedAt,
         totalDuration: recording.totalDuration,
@@ -1434,18 +1554,7 @@ app.get('/api/recordings/:roomId', async (req, res) => {
       isComplete: true 
     }).sort({ startedAt: -1 });
     
-    const formattedRecordings = recordings.map(recording => ({
-      id: recording._id,
-      roomId: recording.roomId,
-      userId: recording.userId,
-      userName: recording.userName,
-      startedAt: recording.startedAt,
-      finishedAt: recording.finishedAt,
-      duration: recording.totalDuration,
-      size: recording.totalSize,
-      chunkCount: recording.chunks ? recording.chunks.length : 0,
-      isMerged: !!recording.isMerged
-    }));
+    const formattedRecordings = recordings.map(formatLibraryRecording);
     
     res.status(200).json({
       success: true,
@@ -1507,6 +1616,7 @@ app.get('/api/recordings/:roomId/:recordingId', async (req, res) => {
         roomId: recording.roomId,
         userId: recording.userId,
         userName: recording.userName,
+        title: displayTitle(recording),
         startedAt: recording.startedAt,
         finishedAt: recording.finishedAt,
         totalDuration: recording.totalDuration,
@@ -1524,6 +1634,7 @@ app.get('/api/recordings/:roomId/:recordingId', async (req, res) => {
           id: rec._id,
           userId: rec.userId,
           userName: rec.userName,
+          title: displayTitle(rec),
           startedAt: rec.startedAt,
           finishedAt: rec.finishedAt,
           totalDuration: rec.totalDuration,

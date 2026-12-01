@@ -14,6 +14,12 @@ export default function RecordingDetailsPage({ params }) {
   const [recording, setRecording] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  // Episode title editing (item 14)
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [renameError, setRenameError] = useState(null);
+  const [renaming, setRenaming] = useState(false);
   
   // Fetch recording details
   useEffect(() => {
@@ -60,6 +66,39 @@ export default function RecordingDetailsPage({ params }) {
       fetchRecording();
     }
   }, [recordingId]);
+
+  // Rename the episode (item 14). PATCH /api/recordings/:recordingId.
+  const saveTitle = async () => {
+    const nextTitle = titleDraft.trim();
+    if (!nextTitle) {
+      setRenameError('A title cannot be empty.');
+      return;
+    }
+    if (nextTitle.length > 200) {
+      setRenameError('Title must be 200 characters or fewer.');
+      return;
+    }
+    setRenaming(true);
+    setRenameError(null);
+    try {
+      const response = await fetch(`http://localhost:5000/api/recordings/${recordingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: nextTitle })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || `Failed to rename: ${response.status}`);
+      }
+      setRecording((prev) => (prev ? { ...prev, title: data.recording.title } : prev));
+      setEditingTitle(false);
+    } catch (err) {
+      console.error('Error renaming recording:', err);
+      setRenameError(err.message);
+    } finally {
+      setRenaming(false);
+    }
+  };
   
 
   
@@ -121,7 +160,39 @@ export default function RecordingDetailsPage({ params }) {
       
       <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mb-8 flex justify-between items-start">
         <div>
-          <h1 className="text-3xl font-bold text-white mb-2">{recording.userName}'s Recording</h1>
+          {editingTitle ? (
+            <div className="mb-2">
+              <input
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') setEditingTitle(false); }}
+                maxLength={200}
+                autoFocus
+                className="w-full bg-gray-800 border border-indigo-500 text-white text-2xl font-bold rounded-lg px-3 py-2 mb-2"
+                aria-label="Episode title"
+              />
+              <div className="flex items-center gap-2">
+                <button onClick={saveTitle} disabled={renaming} className="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+                  {renaming ? 'Saving…' : 'Save'}
+                </button>
+                <button onClick={() => { setEditingTitle(false); setRenameError(null); }} className="text-gray-400 hover:text-white text-sm px-3 py-1.5">
+                  Cancel
+                </button>
+                {renameError && <span className="text-sm text-red-400">{renameError}</span>}
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 mb-2">
+              <h1 className="text-3xl font-bold text-white">{recording.title || `${recording.userName}'s Recording`}</h1>
+              <button
+                onClick={() => { setTitleDraft(recording.title || `${recording.userName}'s Recording`); setRenameError(null); setEditingTitle(true); }}
+                className="text-gray-400 hover:text-white text-sm shrink-0"
+                title="Rename episode"
+              >
+                Rename
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-4 text-sm text-gray-400">
             <span className="flex items-center gap-1">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd" /></svg>
@@ -180,7 +251,7 @@ export default function RecordingDetailsPage({ params }) {
                     key={sync.id}
                     className="block p-4 border border-white/5 rounded-xl hover:bg-gray-800 transition-colors"
                   >
-                    <div className="font-medium text-white">{sync.userName}'s Recording</div>
+                    <div className="font-medium text-white">{sync.title || `${sync.userName}'s Recording`}</div>
                     <div className="text-sm text-gray-400 mt-1">
                       {formatDuration(sync.totalDuration)} • {formatDate(sync.startedAt)}
                     </div>
