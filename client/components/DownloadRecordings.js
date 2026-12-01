@@ -201,7 +201,24 @@ export default function DownloadRecordings({ roomId, recordingId }) {
           
           {downloadStatus === 'error' && "Retry Download"}
         </button>
-        
+
+        {/* Audio-only MP3 mixdown (item 15). A plain link, not the
+            fetch-into-a-blob flow above — the browser streams the file
+            straight to disk. Only shown once the merged file exists:
+            the endpoint 404s "still being rendered" before that and
+            never triggers a merge on its own. */}
+        {recording.mergedFileExists && (
+          <a
+            href={`http://localhost:5000/api/recordings/download-audio/${recordingId}`}
+            className="px-4 py-2 rounded-md text-white flex items-center justify-center w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700"
+          >
+            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19a3 3 0 11-6 0 3 3 0 016 0zm12-3a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            </svg>
+            Download MP3 (audio only)
+          </a>
+        )}
+
         <div className="text-xs text-gray-500">
           {recording.mergedFileExists 
             ? "Download will start immediately" 
@@ -216,7 +233,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
       )}
       
       <div className="mt-4 text-xs text-gray-500">
-        <p>This will download a single merged video file containing all recorded chunks.</p>
+        <p>This will download a single merged video file containing all recorded chunks. The MP3 button downloads just the audio as a single MP3 file, generated from the merged recording on first use and cached after that.</p>
       </div>
     </div>
   );

@@ -79,6 +79,26 @@ function getMergedFilePath(roomId, recordingId) {
   return mergedPath;
 }
 
+// Audio-only MP3 mixdown path (item 15). Lives next to the merged file:
+// uploads/<roomId>/<recordingId>_audio.mp3. Same sanitisation + safety
+// check as getMergedFilePath (S-B6). It is deliberately a different file
+// from the <id>_merged.mp3 that extractAudio() (transcribe.js) writes —
+// that one is a temp file generateTranscript() deletes after Whisper, so
+// it can never be a durable download cache.
+function getAudioMixdownPath(roomId, recordingId) {
+  const safeRoomId = sanitizeId(roomId) || 'default';
+  const safeRecordingId = sanitizeId(recordingId);
+  const roomDir = path.join(uploadsDir, safeRoomId);
+  if (!fs.existsSync(roomDir)) {
+    fs.mkdirSync(roomDir, { recursive: true });
+  }
+  const mixdownPath = path.join(roomDir, `${safeRecordingId}_audio.mp3`);
+  if (!isSafePath(uploadsDir, mixdownPath)) {
+    throw new Error('Invalid path traversal detected');
+  }
+  return mixdownPath;
+}
+
 // Optional Auth guard middleware for public deployments (S-B7)
 const optionalAuthGuard = (req, res, next) => {
   const apiSecret = process.env.API_SECRET;
@@ -939,46 +959,123 @@ app.get('/api/rooms/with-recordings', async (req, res) => {
    Registered BEFORE the generic /:roomId/:recordingId route
    ========================================================================= */
 
-// API endpoint to extract and download just the MP3 audio
-app.get('/api/recordings/download-audio/:recordingId', async (req, res) => {
+/* =========================================================================
+   AUDIO-ONLY MP3 MIXDOWN (item 15)
+   A finished recording merges into one .webm (video+audio). Podcasters
+   want a single mixed audio master, so the merged file's audio stream is
+   extracted down to one MP3. The mixdown is generated on first download
+   and cached next to the merged file — repeat downloads serve the cache
+   and only re-encode when the merged file is newer than the cached MP3.
+   Audio-only recordings (no video track) work the same way: only the
+   audio stream is mapped. A recording that is not merged yet gets a 404
+   "still being rendered", like the other endpoints — this never triggers
+   a merge. A merged file with no audio stream at all (video-only) gets
+   a 404 that says so, not a 500 from ffmpeg.
+   ========================================================================= */
+
+// Thrown when the merged file carries no audio stream. Handlers turn it
+// into a 404, not a 500.
+class NoAudioStreamError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'NoAudioStreamError';
+  }
+}
+
+// Build (or reuse) the audio-only MP3 mixdown for a merged recording.
+// Returns the mixdown path. `execFn` is execFilePromise by default and is
+// a parameter only so tests can count/observe the ffmpeg invocations.
+async function ensureAudioMixdown(mergedFilePath, mixdownPath, execFn = execFilePromise) {
+  // Cache hit: the MP3 is fresh as long as the merged file has not
+  // changed since the MP3 was written.
+  if (fs.existsSync(mixdownPath)) {
+    const mergedStat = fs.statSync(mergedFilePath);
+    const mixdownStat = fs.statSync(mixdownPath);
+    if (mixdownStat.mtimeMs >= mergedStat.mtimeMs) {
+      return mixdownPath;
+    }
+  }
+
+  // Does the merged file carry audio at all? ffprobe answers without
+  // decoding. A video-only recording has no audio stream to mix down.
+  const { stdout } = await execFn('ffprobe', [
+    '-v', 'error',
+    '-select_streams', 'a',
+    '-show_entries', 'stream=codec_type',
+    '-of', 'csv=p=0',
+    mergedFilePath
+  ]);
+  if (!stdout || !stdout.trim()) {
+    throw new NoAudioStreamError('This recording has no audio track');
+  }
+
+  // Extract the audio stream down to a single MP3. -map 0:a:0 takes the
+  // first audio stream (there is one per recording); -vn drops any video
+  // track, so audio-only and video+audio inputs behave identically.
+  // -q:a 0 is the same highest-quality VBR the transcribe path already
+  // uses. execFile with an argument array — never a shell string (S-B7).
+  await execFn('ffmpeg', [
+    '-y', '-i', mergedFilePath,
+    '-vn', '-map', '0:a:0',
+    '-c:a', 'libmp3lame', '-q:a', '0',
+    mixdownPath
+  ]);
+
+  if (!fs.existsSync(mixdownPath)) {
+    throw new Error('Audio mixdown failed: no output file was produced');
+  }
+  return mixdownPath;
+}
+
+// Download the audio-only MP3 mixdown for a recording.
+async function handleDownloadAudio(req, res) {
   try {
     const { recordingId } = req.params;
-    
+
     if (!recordingId) {
       return res.status(400).json({ success: false, message: 'Recording ID is required' });
     }
-    
+
     const recording = await Recording.findById(recordingId);
     if (!recording) {
       return res.status(404).json({ success: false, message: 'Recording not found' });
     }
-    
+
     // Unified merged file path (S-B4)
     const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
-    
+
     if (!fs.existsSync(mergedFilePath)) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Merged video file not found. Please preview or download the video first to trigger a merge.' 
+      return res.status(404).json({
+        success: false,
+        message: 'This recording is still being rendered. Please try again in a bit.'
       });
     }
-    
-    const audioPath = await extractAudio(mergedFilePath);
-    
+
+    const mixdownPath = getAudioMixdownPath(recording.roomId, recording._id);
+    try {
+      await ensureAudioMixdown(mergedFilePath, mixdownPath);
+    } catch (mixdownErr) {
+      if (mixdownErr instanceof NoAudioStreamError) {
+        return res.status(404).json({ success: false, message: mixdownErr.message });
+      }
+      throw mixdownErr;
+    }
+
     res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.mp3"`);
     res.setHeader('Content-Type', 'audio/mpeg');
-    
-    const fileStream = fs.createReadStream(audioPath);
+
+    const fileStream = fs.createReadStream(mixdownPath);
     return fileStream.pipe(res);
   } catch (error) {
     console.error('Error extracting audio:', error);
-    res.status(500).json({ 
-      success: false, 
+    res.status(500).json({
+      success: false,
       message: 'Failed to extract audio',
       error: error.message
     });
   }
-});
+}
+app.get('/api/recordings/download-audio/:recordingId', handleDownloadAudio);
 
 // API endpoint to merge and download a complete recording (S-B2, S-B4)
 app.get('/api/recordings/download/:recordingId', async (req, res) => {
@@ -1536,6 +1633,54 @@ async function handleSharedDownload(req, res) {
   }
 }
 app.get('/api/shared/:token/download', handleSharedDownload);
+
+// Download the audio-only MP3 mixdown for a share link. Same mixdown file
+// as /api/recordings/download-audio, resolved by token instead of id.
+// Public, like the other /api/shared routes.
+async function handleSharedAudioMp3(req, res) {
+  try {
+    const recording = await findRecordingByShareToken(req.params.token);
+
+    if (!recording) {
+      return res.status(404).json({
+        success: false,
+        message: 'This share link is invalid or has been removed'
+      });
+    }
+
+    const mergedFilePath = getSharedMergedFilePath(recording);
+
+    if (!mergedFilePath) {
+      return res.status(404).json({
+        success: false,
+        message: 'This recording is still being rendered. Please try again in a bit.'
+      });
+    }
+
+    const mixdownPath = getAudioMixdownPath(recording.roomId, recording._id);
+    try {
+      await ensureAudioMixdown(mergedFilePath, mixdownPath);
+    } catch (mixdownErr) {
+      if (mixdownErr instanceof NoAudioStreamError) {
+        return res.status(404).json({ success: false, message: mixdownErr.message });
+      }
+      throw mixdownErr;
+    }
+
+    res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.mp3"`);
+    res.setHeader('Content-Type', 'audio/mpeg');
+
+    return fs.createReadStream(mixdownPath).pipe(res);
+  } catch (error) {
+    console.error('Error downloading shared audio:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to download audio',
+      error: error.message
+    });
+  }
+}
+app.get('/api/shared/:token/audio.mp3', handleSharedAudioMp3);
 
 // API to get recordings for a specific room (includes isMerged in response - C-B4)
 app.get('/api/recordings/:roomId', async (req, res) => {

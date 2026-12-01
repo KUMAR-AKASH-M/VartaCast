@@ -118,12 +118,20 @@ export default function SharedRecordingPage({ params }) {
         </div>
       </div>
 
-      <div>
+      <div className="flex flex-wrap gap-3">
         <a
           href={`http://localhost:5000/api/shared/${token}/download`}
           className="inline-block bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
         >
           Download recording
+        </a>
+        {/* Audio-only MP3 mixdown (item 15). Same mixdown file as the
+            detail page's Download MP3 button, resolved by share token. */}
+        <a
+          href={`http://localhost:5000/api/shared/${token}/audio.mp3`}
+          className="inline-block bg-emerald-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-emerald-700 transition-colors"
+        >
+          Download MP3 (audio only)
         </a>
       </div>
     </div>
