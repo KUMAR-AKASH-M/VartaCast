@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { formatDuration, formatDate } from '../../utils/formatters';
-import { apiFetch } from '../../utils/auth';
+import { apiFetch, getSessionUser } from '../../utils/auth';
 
 // Recordings library (item 14). One flat list of every finished recording
 // across all rooms, newest first — fetched from GET /api/recordings, which
@@ -16,6 +16,36 @@ export default function RecordingsPage() {
   const [roomFilter, setRoomFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  // Delete a recording (Phase 3, delete recordings). Owner-only — the
+  // server enforces it too (403 for anyone else); the button is simply
+  // hidden from non-owners. Two-step confirm per row: this is permanent.
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
+
+  const deleteRecording = async (recordingId) => {
+    setDeletingId(recordingId);
+    setDeleteError(null);
+    try {
+      const response = await apiFetch(`/api/recordings/${recordingId}`, {
+        method: 'DELETE'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.message || `Failed to delete: ${response.status}`);
+      }
+      setRecordings((prev) => prev.filter((recording) => recording.id !== recordingId));
+      setDeleteTarget(null);
+    } catch (err) {
+      console.error('Error deleting recording:', err);
+      setDeleteError(err.message);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const sessionUser = getSessionUser();
 
   useEffect(() => {
     const fetchRecordings = async () => {
@@ -124,13 +154,15 @@ export default function RecordingsPage() {
           {visibleRecordings.length > 0 ? (
             <div className="divide-y divide-white/10">
               {visibleRecordings.map((recording) => (
-                <Link
+                <div
                   key={recording.id}
-                  href={`/recordings/${recording.id}`}
                   className="block p-6 hover:bg-gray-800/80 transition-colors"
                 >
                   <div className="flex justify-between items-center gap-4">
-                    <div className="min-w-0">
+                    <Link
+                      href={`/recordings/${recording.id}`}
+                      className="min-w-0 flex-1"
+                    >
                       <div className="font-medium text-white text-lg truncate">{recording.title}</div>
                       <div className="text-sm text-gray-400 mt-1">
                         {recording.userName} • {formatDate(recording.startedAt)}
@@ -140,7 +172,7 @@ export default function RecordingsPage() {
                           Room: {recording.roomId}
                         </span>
                       </div>
-                    </div>
+                    </Link>
                     <div className="flex items-center gap-3 shrink-0">
                       {recording.isMerged && (
                         <span className="text-xs font-bold uppercase tracking-wider bg-green-500/20 text-green-400 px-3 py-1 rounded-full border border-green-500/30">
@@ -150,12 +182,44 @@ export default function RecordingsPage() {
                       <span className="text-sm font-medium bg-gray-800 text-gray-300 px-3 py-1 rounded-full">
                         {formatDuration(recording.duration)}
                       </span>
+                      {sessionUser && recording.userId === sessionUser.id && (
+                        <button
+                          onClick={() => { setDeleteTarget(recording.id); setDeleteError(null); }}
+                          className="text-sm text-red-400 hover:text-red-300 border border-red-500/50 rounded-lg px-3 py-1"
+                          title="Delete recording"
+                        >
+                          Delete
+                        </button>
+                      )}
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-500" viewBox="0 0 20 20" fill="currentColor">
                         <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
                       </svg>
                     </div>
                   </div>
-                </Link>
+                  {deleteTarget === recording.id && (
+                    <div className="mt-4 bg-red-900/20 border border-red-500/30 rounded-xl p-4">
+                      <p className="text-sm text-red-400 font-medium mb-3">
+                        Delete “{recording.title}” for good? Its video, audio MP3 and chunk files go too, and the share link stops working.
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => deleteRecording(recording.id)}
+                          disabled={deletingId === recording.id}
+                          className="bg-red-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {deletingId === recording.id ? 'Deleting…' : 'Yes, delete it'}
+                        </button>
+                        <button
+                          onClick={() => { setDeleteTarget(null); setDeleteError(null); }}
+                          className="text-gray-400 hover:text-white text-sm px-3 py-1.5"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {deleteError && <p className="text-sm text-red-400 mt-3">{deleteError}</p>}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           ) : (

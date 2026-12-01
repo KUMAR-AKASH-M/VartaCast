@@ -1140,6 +1140,122 @@ async function handleRenameRecording(req, res) {
 }
 app.patch('/api/recordings/:recordingId', handleRenameRecording);
 
+// DELETE /api/recordings/:recordingId — delete an episode (Phase 3,
+// delete recordings). Owner-only, like rename and share-revoke: a
+// signed-in user must not delete someone else's episode. Deleting
+// removes the Recording document and every file that belongs to it on
+// disk: the merged .webm, the cached audio MP3, the ffmpeg concat list,
+// the transcribe temp MP3, and each chunk file. Files that are already
+// gone from disk are not an error — the document still goes. The share
+// link dies with the document (the token is a field on it). The room
+// directory is NOT removed: it is shared with the room's other
+// recordings. Room-level composed videos (composed_<roomId>_<ts>.mp4)
+// are not part of a single recording and are left alone, and no Room
+// document is touched.
+function collectRecordingFiles(recording) {
+  const files = [];
+  const roomDir = path.join(uploadsDir, sanitizeId(recording.roomId) || 'default');
+
+  // Merged file: the canonical path, plus the stored path if it differs
+  // (an older merge may have stored an absolute path).
+  try {
+    files.push(getMergedFilePath(recording.roomId, recording._id));
+  } catch (err) {
+    console.error('Error resolving merged file path for delete:', err);
+  }
+  if (typeof recording.mergedFilePath === 'string' && recording.mergedFilePath) {
+    files.push(recording.mergedFilePath);
+  }
+
+  // Cached audio MP3 (item 15) + the ffmpeg concat list mergeChunks wrote.
+  try {
+    files.push(getAudioMixdownPath(recording.roomId, recording._id));
+  } catch (err) {
+    console.error('Error resolving audio mixdown path for delete:', err);
+  }
+  files.push(path.join(roomDir, `${sanitizeId(recording._id)}_concat.txt`));
+
+  // Transcribe temp MP3 (extractAudio in utils/transcribe.js). Whisper's
+  // generateTranscript deletes it after a run, but a recording that was
+  // never transcribed — or whose transcription failed — may still have it.
+  files.push(path.join(roomDir, `${sanitizeId(recording._id)}_merged.mp3`));
+
+  // Chunk files. Multer stored each chunk as uploads/<roomId>/<fileName>,
+  // so the fileName (basename + sanitised) is the authoritative path; a
+  // stored filePath is used only if it stays inside the uploads dir.
+  for (const chunk of (recording.chunks || [])) {
+    const safeName = sanitizeFileName(chunk.fileName);
+    if (safeName) {
+      files.push(path.join(roomDir, safeName));
+    }
+    if (typeof chunk.filePath === 'string' && chunk.filePath) {
+      files.push(chunk.filePath);
+    }
+  }
+
+  // Every candidate must resolve inside the uploads dir — a hostile or
+  // stale stored path can never delete anything outside it.
+  return files.filter((candidate) => {
+    try {
+      return isSafePath(uploadsDir, candidate);
+    } catch (err) {
+      return false;
+    }
+  });
+}
+
+function deleteRecordingFiles(recording, fsImpl = fs) {
+  let deleted = 0;
+  for (const file of collectRecordingFiles(recording)) {
+    try {
+      if (fsImpl.existsSync(file)) {
+        fsImpl.rmSync(file, { force: true });
+        deleted += 1;
+      }
+    } catch (err) {
+      // A file that cannot be removed (permissions, a race with another
+      // request) must not fail the delete — the document still goes.
+      console.error(`Error deleting recording file ${file}:`, err);
+    }
+  }
+  return deleted;
+}
+
+async function handleDeleteRecording(req, res) {
+  try {
+    const { recordingId } = req.params;
+
+    if (!recordingId) {
+      return res.status(400).json({ success: false, message: 'Recording ID is required' });
+    }
+
+    const recording = await Recording.findById(recordingId);
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    // Only the recording's owner can delete it.
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can delete it' });
+    }
+
+    // Files first, document second: even if a file removal throws (it is
+    // caught above), the document is deleted and the share link dies.
+    deleteRecordingFiles(recording);
+    await recording.deleteOne();
+
+    return res.status(200).json({ success: true, recordingId: recording._id });
+  } catch (error) {
+    console.error('Error deleting recording:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to delete recording',
+      error: error.message
+    });
+  }
+}
+app.delete('/api/recordings/:recordingId', handleDeleteRecording);
+
 app.get('/api/rooms/with-recordings', async (req, res) => {
   try {
     const recordings = await Recording.aggregate([

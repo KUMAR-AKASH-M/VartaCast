@@ -7,7 +7,7 @@ import DownloadRecordings from '../../../components/DownloadRecordings';
 import ShareRecording from '../../../components/ShareRecording';
 import MultiTrackPlayer from '../../../components/MultiTrackPlayer';
 import { formatDuration, formatDate } from '../../../utils/formatters';
-import { apiFetch, authUrl } from '../../../utils/auth';
+import { apiFetch, authUrl, getSessionUser } from '../../../utils/auth';
 
 export default function RecordingDetailsPage({ params }) {
   const { recordingId } = params;
@@ -21,6 +21,37 @@ export default function RecordingDetailsPage({ params }) {
   const [titleDraft, setTitleDraft] = useState('');
   const [renameError, setRenameError] = useState(null);
   const [renaming, setRenaming] = useState(false);
+
+  // Delete this recording (Phase 3, delete recordings). Owner-only — the
+  // server enforces it too (403 for anyone else); the button is simply
+  // hidden from non-owners. Two-step confirm: this is permanent.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+
+  const deleteRecording = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const response = await apiFetch(`/api/recordings/${recordingId}`, {
+        method: 'DELETE'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.message || `Failed to delete: ${response.status}`);
+      }
+      router.push('/recordings');
+    } catch (err) {
+      console.error('Error deleting recording:', err);
+      setDeleteError(err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const isOwner = recording
+    && getSessionUser()
+    && recording.userId === getSessionUser().id;
   
   // Fetch recording details
   useEffect(() => {
@@ -273,6 +304,35 @@ export default function RecordingDetailsPage({ params }) {
           <div className="mt-6">
             <ShareRecording recordingId={recordingId} />
           </div>
+
+          {isOwner && (
+            <div className="mt-6 bg-gray-900/60 border border-red-500/30 rounded-2xl shadow-xl p-6">
+              <h2 className="text-xl font-bold text-white mb-2">Delete Recording</h2>
+              <p className="text-sm text-gray-400 mb-4">
+                Permanently deletes this episode — its merged video, audio MP3
+                and chunk files. The share link stops working. This cannot be
+                undone.
+              </p>
+              {confirmingDelete ? (
+                <div>
+                  <p className="text-sm text-red-400 font-medium mb-3">Delete this recording for good?</p>
+                  <div className="flex items-center gap-2">
+                    <button onClick={deleteRecording} disabled={deleting} className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50">
+                      {deleting ? 'Deleting…' : 'Yes, delete it'}
+                    </button>
+                    <button onClick={() => { setConfirmingDelete(false); setDeleteError(null); }} className="text-gray-400 hover:text-white text-sm px-3 py-2">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button onClick={() => setConfirmingDelete(true)} className="bg-red-600/20 text-red-400 border border-red-500/50 px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-600/30">
+                  Delete recording
+                </button>
+              )}
+              {deleteError && <p className="text-sm text-red-400 mt-3">{deleteError}</p>}
+            </div>
+          )}
           
           <div className="mt-6 bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6">
             <h2 className="text-xl font-bold text-white mb-4">Recording Chunks</h2>
