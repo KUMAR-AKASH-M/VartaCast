@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { apiFetch } from '../utils/auth';
 
 // Share a recording with a public link (item 13).
 // Minting is a click, not automatic on mount: creating a link makes the
@@ -15,7 +16,7 @@ export default function ShareRecording({ recordingId }) {
     setCreating(true);
     setError(null);
     try {
-      const response = await fetch(`http://localhost:5000/api/recordings/${recordingId}/share`, {
+      const response = await apiFetch(`/api/recordings/${recordingId}/share`, {
         method: 'POST'
       });
 

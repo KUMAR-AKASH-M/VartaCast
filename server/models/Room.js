@@ -23,6 +23,12 @@ const ParticipantSchema = new mongoose.Schema({
   },
   deviceId: {
     type: String
+  },
+  // Verified Google user id of the participant (real auth). Set at
+  // join time from the session token; null for participants who joined
+  // before auth existed.
+  userId: {
+    type: String
   }
 });
 

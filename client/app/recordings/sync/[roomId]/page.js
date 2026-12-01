@@ -5,6 +5,7 @@ import Link from 'next/link';
 import TimelineEditor from '../../../../components/TimelineEditor';
 import TranscriptViewer from '../../../../components/TranscriptViewer';
 import { formatDuration, formatDate } from '../../../../utils/formatters';
+import { apiFetch, authUrl } from '../../../../utils/auth';
 
 export default function SyncPage({ params }) {
   const { roomId } = params;
@@ -24,7 +25,7 @@ export default function SyncPage({ params }) {
       try {
         setLoading(true);
         
-        const response = await fetch(`http://localhost:5000/api/recordings/${roomId}`);
+        const response = await apiFetch(`/api/recordings/${roomId}`);
         
         if (!response.ok) {
           throw new Error(`Failed to fetch recordings: ${response.status}`);
@@ -36,7 +37,7 @@ export default function SyncPage({ params }) {
           // We need detailed info for each recording including chunks
           const detailedRecordings = await Promise.all(
             data.recordings.map(async (rec) => {
-              const detailResponse = await fetch(`http://localhost:5000/api/recordings/${roomId}/${rec.id}`);
+              const detailResponse = await apiFetch(`/api/recordings/${roomId}/${rec.id}`);
               if (detailResponse.ok) {
                 const detailData = await detailResponse.json();
                 if (detailData.success) {
@@ -278,7 +279,7 @@ export default function SyncPage({ params }) {
                   data-recording-id={recording.id}
                   className="w-full aspect-video object-cover bg-black"
                   controls={!currentPlayback}
-                  src={`http://localhost:5000/api/recordings/stream/${recording.roomId}/${recording.id}_merged.webm`}
+                  src={authUrl(`/api/recordings/stream/${recording.roomId}/${recording.id}_merged.webm`)}
                 />
                 
                 {timeOffsets[recording.id] !== undefined && (
@@ -290,7 +291,7 @@ export default function SyncPage({ params }) {
                 
                 <div className="p-2 flex justify-between bg-gray-900/80 border-t border-white/5">
                   <a 
-                    href={`http://localhost:5000/api/recordings/download/${recording.id}`}
+                    href={authUrl(`/api/recordings/download/${recording.id}`)}
                     className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center transition-colors"
                   >
                     <svg className="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -299,7 +300,7 @@ export default function SyncPage({ params }) {
                     Video (.webm)
                   </a>
                   <a 
-                    href={`http://localhost:5000/api/recordings/download-audio/${recording.id}`}
+                    href={authUrl(`/api/recordings/download-audio/${recording.id}`)}
                     className="text-xs text-orange-400 hover:text-orange-300 flex items-center transition-colors"
                   >
                     <svg className="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">

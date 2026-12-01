@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import socket from '../utils/socket';
+import { getSessionToken } from '../utils/auth';
 
 export default function useWebRTC(roomId, userName, deviceSettings = {}) {
   // Refs for media elements
@@ -699,7 +700,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       
       // Join the room with user information
       setConnectionStatus("Joining room...");
-      socket.emit("join-room", { roomId, userName, deviceId: deviceId || getDeviceId() });
+      socket.emit("join-room", { roomId, userName, deviceId: deviceId || getDeviceId(), token: getSessionToken() });
       
       // Set up periodic keep-alive pings
       const pingInterval = setInterval(() => {
@@ -775,7 +776,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.io.on("reconnect", () => {
       console.log("Socket reconnected, rejoining room");
       if (roomId && userName) {
-        socket.emit("join-room", { roomId, userName, deviceId });
+        socket.emit("join-room", { roomId, userName, deviceId, token: getSessionToken() });
       }
     });
     

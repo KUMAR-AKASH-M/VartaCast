@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import TrackControl from './TrackControl';
 import useAudioProcessor from '../hooks/useAudioProcessor';
 import Waveform from './Waveform';
+import { apiFetch, authUrl } from '../utils/auth';
 
 export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings = [] }) {
   const [tracks, setTracks] = useState([]);
@@ -41,7 +42,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
       
       try {
         // Fetch main recording details
-        const response = await fetch(`http://localhost:5000/api/recordings/${roomId}/${recordingId}`);
+        const response = await apiFetch(`/api/recordings/${roomId}/${recordingId}`);
         
         if (!response.ok) {
           throw new Error(`Failed to fetch recording: ${response.status}`);
@@ -65,7 +66,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
             name: 'Main Recording',
             participantName: recording.userName || 'Anonymous',
             type: 'video',
-            url: `http://localhost:5000/api/recordings/stream/${recording.roomId}/${recording.id || recordingId}_merged.webm`,
+            url: authUrl(`/api/recordings/stream/${recording.roomId}/${recording.id || recordingId}_merged.webm`),
             initialVolume: 1,
             isMain: true
           });
@@ -75,7 +76,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
         if (syncedRecordings && syncedRecordings.length > 0) {
           for (const sync of syncedRecordings) {
             // Fetch details for each synced recording to get its chunks
-            const syncResponse = await fetch(`http://localhost:5000/api/recordings/${roomId}/${sync.id}`);
+            const syncResponse = await apiFetch(`/api/recordings/${roomId}/${sync.id}`);
             
             if (syncResponse.ok) {
               const syncData = await syncResponse.json();
@@ -88,7 +89,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
                   name: 'Synced Recording',
                   participantName: sync.userName || 'Anonymous',
                   type: 'video',
-                  url: `http://localhost:5000/api/recordings/stream/${roomId}/${sync.id}_merged.webm`,
+                  url: authUrl(`/api/recordings/stream/${roomId}/${sync.id}_merged.webm`),
                   initialVolume: 0.8, // Slightly lower volume for synced tracks
                   isMain: false
                 });

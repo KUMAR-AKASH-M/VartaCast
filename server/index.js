@@ -24,6 +24,7 @@ require('dotenv').config();
 // Import models
 const Room = require('./models/Room');
 const Recording = require('./models/Recording');
+const User = require('./models/User');
 const { extractAudio, generateTranscript, generateShowNotes } = require('./utils/transcribe');
 const { mergeChunks, composeRoom } = require('./utils/compose');
 
@@ -99,20 +100,190 @@ function getAudioMixdownPath(roomId, recordingId) {
   return mixdownPath;
 }
 
-// Optional Auth guard middleware for public deployments (S-B7)
-const optionalAuthGuard = (req, res, next) => {
-  const apiSecret = process.env.API_SECRET;
-  if (apiSecret) {
-    const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : req.headers['x-api-key'];
-    if (token !== apiSecret) {
-      return res.status(401).json({ success: false, message: 'Unauthorized: Valid API key or token required' });
-    }
-  }
-  next();
-};
+// Real auth (Phase 3): Google sign-in. The old optionalAuthGuard
+// (API_SECRET shared-secret gate) is RETIRED — user identity now comes
+// from a Google ID token verified server-side, and the session is a
+// short-lived JWT. google-auth-library and jsonwebtoken are loaded
+// lazily so the server still starts when they (or the env vars) are
+// missing; the auth endpoint then fails cleanly with 503 instead of
+// crashing the process.
+let _googleClient = null;
+let _googleClientFailed = false;
 
-app.use('/api/recordings', optionalAuthGuard);
+function getGoogleClient() {
+  if (_googleClient) return _googleClient;
+  if (_googleClientFailed) return null;
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) return null;
+  let OAuth2Client;
+  try {
+    ({ OAuth2Client } = require('google-auth-library'));
+  } catch (err) {
+    console.error('google-auth-library is not installed; Google sign-in is unavailable:', err.message);
+    _googleClientFailed = true;
+    return null;
+  }
+  _googleClient = new OAuth2Client(clientId);
+  return _googleClient;
+}
+
+function getJwtLib() {
+  try {
+    return require('jsonwebtoken');
+  } catch (err) {
+    console.error('jsonwebtoken is not installed; sessions cannot be issued:', err.message);
+    return null;
+  }
+}
+
+function authNotConfigured(res) {
+  return res.status(503).json({
+    success: false,
+    message: 'Google sign-in is not configured on this server (GOOGLE_CLIENT_ID / JWT_SECRET missing). See GOOGLE-SETUP.md.'
+  });
+}
+
+// Verify a Google ID token and return the verified profile
+// ({ id, email, name, picture }) or throw. The audience check ties the
+// token to this app's OAuth client id.
+async function verifyGoogleIdToken(idToken) {
+  const client = getGoogleClient();
+  if (!client) {
+    throw new Error('Google sign-in is not configured');
+  }
+  const ticket = await client.verifyIdToken({
+    idToken,
+    audience: process.env.GOOGLE_CLIENT_ID
+  });
+  const payload = ticket.getPayload();
+  if (!payload || !payload.sub) {
+    throw new Error('Invalid Google ID token');
+  }
+  return {
+    id: payload.sub,
+    email: payload.email || '',
+    name: payload.name || payload.email || 'Anonymous',
+    picture: payload.picture || ''
+  };
+}
+
+const SESSION_TTL = '7d';
+
+function signSessionToken(user) {
+  const jwt = getJwtLib();
+  const secret = process.env.JWT_SECRET;
+  if (!jwt || !secret) {
+    throw new Error('Session signing is not configured (JWT_SECRET missing)');
+  }
+  return jwt.sign(
+    { sub: user.googleId, name: user.name, email: user.email, picture: user.picture || '' },
+    secret,
+    { expiresIn: SESSION_TTL }
+  );
+}
+
+function verifySessionToken(token) {
+  const jwt = getJwtLib();
+  const secret = process.env.JWT_SECRET;
+  if (!jwt || !secret || typeof token !== 'string' || !token) {
+    throw new Error('Invalid session');
+  }
+  const decoded = jwt.verify(token, secret);
+  if (!decoded || !decoded.sub) {
+    throw new Error('Invalid session');
+  }
+  return {
+    id: decoded.sub,
+    name: decoded.name || 'Anonymous',
+    email: decoded.email || '',
+    picture: decoded.picture || ''
+  };
+}
+
+// Session auth for protected API routes. Accepts a Bearer token on any
+// method; for GET requests (only) it also accepts ?token=, because
+// <video> and <a download> elements cannot send an Authorization
+// header. The token is a 7-day JWT — treat a URL carrying it like a
+// password: anyone holding it can use the session until it expires.
+function requireAuth(req, res, next) {
+  const header = req.headers.authorization;
+  let token = header && header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token && req.method === 'GET' && typeof req.query?.token === 'string') {
+    token = req.query.token;
+  }
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Sign in required' });
+  }
+  let user;
+  try {
+    user = verifySessionToken(token);
+  } catch (err) {
+    return res.status(401).json({ success: false, message: 'Invalid or expired session — sign in again' });
+  }
+  req.user = user;
+  next();
+}
+
+// POST /api/auth/google — exchange a Google ID token for a session.
+// Public. Upserts the user by Google id and returns { token, user }.
+async function handleGoogleAuth(req, res) {
+  try {
+    const { idToken } = req.body || {};
+    if (!idToken || typeof idToken !== 'string') {
+      return res.status(400).json({ success: false, message: 'Google ID token is required' });
+    }
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.JWT_SECRET) {
+      return authNotConfigured(res);
+    }
+    // Also 503 (not 401) when the Google client cannot be built — the
+    // library is missing or the client id is unusable. A bad token is a
+    // 401; a server that cannot verify at all is a 503.
+    if (!getGoogleClient()) {
+      return authNotConfigured(res);
+    }
+    let profile;
+    try {
+      profile = await verifyGoogleIdToken(idToken);
+    } catch (err) {
+      console.error('Google ID token verification failed:', err.message);
+      return res.status(401).json({ success: false, message: 'Google sign-in failed — invalid token' });
+    }
+    const user = await User.findOneAndUpdate(
+      { googleId: profile.id },
+      { $set: { email: profile.email, name: profile.name, picture: profile.picture, lastLoginAt: new Date() } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    let token;
+    try {
+      token = signSessionToken(user);
+    } catch (err) {
+      return authNotConfigured(res);
+    }
+    return res.json({
+      success: true,
+      token,
+      user: { id: user.googleId, name: user.name, email: user.email, picture: user.picture || '' }
+    });
+  } catch (err) {
+    console.error('Error in Google auth handler:', err);
+    return res.status(500).json({ success: false, message: 'Sign-in failed' });
+  }
+}
+
+// GET /api/auth/me — return the signed-in user (lets the client
+// validate a stored session on load). Protected.
+function handleAuthMe(req, res) {
+  return res.json({ success: true, user: req.user });
+}
+
+app.post('/api/auth/google', handleGoogleAuth);
+app.get('/api/auth/me', requireAuth, handleAuthMe);
+
+// Every /api/recordings and /api/room route now requires a signed-in
+// Google user. /api/shared stays public (share links are the public
+// access path) and /api/health stays public.
+app.use('/api/recordings', requireAuth);
+app.use('/api/room', requireAuth);
 
 // Configure multer storage with path sanitization (S-B6)
 const storage = multer.diskStorage({
@@ -161,17 +332,35 @@ io.on('connection', (socket) => {
         socket.emit('room-error', { message: 'Invalid payload' });
         return;
       }
-      const { roomId, userName, deviceId } = payload;
+      const { roomId, deviceId, token } = payload;
       if (!roomId) {
         socket.emit('room-error', { message: 'Room ID is required' });
         return;
       }
 
+      // Real auth: only a signed-in Google user can join a studio. The
+      // session token is verified here, before joining, and the verified
+      // identity replaces whatever the client claimed — a caller cannot
+      // join as someone else by sending a different name.
+      let authedUser = null;
+      try {
+        authedUser = verifySessionToken(token);
+      } catch (err) {
+        authedUser = null;
+      }
+      if (!authedUser) {
+        socket.emit('room-error', { message: 'Sign in with Google to join a studio' });
+        return;
+      }
+      const userName = authedUser.name;
+      const userId = authedUser.id;
+      socket.data.user = authedUser;
+
       socket.join(roomId);
-      console.log(`${userName || 'Anonymous'} (${socket.id}) joined room ${roomId}`);
+      console.log(`${userName} (${socket.id}) joined room ${roomId}`);
       
       // Store user's current room for reconnection handling
-      activeRooms.set(socket.id, { roomId, userName, deviceId });
+      activeRooms.set(socket.id, { roomId, userName, userId, deviceId });
 
       let room = await Room.findOne({ roomId });
       let isHost = false;
@@ -191,6 +380,7 @@ io.on('connection', (socket) => {
             participants: [{
               socketId: socket.id,
               name: userName,
+              userId,
               deviceId
             }]
           } },
@@ -227,6 +417,7 @@ io.on('connection', (socket) => {
           room.participants.push({
             socketId: socket.id,
             name: userName,
+            userId,
             deviceId
           });
         }
@@ -245,6 +436,7 @@ io.on('connection', (socket) => {
         participants: room.participants.map(p => ({ 
           id: p.socketId,
           name: p.name,
+          userId: p.userId || null,
           isMuted: p.isMuted,
           isVideoOff: p.isVideoOff
         })),
@@ -312,13 +504,26 @@ io.on('connection', (socket) => {
   socket.on('reconnect-attempt', async (payload) => {
     try {
       if (!payload || typeof payload !== 'object') return;
-      const { roomId, userName } = payload;
+      const { roomId, token } = payload;
       if (!roomId) return;
 
+      // Same gate as join-room: the reconnecting socket proves its
+      // identity again instead of trusting a client-supplied name.
+      let authedUser = null;
+      try {
+        authedUser = verifySessionToken(token);
+      } catch (err) {
+        authedUser = null;
+      }
+      if (!authedUser) return;
+      const userName = authedUser.name;
+      const userId = authedUser.id;
+      socket.data.user = authedUser;
+
       socket.join(roomId);
-      console.log(`${userName || 'User'} (${socket.id}) reconnected to room ${roomId}`);
+      console.log(`${userName} (${socket.id}) reconnected to room ${roomId}`);
       
-      activeRooms.set(socket.id, { roomId, userName });
+      activeRooms.set(socket.id, { roomId, userName, userId });
       
       let room = await Room.findOne({ roomId });
       
@@ -333,6 +538,7 @@ io.on('connection', (socket) => {
           room.participants.push({ 
             socketId: socket.id, 
             name: userName,
+            userId,
             joinedAt: new Date()
           });
         }
@@ -347,7 +553,8 @@ io.on('connection', (socket) => {
         socket.emit('room-info', {
           participants: room.participants.map(p => ({
             id: p.socketId,
-            name: p.name
+            name: p.name,
+            userId: p.userId || null
           }))
         });
       }
@@ -576,8 +783,6 @@ app.post('/api/recordings/metadata', async (req, res) => {
   try {
     const {
       roomId,
-      userId,
-      userName,
       recordingId,
       chunkIndex,
       fileName,
@@ -587,6 +792,12 @@ app.post('/api/recordings/metadata', async (req, res) => {
       size,
       mimeType
     } = req.body;
+
+    // Identity comes from the verified session (requireAuth), never the
+    // request body — the client used to send its own userId/userName
+    // (mock auth) and anyone could claim any name.
+    const userId = req.user.id;
+    const userName = req.user.name;
     
     if (!roomId || !userId || !recordingId) {
       return res.status(400).json({ 
@@ -657,11 +868,14 @@ app.post('/api/recordings/complete', async (req, res) => {
     const {
       recordingId,
       roomId,
-      userId,
       totalDuration,
       totalSize,
       finishedAt
     } = req.body;
+
+    // Identity comes from the verified session (requireAuth), never the
+    // request body — a caller must own the recording to complete it.
+    const userId = req.user.id;
     
     if (!recordingId || !roomId || !userId) {
       return res.status(400).json({ 
@@ -893,6 +1107,15 @@ async function handleRenameRecording(req, res) {
       return res.status(404).json({
         success: false,
         message: 'Recording not found'
+      });
+    }
+
+    // Only the recording's owner can rename it — a signed-in user must
+    // not rename someone else's episode.
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the recording owner can rename it'
       });
     }
 
@@ -1407,8 +1630,8 @@ app.get('/api/recordings/stream/:roomId/:fileName', (req, res) => {
    A recording gets an unguessable token (crypto.randomBytes, 32 bytes ->
    64 hex chars). Anyone with the link can view it — that IS the feature,
    so these routes live under /api/shared, NOT /api/recordings: the
-   optionalAuthGuard above is mounted on /api/recordings and would gate
-   them whenever API_SECRET is set. Minting stays under /api/recordings
+   requireAuth middleware is mounted on /api/recordings and would gate
+   them for anyone without a session. Minting stays under /api/recordings
    (guarded when a secret is set); resolving and streaming are public.
    No expiry: a link works until the recording is deleted. Revoking a link
    (clearing shareToken) is left for the auth item — there is no owner
@@ -1455,6 +1678,12 @@ app.post('/api/recordings/:recordingId/share', async (req, res) => {
     const recording = await Recording.findById(recordingId);
     if (!recording) {
       return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    // Only the recording's owner can publish it — minting a public link
+    // for someone else's episode would bypass auth entirely.
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can share it' });
     }
 
     if (recording.shareToken) {

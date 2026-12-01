@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { apiFetch } from '../utils/auth';
 
 export default function TranscriptViewer({ recordingId }) {
   const [activeTab, setActiveTab] = useState('transcript');
@@ -13,7 +14,7 @@ export default function TranscriptViewer({ recordingId }) {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`http://localhost:5000/api/recordings/transcribe/${recordingId}`, {
+      const response = await apiFetch(`/api/recordings/transcribe/${recordingId}`, {
         method: 'POST',
       });
       
@@ -36,7 +37,7 @@ export default function TranscriptViewer({ recordingId }) {
     setNotesLoading(true);
     setError(null);
     try {
-      const response = await fetch(`http://localhost:5000/api/recordings/shownotes/${recordingId}`, {
+      const response = await apiFetch(`/api/recordings/shownotes/${recordingId}`, {
         method: 'POST',
       });
       

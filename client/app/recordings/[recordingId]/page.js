@@ -7,6 +7,7 @@ import DownloadRecordings from '../../../components/DownloadRecordings';
 import ShareRecording from '../../../components/ShareRecording';
 import MultiTrackPlayer from '../../../components/MultiTrackPlayer';
 import { formatDuration, formatDate } from '../../../utils/formatters';
+import { apiFetch, authUrl } from '../../../utils/auth';
 
 export default function RecordingDetailsPage({ params }) {
   const { recordingId } = params;
@@ -26,7 +27,7 @@ export default function RecordingDetailsPage({ params }) {
     const fetchRecording = async () => {
       try {
         // First we need to get the roomId for this recording
-        const infoResponse = await fetch(`http://localhost:5000/api/recordings/download-info/${recordingId}`);
+        const infoResponse = await apiFetch(`/api/recordings/download-info/${recordingId}`);
         
         if (!infoResponse.ok) {
           throw new Error(`Failed to fetch recording info: ${infoResponse.status}`);
@@ -41,7 +42,7 @@ export default function RecordingDetailsPage({ params }) {
         const { roomId } = infoData.recording;
         
         // Now get the full recording details
-        const response = await fetch(`http://localhost:5000/api/recordings/${roomId}/${recordingId}`);
+        const response = await apiFetch(`/api/recordings/${roomId}/${recordingId}`);
         
         if (!response.ok) {
           throw new Error(`Failed to fetch recording: ${response.status}`);
@@ -81,7 +82,7 @@ export default function RecordingDetailsPage({ params }) {
     setRenaming(true);
     setRenameError(null);
     try {
-      const response = await fetch(`http://localhost:5000/api/recordings/${recordingId}`, {
+      const response = await apiFetch(`/api/recordings/${recordingId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: nextTitle })
@@ -232,7 +233,7 @@ export default function RecordingDetailsPage({ params }) {
                 <video 
                   controls
                   className="w-full h-full"
-                  src={`http://localhost:5000/api/recordings/stream/${recording.roomId}/${recordingId}_merged.webm`}
+                  src={authUrl(`/api/recordings/stream/${recording.roomId}/${recordingId}_merged.webm`)}
                 >
                   Your browser does not support the video tag.
                 </video>

@@ -12,6 +12,7 @@ import useWebRTC from '../hooks/useWebRTC';
 import useNetworkQuality from '../hooks/useNetworkQuality';
 import useChunkedRecording from '../hooks/useChunkedRecording';
 import { uploadChunk, completeRecording } from '../utils/chunkUploader';
+import { getSessionUser } from '../utils/auth';
 
 export default function RoomContent({ roomId, userName, deviceSettings }) {
   // Use our custom hooks
@@ -58,9 +59,13 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
   const [showRecordingOptions, setShowRecordingOptions] = useState(false);
   const [recordingError, setRecordingError] = useState(null);
   
-  // Generate a unique user ID safely without breaking SSR
+  // The user id is the verified Google id from the session when signed
+  // in — that is what the server stores as Recording.userId. The random
+  // local id below is only a fallback for sessions created before auth.
   const getUserId = useCallback(() => {
     if (typeof window === 'undefined') return '';
+    const sessionUser = getSessionUser();
+    if (sessionUser?.id) return sessionUser.id;
     let storedId = localStorage.getItem("userId");
     if (!storedId) {
       storedId = `user-${Math.random().toString(36).substring(2, 9)}`;

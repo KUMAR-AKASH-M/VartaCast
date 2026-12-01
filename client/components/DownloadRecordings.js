@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { formatDuration, formatDate, formatFileSize } from '../utils/formatters';
+import { apiFetch, authUrl } from '../utils/auth';
 
 export default function DownloadRecordings({ roomId, recordingId }) {
   const [recording, setRecording] = useState(null);
@@ -20,7 +21,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
         setLoading(true);
         setError(null);
         
-        const response = await fetch(`http://localhost:5000/api/recordings/download-info/${recordingId}`);
+        const response = await apiFetch(`/api/recordings/download-info/${recordingId}`);
         
         if (!response.ok) {
           throw new Error(`Failed to fetch recording info: ${response.status}`);
@@ -51,11 +52,9 @@ export default function DownloadRecordings({ roomId, recordingId }) {
     try {
       setDownloadStatus('preparing');
       
-      // Create a download link
-      const downloadUrl = `http://localhost:5000/api/recordings/download/${recordingId}`;
-      
-      // Use fetch to start the download process
-      const response = await fetch(downloadUrl);
+      // Use fetch to start the download process (authenticated: the
+      // download endpoint requires a session since real auth).
+      const response = await apiFetch(`/api/recordings/download/${recordingId}`);
       
       if (!response.ok) {
         throw new Error(`Download failed: ${response.status}`);
@@ -209,7 +208,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
             never triggers a merge on its own. */}
         {recording.mergedFileExists && (
           <a
-            href={`http://localhost:5000/api/recordings/download-audio/${recordingId}`}
+            href={authUrl(`/api/recordings/download-audio/${recordingId}`)}
             className="px-4 py-2 rounded-md text-white flex items-center justify-center w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

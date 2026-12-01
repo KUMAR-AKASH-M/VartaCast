@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from 'react';
+import { apiFetch } from '../utils/auth';
 import socket from '../utils/socket';
 
 export default function HostControls({
@@ -112,7 +113,7 @@ export default function HostControls({
     if (window.confirm('Trigger cloud composition for this room? Make sure all recordings are stopped.')) {
       setIsComposing(true);
       try {
-        const response = await fetch(`http://localhost:5000/api/recordings/compose/${roomId}`, {
+        const response = await apiFetch(`/api/recordings/compose/${roomId}`, {
           method: 'POST'
         });
         

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { formatDuration, formatDate } from '../../utils/formatters';
+import { apiFetch } from '../../utils/auth';
 
 // Recordings library (item 14). One flat list of every finished recording
 // across all rooms, newest first — fetched from GET /api/recordings, which
@@ -19,7 +20,7 @@ export default function RecordingsPage() {
   useEffect(() => {
     const fetchRecordings = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/recordings');
+        const response = await apiFetch('/api/recordings');
 
         if (!response.ok) {
           throw new Error(`Failed to fetch recordings: ${response.status}`);

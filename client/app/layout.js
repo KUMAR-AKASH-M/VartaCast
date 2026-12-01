@@ -1,6 +1,7 @@
 import "./globals.css";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import HeaderProfile from '../components/HeaderProfile';
 
 // Dynamically import PendingUploads to ensure it only runs on client
 const PendingUploads = dynamic(() => import('../components/PendingUploadsManager'), {
@@ -46,9 +47,7 @@ export default function RootLayout({ children }) {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                   </svg>
                 </button>
-                <div className="w-8 h-8 rounded-full bg-indigo-900 border-2 border-orange-500 overflow-hidden">
-                  <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex" alt="Profile" className="w-full h-full object-cover" />
-                </div>
+                <HeaderProfile />
               </div>
             </div>
           </div>

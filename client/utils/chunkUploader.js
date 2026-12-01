@@ -2,7 +2,7 @@
  * Utility for handling chunked recording uploads
  */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+import { API_URL, apiFetch } from './auth';
 
 /**
  * Upload a recording chunk to the server
@@ -34,7 +34,7 @@ export async function uploadChunk(chunk, roomId, userId, recordingId, userName) 
     formData.append('file', chunk.blob, chunk.fileName);
     
     // Start the upload with timeout handling
-    const uploadPromise = fetch(`${API_URL}/api/recordings/chunk`, {
+    const uploadPromise = apiFetch(`/api/recordings/chunk`, {
       method: 'POST',
       body: formData
     });
@@ -59,7 +59,7 @@ export async function uploadChunk(chunk, roomId, userId, recordingId, userName) 
     
     // Now register the chunk metadata with the server
     console.log('Registering chunk metadata');
-    const metadataResponse = await fetch(`${API_URL}/api/recordings/metadata`, {
+    const metadataResponse = await apiFetch(`/api/recordings/metadata`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -111,7 +111,7 @@ export async function completeRecording(recordingId, roomId, userId, totalDurati
       throw new Error('No internet connection');
     }
     
-    const response = await fetch(`${API_URL}/api/recordings/complete`, {
+    const response = await apiFetch(`/api/recordings/complete`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
