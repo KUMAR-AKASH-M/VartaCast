@@ -1495,7 +1495,9 @@ app.post('/api/recordings/:recordingId/share', async (req, res) => {
 
 // Public metadata for a share link. Deliberately minimal: no chunk list and
 // no mergedFilePath — that is an absolute server path, and a share viewer
-// has no use for it.
+// has no use for it. Transcript + show notes are included when the owner
+// already generated them (read-only — the shared page never triggers
+// generation).
 async function handleSharedResolve(req, res) {
   try {
     const recording = await findRecordingByShareToken(req.params.token);
@@ -1521,7 +1523,12 @@ async function handleSharedResolve(req, res) {
         totalDuration: recording.totalDuration,
         totalSize: recording.totalSize,
         isMerged: !!recording.isMerged,
-        mergedFileExists
+        mergedFileExists,
+        // Transcript + show notes (shared-page follow-up to item 13).
+        // Included when present, null otherwise — the shared page shows
+        // a "not yet" line and never triggers generation.
+        transcript: recording.transcript || null,
+        showNotes: recording.showNotes || null
       }
     });
   } catch (error) {

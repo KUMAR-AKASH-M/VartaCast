@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import ReactMarkdown from 'react-markdown';
 import { formatDuration, formatDate } from '../../../utils/formatters';
 
 // Public shared-recording page (item 13). Opened from a share link — no
@@ -12,6 +13,9 @@ export default function SharedRecordingPage({ params }) {
   const [recording, setRecording] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Transcript / Show Notes tab. Read-only — both come with the resolve
+  // response above; this page never generates anything.
+  const [activeTab, setActiveTab] = useState('transcript');
 
   useEffect(() => {
     const fetchShared = async () => {
@@ -134,6 +138,65 @@ export default function SharedRecordingPage({ params }) {
           Download MP3 (audio only)
         </a>
       </div>
+
+      {/* Transcript + show notes (shared-page follow-up to item 13). The
+          data arrives with the resolve response — no extra fetch, and
+          nothing here ever generates a transcript or notes. Tabs follow
+          the TranscriptViewer layout (timestamps + ReactMarkdown notes),
+          without its generate buttons. */}
+      {(!recording.transcript || recording.transcript.length === 0) && !recording.showNotes ? (
+        <p className="text-gray-400 text-sm mt-6">No transcript or show notes for this recording yet.</p>
+      ) : (
+        <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mt-6">
+          <div className="flex border-b border-white/10 mb-4">
+            <button
+              onClick={() => setActiveTab('transcript')}
+              className={`flex-1 py-3 text-sm font-semibold transition-colors ${activeTab === 'transcript' ? 'text-white border-b-2 border-indigo-500 bg-white/5' : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'}`}
+            >
+              Transcript
+            </button>
+            <button
+              onClick={() => setActiveTab('shownotes')}
+              className={`flex-1 py-3 text-sm font-semibold transition-colors ${activeTab === 'shownotes' ? 'text-white border-b-2 border-orange-500 bg-white/5' : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'}`}
+            >
+              Show Notes
+            </button>
+          </div>
+
+          {activeTab === 'transcript' && (
+            <div>
+              {recording.transcript && recording.transcript.length > 0 ? (
+                <div className="space-y-3 max-h-96 overflow-y-auto pr-2">
+                  {recording.transcript.map((segment, idx) => (
+                    <div key={idx} className="flex space-x-3 p-2 rounded-lg">
+                      <div className="text-xs font-mono text-indigo-400 pt-0.5 flex-shrink-0 w-12">
+                        {formatDuration(segment.start)}
+                      </div>
+                      <p className="text-sm text-gray-300 leading-relaxed">
+                        {segment.text}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-gray-400 text-sm">No transcript for this recording yet.</p>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'shownotes' && (
+            <div>
+              {recording.showNotes ? (
+                <div className="prose prose-invert prose-sm max-w-none max-h-96 overflow-y-auto pr-2">
+                  <ReactMarkdown>{recording.showNotes}</ReactMarkdown>
+                </div>
+              ) : (
+                <p className="text-gray-400 text-sm">No show notes for this recording yet.</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
