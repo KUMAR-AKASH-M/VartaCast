@@ -56,11 +56,12 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     return newId;
   }, []);
   
-  const [deviceId, setDeviceId] = useState('');
-
-  useEffect(() => {
-    setDeviceId(getDeviceId());
-  }, [getDeviceId]);
+  // Read once at mount, not via a state update after mount: the old
+  // '' -> id update re-ran the join effect (deviceId is in its deps) and
+  // emitted join-room twice, which could kill room creation with a
+  // duplicate-key error. getDeviceId is SSR-safe ('' on the server) and
+  // this state is never rendered, so lazy init is hydration-safe.
+  const [deviceId] = useState(() => getDeviceId());
 
   // Keep peerConnectionRef pointing at the first live peer connection.
   const updatePrimaryConnection = useCallback(() => {
