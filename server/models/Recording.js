@@ -91,6 +91,17 @@ const RecordingSchema = new mongoose.Schema({
   mergedFilePath: {
     type: String
   },
+  // Public share link token (item 13). Minted with crypto.randomBytes, 64 hex
+  // chars (256 bits) — unguessable, so the link itself is the access control.
+  // Null until the owner creates a share link; unique + sparse so many
+  // recordings can stay unshared while no two share a token.
+  shareToken: {
+    type: String,
+    default: null,
+    index: true,
+    unique: true,
+    sparse: true
+  },
   chunks: [RecordingChunkSchema],
   transcript: {
     type: [{

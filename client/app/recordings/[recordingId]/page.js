@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DownloadRecordings from '../../../components/DownloadRecordings';
+import ShareRecording from '../../../components/ShareRecording';
 import MultiTrackPlayer from '../../../components/MultiTrackPlayer';
 import { formatDuration, formatDate } from '../../../utils/formatters';
 
@@ -196,6 +197,10 @@ export default function RecordingDetailsPage({ params }) {
             roomId={recording.roomId} 
             recordingId={recordingId} 
           />
+
+          <div className="mt-6">
+            <ShareRecording recordingId={recordingId} />
+          </div>
           
           <div className="mt-6 bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6">
             <h2 className="text-xl font-bold text-white mb-4">Recording Chunks</h2>

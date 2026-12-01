@@ -17,6 +17,7 @@ const fs = require('fs');
 const multer = require('multer');
 const { execFile, execSync } = require('child_process');
 const util = require('util');
+const crypto = require('crypto');
 const execFilePromise = util.promisify(execFile);
 require('dotenv').config();
 
@@ -1183,6 +1184,238 @@ app.get('/api/recordings/stream/:roomId/:fileName', (req, res) => {
     });
   }
 });
+
+
+/* =========================================================================
+   PUBLIC SHARE LINKS (item 13)
+   A recording gets an unguessable token (crypto.randomBytes, 32 bytes ->
+   64 hex chars). Anyone with the link can view it — that IS the feature,
+   so these routes live under /api/shared, NOT /api/recordings: the
+   optionalAuthGuard above is mounted on /api/recordings and would gate
+   them whenever API_SECRET is set. Minting stays under /api/recordings
+   (guarded when a secret is set); resolving and streaming are public.
+   No expiry: a link works until the recording is deleted. Revoking a link
+   (clearing shareToken) is left for the auth item — there is no owner
+   identity to check a revoke against yet.
+   ========================================================================= */
+
+// Mint a share token. 256 bits from crypto.randomBytes, hex-encoded.
+function mintShareToken() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+// A token is exactly 64 lowercase hex chars. Anything else is not a token
+// at all — reject it before it ever reaches MongoDB (no lookup, and the
+// 404 is the same whether the format is bad or the token is unknown).
+function isValidShareToken(token) {
+  return typeof token === 'string' && /^[0-9a-f]{64}$/.test(token);
+}
+
+// Look a token up. Returns the recording or null; never throws for a
+// malformed token.
+async function findRecordingByShareToken(token) {
+  if (!isValidShareToken(token)) return null;
+  return Recording.findOne({ shareToken: token });
+}
+
+// The merged file for a shared recording, via the same unified path as
+// every other endpoint (S-B4). Returns null when it has not been rendered
+// yet — callers answer 404 "still rendering", they do not trigger a merge.
+function getSharedMergedFilePath(recording) {
+  const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
+  return fs.existsSync(mergedFilePath) ? mergedFilePath : null;
+}
+
+// Create (or return the existing) share link for a recording. Idempotent:
+// minting twice returns the same token, so an old link never breaks.
+app.post('/api/recordings/:recordingId/share', async (req, res) => {
+  try {
+    const { recordingId } = req.params;
+
+    if (!recordingId) {
+      return res.status(400).json({ success: false, message: 'Recording ID is required' });
+    }
+
+    const recording = await Recording.findById(recordingId);
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    if (recording.shareToken) {
+      return res.status(200).json({
+        success: true,
+        shareToken: recording.shareToken,
+        recordingId: recording._id
+      });
+    }
+
+    // A 256-bit token cannot realistically collide, but the unique index
+    // would reject it if it ever did — retry with a fresh token.
+    let saved = false;
+    for (let attempt = 0; attempt < 3 && !saved; attempt++) {
+      recording.shareToken = mintShareToken();
+      try {
+        await recording.save();
+        saved = true;
+      } catch (err) {
+        if (!err || err.code !== 11000 || attempt === 2) throw err;
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      shareToken: recording.shareToken,
+      recordingId: recording._id
+    });
+  } catch (error) {
+    console.error('Error creating share link:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to create share link',
+      error: error.message
+    });
+  }
+});
+
+// Public metadata for a share link. Deliberately minimal: no chunk list and
+// no mergedFilePath — that is an absolute server path, and a share viewer
+// has no use for it.
+async function handleSharedResolve(req, res) {
+  try {
+    const recording = await findRecordingByShareToken(req.params.token);
+
+    if (!recording) {
+      return res.status(404).json({
+        success: false,
+        message: 'This share link is invalid or has been removed'
+      });
+    }
+
+    const mergedFileExists = getSharedMergedFilePath(recording) !== null;
+
+    return res.status(200).json({
+      success: true,
+      recording: {
+        id: recording._id,
+        roomId: recording.roomId,
+        userName: recording.userName,
+        startedAt: recording.startedAt,
+        finishedAt: recording.finishedAt,
+        totalDuration: recording.totalDuration,
+        totalSize: recording.totalSize,
+        isMerged: !!recording.isMerged,
+        mergedFileExists
+      }
+    });
+  } catch (error) {
+    console.error('Error resolving share link:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to open share link',
+      error: error.message
+    });
+  }
+}
+app.get('/api/shared/:token', handleSharedResolve);
+
+// Stream the merged file for a share link, with Range support — same
+// behaviour as /api/recordings/stream/:roomId/:fileName, resolved by token
+// instead of room + file name. No on-demand merge: if the merged file is
+// not rendered yet the viewer gets a 404 that says to try again shortly.
+async function handleSharedStream(req, res) {
+  try {
+    const recording = await findRecordingByShareToken(req.params.token);
+
+    if (!recording) {
+      return res.status(404).json({
+        success: false,
+        message: 'This share link is invalid or has been removed'
+      });
+    }
+
+    const mergedFilePath = getSharedMergedFilePath(recording);
+
+    if (!mergedFilePath) {
+      return res.status(404).json({
+        success: false,
+        message: 'This recording is still being rendered. Please try again in a bit.'
+      });
+    }
+
+    const stat = fs.statSync(mergedFilePath);
+    const fileSize = stat.size;
+    const range = req.headers.range;
+
+    if (range) {
+      const parts = range.replace(/bytes=/, '').split('-');
+      const start = parseInt(parts[0], 10);
+      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+      const chunkSize = (end - start) + 1;
+      const file = fs.createReadStream(mergedFilePath, { start, end });
+
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': chunkSize,
+        'Content-Type': 'video/webm'
+      });
+
+      return file.pipe(res);
+    }
+
+    res.writeHead(200, {
+      'Content-Length': fileSize,
+      'Content-Type': 'video/webm'
+    });
+
+    return fs.createReadStream(mergedFilePath).pipe(res);
+  } catch (error) {
+    console.error('Error streaming shared recording:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to stream recording',
+      error: error.message
+    });
+  }
+}
+app.get('/api/shared/:token/stream', handleSharedStream);
+
+// Download the merged file for a share link. Same file as the stream, as
+// an attachment. No on-demand merge here either.
+async function handleSharedDownload(req, res) {
+  try {
+    const recording = await findRecordingByShareToken(req.params.token);
+
+    if (!recording) {
+      return res.status(404).json({
+        success: false,
+        message: 'This share link is invalid or has been removed'
+      });
+    }
+
+    const mergedFilePath = getSharedMergedFilePath(recording);
+
+    if (!mergedFilePath) {
+      return res.status(404).json({
+        success: false,
+        message: 'This recording is still being rendered. Please try again in a bit.'
+      });
+    }
+
+    res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.webm"`);
+    res.setHeader('Content-Type', 'video/webm');
+
+    return fs.createReadStream(mergedFilePath).pipe(res);
+  } catch (error) {
+    console.error('Error downloading shared recording:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to download recording',
+      error: error.message
+    });
+  }
+}
+app.get('/api/shared/:token/download', handleSharedDownload);
 
 // API to get recordings for a specific room (includes isMerged in response - C-B4)
 app.get('/api/recordings/:roomId', async (req, res) => {
