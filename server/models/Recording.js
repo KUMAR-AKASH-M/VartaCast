@@ -102,6 +102,15 @@ const RecordingSchema = new mongoose.Schema({
     unique: true,
     sparse: true
   },
+  // Share link expiry (item 16). Set to 7 days after minting
+  // (SHARE_LINK_TTL_DAYS in server/index.js). Null means the link never
+  // expires — that is the case for links minted before expiry existed.
+  // The public share endpoints treat an expired link exactly like an
+  // unknown token (same 404), so nothing leaks about it.
+  shareExpiresAt: {
+    type: Date,
+    default: null
+  },
   // Episode title (item 14). Null until the owner renames the recording;
   // readers fall back to "<userName>'s Recording" (displayTitle in
   // server/index.js), so older recordings need no migration. The rename

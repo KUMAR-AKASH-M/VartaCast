@@ -1626,16 +1626,18 @@ app.get('/api/recordings/stream/:roomId/:fileName', (req, res) => {
 
 
 /* =========================================================================
-   PUBLIC SHARE LINKS (item 13)
+   PUBLIC SHARE LINKS (item 13; expiry + revoke in item 16)
    A recording gets an unguessable token (crypto.randomBytes, 32 bytes ->
    64 hex chars). Anyone with the link can view it — that IS the feature,
    so these routes live under /api/shared, NOT /api/recordings: the
    requireAuth middleware is mounted on /api/recordings and would gate
-   them for anyone without a session. Minting stays under /api/recordings
-   (guarded when a secret is set); resolving and streaming are public.
-   No expiry: a link works until the recording is deleted. Revoking a link
-   (clearing shareToken) is left for the auth item — there is no owner
-   identity to check a revoke against yet.
+   them for anyone without a session. Minting and revoking stay under
+   /api/recordings (signed-in, owner-only); resolving and streaming are
+   public. Links expire SHARE_LINK_TTL_DAYS after minting (7 days by
+   default; change the constant, not the handlers). An expired link is
+   indistinguishable from an unknown one — the same 404 everywhere.
+   Revoking clears the token and the expiry; re-minting after a revoke
+   or an expiry issues a fresh token.
    ========================================================================= */
 
 // Mint a share token. 256 bits from crypto.randomBytes, hex-encoded.
@@ -1650,11 +1652,31 @@ function isValidShareToken(token) {
   return typeof token === 'string' && /^[0-9a-f]{64}$/.test(token);
 }
 
+// Share links expire SHARE_LINK_TTL_DAYS after minting (item 16).
+// 7 days matches the 7-day session JWT; change the constant to change
+// the lifetime — nothing else reads a duration. A null shareExpiresAt
+// (a link minted before expiry existed) never expires.
+const SHARE_LINK_TTL_DAYS = 7;
+
+function shareLinkExpiry() {
+  return new Date(Date.now() + SHARE_LINK_TTL_DAYS * 24 * 60 * 60 * 1000);
+}
+
+function isShareLinkExpired(recording) {
+  if (!recording.shareExpiresAt) return false;
+  return new Date(recording.shareExpiresAt).getTime() <= Date.now();
+}
+
 // Look a token up. Returns the recording or null; never throws for a
-// malformed token.
+// malformed token. An expired link returns null too — callers answer the
+// same 404 as for an unknown token, so nothing leaks about whether the
+// token ever existed or when it expired.
 async function findRecordingByShareToken(token) {
   if (!isValidShareToken(token)) return null;
-  return Recording.findOne({ shareToken: token });
+  const recording = await Recording.findOne({ shareToken: token });
+  if (!recording) return null;
+  if (isShareLinkExpired(recording)) return null;
+  return recording;
 }
 
 // The merged file for a shared recording, via the same unified path as
@@ -1686,16 +1708,23 @@ app.post('/api/recordings/:recordingId/share', async (req, res) => {
       return res.status(403).json({ success: false, message: 'Only the recording owner can share it' });
     }
 
-    if (recording.shareToken) {
+    // Idempotent while the link is live: minting twice returns the same
+    // token (and its expiry), so an old link never breaks. An expired
+    // link falls through and gets a fresh token + fresh expiry below.
+    if (recording.shareToken && !isShareLinkExpired(recording)) {
       return res.status(200).json({
         success: true,
         shareToken: recording.shareToken,
+        shareExpiresAt: recording.shareExpiresAt || null,
         recordingId: recording._id
       });
     }
 
     // A 256-bit token cannot realistically collide, but the unique index
-    // would reject it if it ever did — retry with a fresh token.
+    // would reject it if it ever did — retry with a fresh token. The
+    // expiry is set once, before the loop: retries re-mint the token,
+    // not the lifetime.
+    recording.shareExpiresAt = shareLinkExpiry();
     let saved = false;
     for (let attempt = 0; attempt < 3 && !saved; attempt++) {
       recording.shareToken = mintShareToken();
@@ -1710,6 +1739,7 @@ app.post('/api/recordings/:recordingId/share', async (req, res) => {
     return res.status(200).json({
       success: true,
       shareToken: recording.shareToken,
+      shareExpiresAt: recording.shareExpiresAt,
       recordingId: recording._id
     });
   } catch (error) {
@@ -1721,6 +1751,48 @@ app.post('/api/recordings/:recordingId/share', async (req, res) => {
     });
   }
 });
+
+// Revoke a share link (item 16). Owner-only, like minting: clearing
+// someone else's link would be the same class of bug. Clears both the
+// token and the expiry, so the old link 404s everywhere immediately;
+// re-minting afterwards issues a fresh token. No link yet → 404, so the
+// client can tell a revoke of nothing from a revoke that worked.
+async function handleRevokeShareLink(req, res) {
+  try {
+    const { recordingId } = req.params;
+
+    if (!recordingId) {
+      return res.status(400).json({ success: false, message: 'Recording ID is required' });
+    }
+
+    const recording = await Recording.findById(recordingId);
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can revoke its share link' });
+    }
+
+    if (!recording.shareToken) {
+      return res.status(404).json({ success: false, message: 'This recording has no share link to revoke' });
+    }
+
+    recording.shareToken = null;
+    recording.shareExpiresAt = null;
+    await recording.save();
+
+    return res.status(200).json({ success: true, recordingId: recording._id });
+  } catch (error) {
+    console.error('Error revoking share link:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to revoke share link',
+      error: error.message
+    });
+  }
+}
+app.delete('/api/recordings/:recordingId/share', handleRevokeShareLink);
 
 // Public metadata for a share link. Deliberately minimal: no chunk list and
 // no mergedFilePath — that is an absolute server path, and a share viewer
