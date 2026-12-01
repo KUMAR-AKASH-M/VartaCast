@@ -328,15 +328,32 @@ io.on('connection', (socket) => {
       });
       
       for (const room of rooms) {
+        const wasHost = room.hostId === socket.id;
         room.participants = room.participants.filter(
           p => p.socketId !== socket.id
         );
-        
+
         if (room.participants.length === 0) {
           await Room.deleteOne({ _id: room._id });
         } else {
+          // Host left: hand the room to the earliest-joined remaining
+          // participant so host actions keep working (S-B8). Participants
+          // are stored in join order, so [0] is the longest-present guest.
+          let newHost = null;
+          if (wasHost) {
+            newHost = room.participants[0];
+            room.hostId = newHost.socketId;
+            room.hostDeviceId = newHost.deviceId;
+            console.log(`Host left room ${room.roomId}, transferred to ${newHost.name} (${newHost.socketId})`);
+          }
           await room.save();
           socket.to(room.roomId).emit('user-left', { id: socket.id });
+          if (newHost) {
+            io.to(room.roomId).emit('host-changed', {
+              hostId: newHost.socketId,
+              hostName: newHost.name
+            });
+          }
         }
       }
     } catch (err) {
@@ -1306,3 +1323,4 @@ async function startServer() {
 }
 
 startServer();
+
