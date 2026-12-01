@@ -154,24 +154,40 @@ io.on('connection', (socket) => {
 
       let room = await Room.findOne({ roomId });
       let isHost = false;
-      
+      let created = false;
+
       if (!room) {
-        // Create room if it doesn't exist
-        room = new Room({
-          roomId,
-          hostId: socket.id,
-          hostDeviceId: deviceId,
-          participants: [{ 
-            socketId: socket.id, 
-            name: userName,
-            deviceId
-          }]
-        });
-        isHost = true;
-      } else {
+        // Atomic create-or-get: two concurrent join-room emits (a client
+        // double-join, or a retry) must not both try to insert the same
+        // roomId — the second insert used to die with E11000 and the
+        // creator got a room-error.
+        room = await Room.findOneAndUpdate(
+          { roomId },
+          { $setOnInsert: {
+            roomId,
+            hostId: socket.id,
+            hostDeviceId: deviceId,
+            participants: [{
+              socketId: socket.id,
+              name: userName,
+              deviceId
+            }]
+          } },
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+        // We created it only if our socket is already its participant.
+        // A racing emit from another socket finds a room whose participants
+        // don't include us, and joins it as an existing room below.
+        created = room.participants.some(p => p.socketId === socket.id);
+        if (created) {
+          isHost = true;
+        }
+      }
+
+      if (!created) {
         // Check if room is expired
         const isExpired = new Date(room.createdAt).getTime() + (24 * 60 * 60 * 1000) < Date.now();
-        
+
         if (isExpired || !room.active) {
           socket.emit('room-error', { message: 'This room has expired' });
           return;
@@ -183,15 +199,18 @@ io.on('connection', (socket) => {
           room.hostId = socket.id; // Update the host socket ID
           isHost = true;
         }
-        
-        // Add participant to existing room
-        room.participants.push({ 
-          socketId: socket.id, 
-          name: userName,
-          deviceId 
-        });
+
+        // Add participant to existing room — skip if a duplicate join-room
+        // emit already listed this socket, so the room stays idempotent.
+        if (!room.participants.some(p => p.socketId === socket.id)) {
+          room.participants.push({
+            socketId: socket.id,
+            name: userName,
+            deviceId
+          });
+        }
       }
-      
+
       await room.save();
       
       // Notify other participants that someone joined
