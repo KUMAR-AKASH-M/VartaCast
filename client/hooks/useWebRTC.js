@@ -135,6 +135,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("participant-updated");
     socket.off("participant-kicked");
     socket.off("room-settings-updated");
+    socket.off("host-changed");
   }, [closePeerConnection]);
 
     // Get media constraints based on quality setting and device selection
@@ -408,6 +409,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("participant-updated");
     socket.off("participant-kicked");
     socket.off("room-settings-updated");
+    socket.off("host-changed");
 
     // Handle room error (C-B19)
     socket.on("room-error", ({ message }) => {
@@ -513,6 +515,13 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       if (peerConnectionsRef.current.size === 0) {
         setConnectionStatus("Waiting for participants...");
       }
+    });
+
+    // The host left and the server picked a new one (Phase 3 item 12).
+    // Everyone learns the new host id; only the new host's isHost flips on.
+    socket.on("host-changed", ({ hostId }) => {
+      console.log(`Host changed: ${hostId}`);
+      setIsHost(hostId === socket.id);
     });
     
     socket.on("disconnect", (reason) => {
@@ -1002,3 +1011,4 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     updateRoomSettings
   };
 }
+
