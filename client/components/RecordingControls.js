@@ -1,5 +1,8 @@
 "use client";
 
+import { motion } from 'framer-motion';
+import { Button } from '@/components/ui/button';
+
 export default function RecordingControls({
   isRecording,
   formattedTime,
@@ -38,16 +41,17 @@ export default function RecordingControls({
       <div className="flex flex-col gap-3">
         {!isRecording ? (
           allowRecording ? (
-            <button
+            <Button
               type="button"
+              variant="destructive"
               onClick={onPrepareRecording}
-              className="bg-red-600 hover:bg-red-500 text-white px-5 py-2.5 rounded-xl flex items-center w-fit shadow-[0_0_15px_rgba(220,38,38,0.35)] transition-all text-sm font-medium"
+              className="w-fit shadow-[0_0_15px_rgba(220,38,38,0.35)] font-medium"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2 animate-pulse" viewBox="0 0 20 20" fill="currentColor">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1 animate-pulse" viewBox="0 0 20 20" fill="currentColor">
                 <circle cx="10" cy="10" r="8" />
               </svg>
               Start HD Recording (My Track)
-            </button>
+            </Button>
           ) : (
             <div className="text-xs text-gray-400 bg-gray-900/60 border border-white/10 rounded-xl px-4 py-2.5 w-fit">
               Guest recording is disabled by the host in Room Settings.
@@ -56,19 +60,23 @@ export default function RecordingControls({
         ) : (
           <>
             <div className="flex items-center gap-4">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={onStopRecording}
-                className="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-xl flex items-center text-sm font-medium border border-white/15"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1" viewBox="0 0 20 20" fill="currentColor">
                   <rect x="6" y="6" width="8" height="8" />
                 </svg>
                 Stop Recording
-              </button>
+              </Button>
 
               <div className="flex items-center">
-                <div className="animate-pulse w-3 h-3 bg-red-500 rounded-full mr-2"></div>
+                <motion.div
+                  className="w-3 h-3 bg-red-500 rounded-full mr-2"
+                  animate={{ scale: [1, 1.35, 1], opacity: [1, 0.5, 1] }}
+                  transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+                />
                 <span className="font-medium text-sm text-white">Recording: {formattedTime}</span>
               </div>
             </div>

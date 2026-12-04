@@ -2,10 +2,12 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import { API_URL, apiFetch, getSessionUser, saveSession, clearSession } from "../utils/auth";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { Button } from "@/components/ui/button";
 
 const RECENT_STUDIOS_KEY = "vartacast_recent_studios";
 
@@ -167,7 +169,12 @@ export default function Home() {
       {/* Main Hero & Studio Card */}
       <div className="relative z-10 w-full max-w-6xl mx-auto px-6 py-10 md:py-14 flex flex-col md:flex-row items-center justify-between gap-10">
         {/* Left Side: Hero Text */}
-        <div className="flex-1 text-center md:text-left text-white drop-shadow-lg">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: "easeOut" }}
+          className="flex-1 text-center md:text-left text-white drop-shadow-lg"
+        >
           <div className="inline-block px-4 py-1.5 mb-6 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-sm font-medium tracking-wide text-orange-300">
             Next-Gen Remote Recording
           </div>
@@ -189,10 +196,15 @@ export default function Home() {
               <div className="w-2 h-2 rounded-full bg-orange-500 mr-2"></div> Cloud Mixing &amp; MP3
             </div>
           </div>
-        </div>
+        </motion.div>
 
         {/* Right Side: Action Card */}
-        <div className="w-full max-w-md">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.06, ease: "easeOut" }}
+          className="w-full max-w-md"
+        >
           <div className="backdrop-blur-xl bg-white/10 border border-white/20 p-8 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.36)] relative overflow-hidden">
             <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-30"></div>
             <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-blue-500 rounded-full mix-blend-screen filter blur-[50px] opacity-30"></div>
@@ -290,9 +302,11 @@ export default function Home() {
                       </div>
                     )}
 
-                    <button
+                    <Button
                       type="submit"
-                      className="w-full group relative flex justify-center py-3 px-4 border border-transparent text-sm font-bold rounded-xl text-white bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 focus:ring-offset-gray-900 transition-all shadow-[0_0_20px_rgba(249,115,22,0.4)] hover:shadow-[0_0_30px_rgba(249,115,22,0.6)]"
+                      variant="primary"
+                      size="lg"
+                      className="w-full group font-bold"
                       disabled={isLoading}
                     >
                       {isLoading ? (
@@ -311,7 +325,7 @@ export default function Home() {
                           </svg>
                         </span>
                       )}
-                    </button>
+                    </Button>
                   </form>
 
                   {/* Quick shortcut for returning hosts */}
@@ -335,11 +349,16 @@ export default function Home() {
               )}
             </div>
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* How VartaCast Works + Footer */}
-      <section className="relative z-10 w-full max-w-6xl mx-auto px-6 pb-8 pt-2">
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, delay: 0.1, ease: "easeOut" }}
+        className="relative z-10 w-full max-w-6xl mx-auto px-6 pb-8 pt-2"
+      >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           <div className="bg-gray-900/75 backdrop-blur-md border border-white/10 rounded-2xl p-5">
             <span className="text-xs font-bold uppercase tracking-wider text-orange-400">Step 1 · Create &amp; Invite</span>
@@ -372,7 +391,7 @@ export default function Home() {
             </Link>
           </div>
         </footer>
-      </section>
+      </motion.section>
     </div>
   );
 }

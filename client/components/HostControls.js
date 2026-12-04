@@ -1,8 +1,19 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { apiFetch } from '../utils/auth';
 import socket from '../utils/socket';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function HostControls({
   roomId,
@@ -139,29 +150,43 @@ export default function HostControls({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => setShowSettingsModal(true)}
-            className="px-3.5 py-1.5 bg-gray-800 hover:bg-gray-700 text-white border border-white/20 rounded-lg text-sm font-medium transition-colors cursor-pointer"
           >
             Settings
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => setShowParticipantControls(!showParticipantControls)}
-            className="px-3.5 py-1.5 bg-gray-800 hover:bg-gray-700 text-white border border-white/20 rounded-lg text-sm font-medium transition-colors cursor-pointer"
           >
             {showParticipantControls ? 'Hide Controls' : `Manage Participants (${otherParticipants.length})`}
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Studio-wide recording & track merging controls */}
       <div className="bg-gray-950/60 border border-white/10 rounded-xl p-3">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-300">
-            Studio-Wide Recording &amp; Post-Production
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-300">
+              Studio-Wide Recording &amp; Post-Production
+            </span>
+            {isRoomRecording && (
+              <Badge variant="destructive" className="gap-1.5">
+                <motion.span
+                  className="w-2 h-2 rounded-full bg-red-300 inline-block"
+                  animate={{ scale: [1, 1.4, 1], opacity: [1, 0.45, 1] }}
+                  transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+                />
+                LIVE
+              </Badge>
+            )}
+          </div>
           <span className="text-xs text-gray-400">
             {isRoomRecording
               ? 'Recording active across all connected participants'
@@ -170,47 +195,43 @@ export default function HostControls({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <button
+          <Button
             type="button"
             onClick={handleStartRecordingForAll}
             disabled={isRoomRecording}
+            size="sm"
             title="Start local 1080p recording simultaneously for all participants"
-            className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${
-              isRoomRecording
-                ? 'bg-indigo-900/40 text-indigo-300 border-indigo-500/20 cursor-not-allowed'
-                : 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-400/30 cursor-pointer'
-            }`}
+            className="h-9"
           >
             {isRoomRecording ? 'Recording All...' : 'Start Recording for All'}
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant={isRoomRecording ? "destructive" : "outline"}
             onClick={handleStopRecordingForAll}
             disabled={!isRoomRecording}
+            size="sm"
             title={isRoomRecording ? "Stop recording for all participants" : "No room-wide recording is active"}
-            className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${
-              isRoomRecording
-                ? 'bg-red-600 hover:bg-red-500 text-white border-red-400/40 cursor-pointer'
-                : 'bg-gray-800/60 text-gray-500 border-white/10 cursor-not-allowed'
-            }`}
+            className="h-9"
           >
             Stop Recording for All
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
             onClick={handleComposeRoom}
             disabled={isComposing || isRoomRecording}
+            size="sm"
             title="Combine finished individual recordings from all participants into one cloud master file"
-            className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${
+            className={`h-9 ${
               isComposing || isRoomRecording
-                ? 'bg-gray-800/60 text-gray-400 border-white/10 cursor-not-allowed'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/30 cursor-pointer'
+                ? 'bg-gray-800/60 text-gray-400 border-white/10'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/30'
             }`}
           >
             {isComposing ? 'Merging Tracks...' : 'Merge All Tracks (Cloud)'}
-          </button>
+          </Button>
         </div>
 
         {composeNotice && (
@@ -234,30 +255,33 @@ export default function HostControls({
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="xs"
                     onClick={() => handleMuteParticipant(participant.id || participant.socketId, !participant.isMuted)}
-                    className="px-2.5 py-1 text-xs font-medium bg-gray-700 hover:bg-gray-600 text-white rounded-md border border-white/15 transition-colors"
                     title={participant.isMuted ? "Unmute participant" : "Mute participant"}
                   >
                     {participant.isMuted ? 'Unmute' : 'Mute'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="xs"
                     onClick={() => handleDisableVideo(participant.id || participant.socketId, !participant.isVideoOff)}
-                    className="px-2.5 py-1 text-xs font-medium bg-gray-700 hover:bg-gray-600 text-white rounded-md border border-white/15 transition-colors"
                     title={participant.isVideoOff ? "Enable video" : "Disable video"}
                   >
                     {participant.isVideoOff ? 'Enable Video' : 'Disable Video'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="destructive"
+                    size="xs"
                     onClick={() => handleRemoveParticipant(participant.id || participant.socketId)}
-                    className="px-2.5 py-1 text-xs font-medium bg-red-600/20 hover:bg-red-600/40 text-red-200 rounded-md border border-red-500/30 transition-colors"
                     title="Remove participant"
                   >
                     Remove
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
@@ -271,78 +295,77 @@ export default function HostControls({
         </div>
       )}
 
-      {/* Settings Modal */}
-      {showSettingsModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-gray-900 border border-white/20 rounded-2xl p-6 max-w-md w-full text-gray-100 shadow-2xl">
-            <h3 className="text-lg font-semibold text-white mb-4">Room Settings</h3>
+      {/* shadcn Room Settings Dialog */}
+      <Dialog open={showSettingsModal} onOpenChange={setShowSettingsModal}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Room Settings</DialogTitle>
+            <DialogDescription>
+              Configure recording permissions, chat rules, and studio capacity.
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="space-y-4 text-sm">
-              <label className="flex items-center space-x-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={settings.autoRecording}
-                  onChange={(e) => handleSettingChange('autoRecording', e.target.checked)}
-                  className="rounded border-white/20 bg-gray-800 text-indigo-500 focus:ring-indigo-500"
-                />
-                <span className="text-gray-200">Auto-start recording for new participants</span>
+          <div className="space-y-4 text-sm py-2">
+            <label className="flex items-center space-x-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.autoRecording}
+                onChange={(e) => handleSettingChange('autoRecording', e.target.checked)}
+                className="rounded border-white/20 bg-gray-800 text-indigo-500 focus:ring-indigo-500"
+              />
+              <span className="text-gray-200">Auto-start recording for new participants</span>
+            </label>
+
+            <label className="flex items-center space-x-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.allowGuestRecording}
+                onChange={(e) => handleSettingChange('allowGuestRecording', e.target.checked)}
+                className="rounded border-white/20 bg-gray-800 text-indigo-500 focus:ring-indigo-500"
+              />
+              <span className="text-gray-200">Allow guests to record themselves</span>
+            </label>
+
+            <label className="flex items-center space-x-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.hostOnlyChat}
+                onChange={(e) => handleSettingChange('hostOnlyChat', e.target.checked)}
+                className="rounded border-white/20 bg-gray-800 text-indigo-500 focus:ring-indigo-500"
+              />
+              <span className="text-gray-200">Only host can send chat messages</span>
+            </label>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1.5">
+                Maximum participants
               </label>
-
-              <label className="flex items-center space-x-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={settings.allowGuestRecording}
-                  onChange={(e) => handleSettingChange('allowGuestRecording', e.target.checked)}
-                  className="rounded border-white/20 bg-gray-800 text-indigo-500 focus:ring-indigo-500"
-                />
-                <span className="text-gray-200">Allow guests to record themselves</span>
-              </label>
-
-              <label className="flex items-center space-x-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={settings.hostOnlyChat}
-                  onChange={(e) => handleSettingChange('hostOnlyChat', e.target.checked)}
-                  className="rounded border-white/20 bg-gray-800 text-indigo-500 focus:ring-indigo-500"
-                />
-                <span className="text-gray-200">Only host can send chat messages</span>
-              </label>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                  Maximum participants
-                </label>
-                <select
-                  value={settings.maxParticipants}
-                  onChange={(e) => handleSettingChange('maxParticipants', parseInt(e.target.value, 10))}
-                  className="block w-full rounded-lg bg-gray-800 border border-white/20 text-white px-3 py-2 focus:border-indigo-500 focus:ring-indigo-500"
-                >
-                  {[2, 4, 6, 8, 10, 12, 16, 20].map(num => (
-                    <option key={num} value={num} className="bg-gray-800 text-white">{num}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end space-x-3">
-              <button
-                type="button"
-                onClick={() => setShowSettingsModal(false)}
-                className="px-4 py-2 border border-white/20 text-gray-200 rounded-lg hover:bg-white/10 transition-colors"
+              <select
+                value={settings.maxParticipants}
+                onChange={(e) => handleSettingChange('maxParticipants', parseInt(e.target.value, 10))}
+                className="block w-full rounded-lg bg-gray-800 border border-white/20 text-white px-3 py-2 focus:border-indigo-500 focus:ring-indigo-500"
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={saveSettings}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 font-medium transition-colors"
-              >
-                Save Settings
-              </button>
+                {[2, 4, 6, 8, 10, 12, 16, 20].map(num => (
+                  <option key={num} value={num} className="bg-gray-800 text-white">{num}</option>
+                ))}
+              </select>
             </div>
           </div>
-        </div>
-      )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowSettingsModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="button" onClick={saveSettings}>
+              Save Settings
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,3 +1,6 @@
+"use client";
+
+import { AnimatePresence, motion } from 'framer-motion';
 import VideoPlayer from './VideoPlayer';
 
 export default function VideoArea({
@@ -33,43 +36,68 @@ export default function VideoArea({
       )}
 
       <div className={gridClass}>
-        {!isProducer && (
-          <div className="w-full">
-            <VideoPlayer
-              title={`You (${userName})`}
-              stream={localStream}
-              mutePlayback={true}
-              isMicMuted={isMuted}
-              isVideoOff={isVideoOff}
-              networkQuality={networkQuality}
-            />
-          </div>
-        )}
-
-        {/* One tile per remote peer */}
-        {remoteStreams.map(({ peerId, stream }) => {
-          const peer = getRemoteParticipant(peerId);
-          return (
-            <div className="w-full" key={peerId}>
+        <AnimatePresence mode="popLayout">
+          {!isProducer && (
+            <motion.div
+              key="local-tile"
+              layout
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="w-full"
+            >
               <VideoPlayer
-                key={stream.id}
-                title={peer?.name || 'Remote'}
-                stream={stream}
-                mutePlayback={false}
-                isMicMuted={Boolean(peer?.isMuted)}
-                isVideoOff={Boolean(peer?.isVideoOff)}
+                title={`You (${userName})`}
+                stream={localStream}
+                mutePlayback={true}
+                isMicMuted={isMuted}
+                isVideoOff={isVideoOff}
                 networkQuality={networkQuality}
               />
-            </div>
-          );
-        })}
+            </motion.div>
+          )}
 
-        {isProducer && !hasRemoteStreams && (
-          <div className="bg-gray-900/80 border border-white/10 aspect-video rounded-2xl flex flex-col items-center justify-center p-6 text-center">
-            <p className="text-white font-medium">Producer View</p>
-            <p className="text-gray-400 text-sm mt-1">Waiting for speakers to join the stage...</p>
-          </div>
-        )}
+          {/* One tile per remote peer */}
+          {remoteStreams.map(({ peerId, stream }) => {
+            const peer = getRemoteParticipant(peerId);
+            return (
+              <motion.div
+                key={peerId}
+                layout
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                className="w-full"
+              >
+                <VideoPlayer
+                  key={stream.id}
+                  title={peer?.name || 'Remote'}
+                  stream={stream}
+                  mutePlayback={false}
+                  isMicMuted={Boolean(peer?.isMuted)}
+                  isVideoOff={Boolean(peer?.isVideoOff)}
+                  networkQuality={networkQuality}
+                />
+              </motion.div>
+            );
+          })}
+
+          {isProducer && !hasRemoteStreams && (
+            <motion.div
+              key="producer-waiting"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="bg-gray-900/80 border border-white/10 aspect-video rounded-2xl flex flex-col items-center justify-center p-6 text-center"
+            >
+              <p className="text-white font-medium">Producer View</p>
+              <p className="text-gray-400 text-sm mt-1">Waiting for speakers to join the stage...</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Compact waiting pill when solo instead of wasting half the stage */}

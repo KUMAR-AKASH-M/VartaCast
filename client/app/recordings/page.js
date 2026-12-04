@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { formatDuration, formatDate, formatShortDate } from '../../utils/formatters';
 import { apiFetch, getSessionUser } from '../../utils/auth';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 
 const ROOM_TITLES_KEY = 'vartacast_room_titles';
 
@@ -214,12 +216,9 @@ export default function RecordingsPage() {
           </p>
         </div>
 
-        <Link
-          href="/"
-          className="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 text-white text-sm font-semibold shadow-lg shadow-orange-500/20 transition-all"
-        >
-          + New Studio Session
-        </Link>
+        <Button asChild variant="primary">
+          <Link href="/">+ New Studio Session</Link>
+        </Button>
       </div>
 
       {loading ? (
@@ -242,12 +241,9 @@ export default function RecordingsPage() {
             <p className="text-gray-400 text-sm mb-6 leading-relaxed">
               Create a studio session, invite your guests, and record isolated 1080p local tracks. Completed recordings appear here automatically.
             </p>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 text-white px-6 py-3 rounded-xl font-semibold transition-all shadow-lg shadow-orange-500/25"
-            >
-              Create a Studio
-            </Link>
+            <Button asChild variant="primary" size="lg">
+              <Link href="/">Create a Studio</Link>
+            </Button>
           </div>
         </div>
       ) : (
@@ -332,12 +328,11 @@ export default function RecordingsPage() {
                 <h2 className="text-sm font-semibold text-white">Multi-Track Studio Selected</h2>
                 <p className="text-xs text-gray-300">Open the timeline editor to sync and inspect tracks from this studio together.</p>
               </div>
-              <Link
-                href={`/recordings/sync/${roomFilter}`}
-                className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs hover:bg-indigo-500 transition-colors font-semibold"
-              >
-                Open Timeline Editor
-              </Link>
+              <Button asChild size="sm">
+                <Link href={`/recordings/sync/${roomFilter}`}>
+                  Open Timeline Editor
+                </Link>
+              </Button>
             </div>
           )}
 
@@ -378,15 +373,9 @@ export default function RecordingsPage() {
                             >
                               {recording.title}
                             </Link>
-                            <span
-                              className={`text-xs font-medium px-2.5 py-0.5 rounded-full border ${
-                                recording.isMerged
-                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                              }`}
-                            >
+                            <Badge variant={recording.isMerged ? 'success' : 'warning'}>
                               {statusLabel}
-                            </span>
+                            </Badge>
                           </div>
 
                           <div
@@ -412,44 +401,46 @@ export default function RecordingsPage() {
 
                       {/* Explicit Episode Actions */}
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <Link
-                          href={`/recordings/${recording.id}`}
-                          className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors"
-                        >
-                          Play
-                        </Link>
+                        <Button asChild size="sm" className="font-semibold">
+                          <Link href={`/recordings/${recording.id}`}>Play</Link>
+                        </Button>
 
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() => handleDownload(recording)}
                           disabled={downloadingId === recording.id}
-                          className="px-3.5 py-2 rounded-xl text-xs font-medium bg-gray-800 hover:bg-gray-700 text-gray-100 border border-white/15 transition-colors disabled:opacity-50"
                         >
                           {downloadingId === recording.id ? 'Downloading...' : 'Download'}
-                        </button>
+                        </Button>
 
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() => handleShare(recording)}
                           disabled={sharingId === recording.id}
-                          className="px-3.5 py-2 rounded-xl text-xs font-medium bg-gray-800 hover:bg-gray-700 text-orange-200 border border-orange-500/30 transition-colors disabled:opacity-50"
+                          className="text-orange-200 border-orange-500/30 hover:text-orange-100"
                         >
                           {sharedCopiedId === recording.id
                             ? 'Link Copied!'
                             : sharingId === recording.id
                               ? 'Creating Link...'
                               : 'Share'}
-                        </button>
+                        </Button>
 
                         {isOwner && (
-                          <button
+                          <Button
                             type="button"
+                            variant="destructive"
+                            size="sm"
                             onClick={() => { setDeleteTarget(recording.id); setDeleteError(null); }}
-                            className="px-3.5 py-2 rounded-xl text-xs font-medium text-red-300 hover:text-red-200 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition-colors"
+                            className="bg-red-500/10 text-red-300 hover:text-red-200 hover:bg-red-500/20 border-red-500/30"
                             title="Delete recording"
                           >
                             Delete
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -492,13 +483,14 @@ export default function RecordingsPage() {
                   : 'No recordings matched.'}
               </p>
               {hasActiveFilter && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => { setRoomFilter('all'); setSearchQuery(''); }}
-                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/15 transition-colors"
                 >
                   Clear Filters
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -512,12 +504,9 @@ export default function RecordingsPage() {
                   Click <strong className="text-gray-200">Play</strong> on any episode to rename it, export an MP3 master, or generate a 7-day public link.
                 </p>
               </div>
-              <Link
-                href="/"
-                className="shrink-0 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-gray-200 hover:text-white text-xs font-semibold border border-white/10 transition-colors"
-              >
-                Back to Studio Home
-              </Link>
+              <Button asChild variant="outline" size="sm" className="shrink-0">
+                <Link href="/">Back to Studio Home</Link>
+              </Button>
             </div>
           </div>
         </div>

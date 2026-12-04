@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 
 export default function Lobby({ roomId, userName, onJoin }) {
   const videoRef = useRef(null);
@@ -379,14 +380,15 @@ export default function Lobby({ roomId, userName, onJoin }) {
                 {devices.audioInputs.length} microphone{devices.audioInputs.length === 1 ? '' : 's'}, {devices.videoInputs.length} camera{devices.videoInputs.length === 1 ? '' : 's'} detected
               </p>
             </div>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={detectDevices}
               disabled={isCheckingDevices}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white/10 hover:bg-white/20 text-gray-100 border border-white/15 transition-colors disabled:opacity-50"
             >
               {isCheckingDevices ? 'Checking...' : 'Retry Device Access'}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -407,20 +409,23 @@ export default function Lobby({ roomId, userName, onJoin }) {
               <span className="text-xs text-gray-400">Studio ID:</span>
               <code className="text-sm font-semibold text-orange-400">{roomId}</code>
               <div className="ml-auto flex items-center gap-1.5">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => handleCopy('id')}
-                  className="px-2.5 py-1 rounded-md text-xs font-medium bg-white/10 hover:bg-white/20 text-gray-100 border border-white/10 transition-colors"
                 >
                   {copiedType === 'id' ? 'Copied!' : 'Copy ID'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => handleCopy('link')}
-                  className="px-2.5 py-1 rounded-md text-xs font-medium bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border border-orange-500/30 transition-colors"
+                  className="bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border-orange-500/30"
                 >
                   {copiedType === 'link' ? 'Link Copied!' : 'Copy Invite'}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -546,11 +551,13 @@ export default function Lobby({ roomId, userName, onJoin }) {
           </div>
 
           <div className="mt-8">
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="lg"
               onClick={handleJoinClick}
               disabled={isJoining}
-              className="w-full group relative flex justify-center items-center py-4 px-4 border border-transparent text-base font-bold rounded-xl text-white bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 focus:ring-offset-gray-900 transition-all shadow-[0_0_20px_rgba(249,115,22,0.4)] hover:shadow-[0_0_30px_rgba(249,115,22,0.6)] disabled:opacity-50 disabled:shadow-none"
+              className="w-full group font-bold py-6"
             >
               {isJoining ? (
                 <>
@@ -568,7 +575,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
                   </svg>
                 </>
               )}
-            </button>
+            </Button>
             <p className="text-center text-xs text-gray-400 mt-4">Entering as <span className="font-semibold text-orange-400">{userName}</span></p>
           </div>
         </div>
