@@ -30,6 +30,32 @@ export function formatDate(date) {
 }
 
 /**
+ * Format a date cleanly without seconds (e.g. "Today", "Yesterday", or "Nov 27")
+ * @param {string|Date} date - Date to format
+ * @returns {string} Short relative or month-day string
+ */
+export function formatShortDate(date) {
+  if (!date) return '';
+
+  const d = new Date(date);
+  if (isNaN(d.getTime())) return '';
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diffDays = Math.round((startOfToday - startOfTarget) / (24 * 60 * 60 * 1000));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+
+  const opts = d.getFullYear() === now.getFullYear()
+    ? { month: 'short', day: 'numeric' }
+    : { month: 'short', day: 'numeric', year: 'numeric' };
+
+  return d.toLocaleDateString('en-US', opts);
+}
+
+/**
  * Format file size to human-readable string
  * @param {number} bytes - Size in bytes
  * @returns {string} Formatted size string

@@ -36,31 +36,39 @@ export default function PendingUploadsManager() {
     return null;
   }
 
+  const pendingCount = stats.pendingChunks || 0;
+  const hasPendingUploads = pendingCount > 0;
+
   return (
     <div className="fixed bottom-4 right-4 z-50">
       {/* Minimized Bubble */}
       {!isOpen && (
         <button 
+          type="button"
           onClick={() => setIsOpen(true)}
-          className="bg-gray-900 border border-white/20 shadow-xl rounded-full px-4 py-2 flex items-center space-x-3 hover:bg-gray-800 transition-colors"
+          className={`bg-gray-900 shadow-xl rounded-full px-4 py-2 flex items-center space-x-3 hover:bg-gray-800 transition-colors border ${
+            hasPendingUploads ? 'border-white/20' : 'border-white/10'
+          }`}
         >
           <div className="relative">
-            <svg className="w-5 h-5 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className={`w-5 h-5 ${hasPendingUploads ? 'text-gray-200' : 'text-gray-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
             </svg>
-            <span className="absolute -top-1 -right-1 flex h-3 w-3">
-              {stats.isUploading ? (
-                <>
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-orange-500"></span>
-                </>
-              ) : (
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
-              )}
-            </span>
+            {hasPendingUploads && (
+              <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                {stats.isUploading ? (
+                  <>
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-orange-500"></span>
+                  </>
+                ) : (
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                )}
+              </span>
+            )}
           </div>
-          <span className="text-sm font-medium text-white">
-            {stats.pendingChunks} Pending Upload{stats.pendingChunks !== 1 ? 's' : ''}
+          <span className={`text-sm font-medium ${hasPendingUploads ? 'text-white' : 'text-gray-300'}`}>
+            {pendingCount} Pending Upload{pendingCount !== 1 ? 's' : ''}
           </span>
         </button>
       )}

@@ -2,27 +2,183 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { formatDuration, formatDate } from '../../utils/formatters';
+import { formatDuration, formatDate, formatShortDate } from '../../utils/formatters';
 import { apiFetch, getSessionUser } from '../../utils/auth';
 
-// Recordings library (item 14). One flat list of every finished recording
-// across all rooms, newest first — fetched from GET /api/recordings, which
-// queries Recording directly. A recording stays listed after its room
-// expires or is deleted, because the library never goes through the room.
-// The old page was room-scoped (pick a room, then its recordings); the
-// room filter below is only a filter, never a gate.
+const ROOM_TITLES_KEY = 'vartacast_room_titles';
+
 export default function RecordingsPage() {
   const [recordings, setRecordings] = useState([]);
   const [roomFilter, setRoomFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState('newest');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [sessionUser, setSessionUser] = useState(null);
+  const [localRoomTitles, setLocalRoomTitles] = useState({});
 
-  // Delete a recording (Phase 3, delete recordings). Owner-only — the
-  // server enforces it too (403 for anyone else); the button is simply
-  // hidden from non-owners. Two-step confirm per row: this is permanent.
+  // Per-row action state (Download / Share / Delete)
+  const [downloadingId, setDownloadingId] = useState(null);
+  const [sharingId, setSharingId] = useState(null);
+  const [sharedCopiedId, setSharedCopiedId] = useState(null);
+  const [actionError, setActionError] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [deleteError, setDeleteError] = useState(null);
+
+  useEffect(() => {
+    const syncUser = () => setSessionUser(getSessionUser());
+    syncUser();
+    window.addEventListener('vartacast-session-changed', syncUser);
+
+    try {
+      const raw = localStorage.getItem(ROOM_TITLES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') setLocalRoomTitles(parsed);
+      }
+    } catch (e) { /* ignore malformed storage */ }
+
+    const fetchRecordings = async () => {
+      try {
+        const response = await apiFetch('/api/recordings');
+        if (!response.ok) {
+          throw new Error(`Failed to fetch recordings: ${response.status}`);
+        }
+        const data = await response.json();
+        setRecordings(data.recordings || []);
+      } catch (err) {
+        console.error('Error fetching recordings:', err);
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchRecordings();
+    return () => window.removeEventListener('vartacast-session-changed', syncUser);
+  }, []);
+
+  const getFriendlyRoomName = (recording) => {
+    if (recording.roomTitle && recording.roomTitle.trim()) return recording.roomTitle.trim();
+    if (localRoomTitles[recording.roomId]) return localRoomTitles[recording.roomId];
+    return null;
+  };
+
+  // Unique rooms in library (preserving friendly title if known)
+  const roomOptions = useMemo(() => {
+    const seen = new Map();
+    for (const recording of recordings) {
+      if (!seen.has(recording.roomId)) {
+        const friendly = getFriendlyRoomName(recording);
+        seen.set(recording.roomId, {
+          roomId: recording.roomId,
+          label: friendly || recording.roomId,
+          hasTitle: Boolean(friendly)
+        });
+      }
+    }
+    return [...seen.values()];
+  }, [recordings, localRoomTitles]);
+
+  const visibleRecordings = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const filtered = recordings.filter((recording) => {
+      if (roomFilter !== 'all' && recording.roomId !== roomFilter) {
+        return false;
+      }
+      if (query) {
+        const friendlyRoom = getFriendlyRoomName(recording) || '';
+        const matchesTitle = (recording.title || '').toLowerCase().includes(query);
+        const matchesUser = (recording.userName || '').toLowerCase().includes(query);
+        const matchesRoom = friendlyRoom.toLowerCase().includes(query) || recording.roomId.toLowerCase().includes(query);
+        return matchesTitle || matchesUser || matchesRoom;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const ta = new Date(a.startedAt || 0).getTime();
+      const tb = new Date(b.startedAt || 0).getTime();
+      return sortOrder === 'oldest' ? ta - tb : tb - ta;
+    });
+  }, [recordings, roomFilter, searchQuery, sortOrder, localRoomTitles]);
+
+  const libraryStats = useMemo(() => {
+    const totalDuration = recordings.reduce((acc, r) => acc + (r.duration || 0), 0);
+    const readyCount = recordings.filter((r) => r.isMerged).length;
+    return {
+      count: recordings.length,
+      totalDuration,
+      readyCount
+    };
+  }, [recordings]);
+
+  const handleDownload = async (recording) => {
+    setDownloadingId(recording.id);
+    setActionError(null);
+    try {
+      const response = await apiFetch(`/api/recordings/download/${recording.id}`);
+      if (!response.ok) {
+        throw new Error(`Download failed (${response.status})`);
+      }
+      const contentDisposition = response.headers.get('Content-Disposition');
+      let filename = `${(recording.title || recording.id).replace(/[^a-zA-Z0-9_-]+/g, '_')}.webm`;
+      if (contentDisposition) {
+        const match = contentDisposition.match(/filename="(.+)"/);
+        if (match && match[1]) filename = match[1];
+      }
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err) {
+      console.error('Error downloading episode:', err);
+      setActionError(err.message);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleShare = async (recording) => {
+    setSharingId(recording.id);
+    setActionError(null);
+    try {
+      const response = await apiFetch(`/api/recordings/${recording.id}/share`, {
+        method: 'POST'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || !data.shareToken) {
+        throw new Error(data.message || `Could not create share link (${response.status})`);
+      }
+      const shareUrl = `${window.location.origin}/shared/${data.shareToken}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+      } catch (e) {
+        const textarea = document.createElement('textarea');
+        textarea.value = shareUrl;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setSharedCopiedId(recording.id);
+      setTimeout(() => {
+        setSharedCopiedId((prev) => (prev === recording.id ? null : prev));
+      }, 2500);
+    } catch (err) {
+      console.error('Error sharing episode:', err);
+      setActionError(err.message);
+    } finally {
+      setSharingId(null);
+    }
+  };
 
   const deleteRecording = async (recordingId) => {
     setDeletingId(recordingId);
@@ -45,189 +201,325 @@ export default function RecordingsPage() {
     }
   };
 
-  const sessionUser = getSessionUser();
-
-  useEffect(() => {
-    const fetchRecordings = async () => {
-      try {
-        const response = await apiFetch('/api/recordings');
-
-        if (!response.ok) {
-          throw new Error(`Failed to fetch recordings: ${response.status}`);
-        }
-
-        const data = await response.json();
-        setRecordings(data.recordings || []);
-      } catch (err) {
-        console.error('Error fetching recordings:', err);
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchRecordings();
-  }, []);
-
-  // Rooms present in the library, newest recording first, for the filter.
-  const rooms = useMemo(() => {
-    const seen = new Map();
-    for (const recording of recordings) {
-      if (!seen.has(recording.roomId)) {
-        seen.set(recording.roomId, recording.startedAt);
-      }
-    }
-    return [...seen.keys()];
-  }, [recordings]);
-
-  const visibleRecordings = roomFilter === 'all'
-    ? recordings
-    : recordings.filter((recording) => recording.roomId === roomFilter);
-
-  // The timeline editor is per-room, so it only makes sense for a chosen
-  // room with more than one recording to sync. It was the old page's
-  // room-panel link; keep the entry point instead of orphaning the editor.
-  const showTimelineEditor = roomFilter !== 'all'
-    && visibleRecordings.length > 1;
+  const showTimelineEditor = roomFilter !== 'all' && visibleRecordings.length > 1;
+  const hasActiveFilter = roomFilter !== 'all' || searchQuery.trim().length > 0;
 
   return (
-    <div className="container mx-auto py-8 px-4">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-        <h1 className="text-2xl font-bold text-white">
-          Recordings
-          {!loading && recordings.length > 0 && (
-            <span className="ml-3 text-base font-medium text-gray-400">
-              {recordings.length} episode{recordings.length !== 1 ? 's' : ''}
-            </span>
-          )}
-        </h1>
+    <div className="max-w-5xl w-full mx-auto flex-1 flex flex-col py-8 px-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-white tracking-tight">Recordings Library</h1>
+          <p className="text-sm text-gray-400 mt-1">
+            All completed studio episodes stay here even after the live room closes.
+          </p>
+        </div>
 
-        {rooms.length > 0 && (
-          <label className="flex items-center gap-2 text-sm text-gray-400">
-            Room
-            <select
-              value={roomFilter}
-              onChange={(e) => setRoomFilter(e.target.value)}
-              className="bg-gray-800 border border-white/10 text-white text-sm rounded-lg px-3 py-2"
-            >
-              <option value="all">All rooms</option>
-              {rooms.map((roomId) => (
-                <option key={roomId} value={roomId}>{roomId}</option>
-              ))}
-            </select>
-          </label>
-        )}
+        <Link
+          href="/"
+          className="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 text-white text-sm font-semibold shadow-lg shadow-orange-500/20 transition-all"
+        >
+          + New Studio Session
+        </Link>
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12">
+        <div className="flex-1 flex items-center justify-center py-16">
           <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-indigo-500"></div>
         </div>
       ) : error ? (
-        <div className="bg-red-900/30 border border-red-500/50 text-red-400 p-4 rounded-xl">
-          Error: {error}
+        <div className="bg-red-900/30 border border-red-500/50 text-red-300 p-5 rounded-2xl">
+          Error loading library: {error}
         </div>
       ) : recordings.length === 0 ? (
-        <div className="bg-gray-900/60 border border-white/10 shadow-xl rounded-2xl p-12 text-center">
-          <h3 className="font-medium text-xl text-white mb-3">No Recording Sessions Found</h3>
-          <p className="text-gray-400 mb-6">Create a room and start recording to see your media here.</p>
-          <Link href="/" className="inline-block bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors">
-            Go to Lobby
-          </Link>
+        <div className="flex-1 flex items-center justify-center py-8">
+          <div className="max-w-lg w-full bg-gray-900/70 border border-white/10 shadow-xl rounded-3xl p-10 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center mx-auto mb-5 text-orange-400">
+              <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+              </svg>
+            </div>
+            <h2 className="font-bold text-2xl text-white mb-2">No Episodes Recorded Yet</h2>
+            <p className="text-gray-400 text-sm mb-6 leading-relaxed">
+              Create a studio session, invite your guests, and record isolated 1080p local tracks. Completed recordings appear here automatically.
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 text-white px-6 py-3 rounded-xl font-semibold transition-all shadow-lg shadow-orange-500/25"
+            >
+              Create a Studio
+            </Link>
+          </div>
         </div>
       ) : (
-        <div className="bg-gray-900/60 border border-white/10 shadow-xl rounded-2xl overflow-hidden">
+        <div className="flex-1 flex flex-col">
+          {/* Library Summary Stats */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+            <div className="bg-gray-900/70 border border-white/10 rounded-2xl p-4">
+              <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Episodes</p>
+              <p className="text-2xl font-bold text-white mt-1">{libraryStats.count}</p>
+            </div>
+            <div className="bg-gray-900/70 border border-white/10 rounded-2xl p-4">
+              <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Total Duration</p>
+              <p className="text-2xl font-bold text-white mt-1">{formatDuration(libraryStats.totalDuration)}</p>
+            </div>
+            <div className="bg-gray-900/70 border border-white/10 rounded-2xl p-4">
+              <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Ready to Play</p>
+              <p className="text-2xl font-bold text-emerald-400 mt-1">{libraryStats.readyCount}</p>
+            </div>
+          </div>
+
+          {/* Filter & Search Toolbar */}
+          <div className="bg-gray-900/70 border border-white/10 rounded-2xl p-4 mb-5 flex flex-col md:flex-row items-stretch md:items-center gap-3">
+            <div className="flex-1 relative">
+              <label htmlFor="library-search" className="sr-only">Search episodes by title</label>
+              <svg className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                id="library-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search episodes by title..."
+                className="w-full bg-gray-800 border border-white/15 text-white text-sm rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-orange-500 placeholder-gray-400"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {roomOptions.length > 0 && (
+                <label className="flex items-center gap-2 text-xs font-medium text-gray-300">
+                  <span>Studio</span>
+                  <select
+                    aria-label="Filter by studio"
+                    value={roomFilter}
+                    onChange={(e) => setRoomFilter(e.target.value)}
+                    className="bg-gray-800 border border-white/15 text-white text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  >
+                    <option value="all">All studios</option>
+                    {roomOptions.map((room) => (
+                      <option key={room.roomId} value={room.roomId}>
+                        {room.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <label className="flex items-center gap-2 text-xs font-medium text-gray-300">
+                <span>Sort</span>
+                <select
+                  aria-label="Sort episodes"
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                  className="bg-gray-800 border border-white/15 text-white text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                >
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {actionError && (
+            <div className="mb-4 p-3 bg-red-900/30 border border-red-500/40 text-red-200 text-sm rounded-xl">
+              {actionError}
+            </div>
+          )}
+
           {showTimelineEditor && (
-            <div className="p-6 border-b border-white/10 flex justify-between items-center bg-gray-800/50">
-              <h2 className="text-xl font-semibold text-white">
-                Recordings for Room: <span className="text-indigo-400">{roomFilter}</span>
-              </h2>
+            <div className="mb-4 p-4 rounded-2xl border border-indigo-500/30 bg-indigo-950/40 flex flex-wrap justify-between items-center gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Multi-Track Studio Selected</h2>
+                <p className="text-xs text-gray-300">Open the timeline editor to sync and inspect tracks from this studio together.</p>
+              </div>
               <Link
                 href={`/recordings/sync/${roomFilter}`}
-                className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-600/20 font-medium"
+                className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs hover:bg-indigo-500 transition-colors font-semibold"
               >
-                Timeline Editor
+                Open Timeline Editor
               </Link>
             </div>
           )}
 
           {visibleRecordings.length > 0 ? (
-            <div className="divide-y divide-white/10">
-              {visibleRecordings.map((recording) => (
-                <div
-                  key={recording.id}
-                  className="block p-6 hover:bg-gray-800/80 transition-colors"
-                >
-                  <div className="flex justify-between items-center gap-4">
-                    <Link
-                      href={`/recordings/${recording.id}`}
-                      className="min-w-0 flex-1"
-                    >
-                      <div className="font-medium text-white text-lg truncate">{recording.title}</div>
-                      <div className="text-sm text-gray-400 mt-1">
-                        {recording.userName} • {formatDate(recording.startedAt)}
-                      </div>
-                      <div className="mt-2">
-                        <span className="text-xs bg-gray-800 px-3 py-1 rounded-full text-indigo-300">
-                          Room: {recording.roomId}
-                        </span>
-                      </div>
-                    </Link>
-                    <div className="flex items-center gap-3 shrink-0">
-                      {recording.isMerged && (
-                        <span className="text-xs font-bold uppercase tracking-wider bg-green-500/20 text-green-400 px-3 py-1 rounded-full border border-green-500/30">
-                          Merged
-                        </span>
-                      )}
-                      <span className="text-sm font-medium bg-gray-800 text-gray-300 px-3 py-1 rounded-full">
-                        {formatDuration(recording.duration)}
-                      </span>
-                      {sessionUser && recording.userId === sessionUser.id && (
-                        <button
-                          onClick={() => { setDeleteTarget(recording.id); setDeleteError(null); }}
-                          className="text-sm text-red-400 hover:text-red-300 border border-red-500/50 rounded-lg px-3 py-1"
-                          title="Delete recording"
+            <div className="space-y-3">
+              {visibleRecordings.map((recording) => {
+                const friendlyRoom = getFriendlyRoomName(recording);
+                const isOwner = Boolean(sessionUser && recording.userId === sessionUser.id);
+                const statusLabel = recording.isMerged ? 'Ready to play' : 'Processing';
+
+                return (
+                  <div
+                    key={recording.id}
+                    className="bg-gray-900/70 border border-white/10 hover:border-white/20 rounded-2xl p-5 transition-colors shadow-lg"
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      <div className="flex items-start gap-4 min-w-0">
+                        {/* Episode Thumbnail Badge */}
+                        <Link
+                          href={`/recordings/${recording.id}`}
+                          aria-label={`Open ${recording.title}`}
+                          className="w-20 h-14 rounded-xl bg-gradient-to-br from-indigo-900/80 to-gray-800 border border-white/10 flex flex-col items-center justify-center shrink-0 hover:border-orange-500/40 transition-colors"
                         >
-                          Delete
+                          <svg className="w-5 h-5 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                          <span className="text-[11px] font-semibold text-gray-200 mt-0.5">
+                            {formatDuration(recording.duration)}
+                          </span>
+                        </Link>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <Link
+                              href={`/recordings/${recording.id}`}
+                              className="font-semibold text-white text-lg hover:text-orange-400 transition-colors truncate"
+                            >
+                              {recording.title}
+                            </Link>
+                            <span
+                              className={`text-xs font-medium px-2.5 py-0.5 rounded-full border ${
+                                recording.isMerged
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                              }`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+
+                          <div
+                            className="text-sm text-gray-300 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"
+                            title={formatDate(recording.startedAt)}
+                          >
+                            <span>{recording.userName}</span>
+                            <span className="text-gray-600">·</span>
+                            <span>{formatShortDate(recording.startedAt)}</span>
+                            <span className="text-gray-600">·</span>
+                            <span>{formatDuration(recording.duration)}</span>
+                          </div>
+
+                          <div className="text-xs text-gray-500 mt-1.5">
+                            {friendlyRoom ? (
+                              <span>Studio: <span className="text-gray-400">{friendlyRoom}</span></span>
+                            ) : (
+                              <span>Studio ID: <code className="text-gray-400">{recording.roomId}</code></span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Explicit Episode Actions */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Link
+                          href={`/recordings/${recording.id}`}
+                          className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors"
+                        >
+                          Play
+                        </Link>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDownload(recording)}
+                          disabled={downloadingId === recording.id}
+                          className="px-3.5 py-2 rounded-xl text-xs font-medium bg-gray-800 hover:bg-gray-700 text-gray-100 border border-white/15 transition-colors disabled:opacity-50"
+                        >
+                          {downloadingId === recording.id ? 'Downloading...' : 'Download'}
                         </button>
-                      )}
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-500" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
-                      </svg>
+
+                        <button
+                          type="button"
+                          onClick={() => handleShare(recording)}
+                          disabled={sharingId === recording.id}
+                          className="px-3.5 py-2 rounded-xl text-xs font-medium bg-gray-800 hover:bg-gray-700 text-orange-200 border border-orange-500/30 transition-colors disabled:opacity-50"
+                        >
+                          {sharedCopiedId === recording.id
+                            ? 'Link Copied!'
+                            : sharingId === recording.id
+                              ? 'Creating Link...'
+                              : 'Share'}
+                        </button>
+
+                        {isOwner && (
+                          <button
+                            type="button"
+                            onClick={() => { setDeleteTarget(recording.id); setDeleteError(null); }}
+                            className="px-3.5 py-2 rounded-xl text-xs font-medium text-red-300 hover:text-red-200 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition-colors"
+                            title="Delete recording"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {deleteTarget === recording.id && (
+                      <div className="mt-4 bg-red-900/20 border border-red-500/30 rounded-xl p-4">
+                        <p className="text-sm text-red-300 font-medium mb-3">
+                          Delete &ldquo;{recording.title}&rdquo; for good? Its video, audio MP3 and chunk files go too, and the share link stops working.
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => deleteRecording(recording.id)}
+                            disabled={deletingId === recording.id}
+                            className="bg-red-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+                          >
+                            {deletingId === recording.id ? 'Deleting…' : 'Yes, delete it'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setDeleteTarget(null); setDeleteError(null); }}
+                            className="text-gray-300 hover:text-white text-sm px-3 py-1.5"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        {deleteError && <p className="text-sm text-red-400 mt-3">{deleteError}</p>}
+                      </div>
+                    )}
                   </div>
-                  {deleteTarget === recording.id && (
-                    <div className="mt-4 bg-red-900/20 border border-red-500/30 rounded-xl p-4">
-                      <p className="text-sm text-red-400 font-medium mb-3">
-                        Delete “{recording.title}” for good? Its video, audio MP3 and chunk files go too, and the share link stops working.
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => deleteRecording(recording.id)}
-                          disabled={deletingId === recording.id}
-                          className="bg-red-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"
-                        >
-                          {deletingId === recording.id ? 'Deleting…' : 'Yes, delete it'}
-                        </button>
-                        <button
-                          onClick={() => { setDeleteTarget(null); setDeleteError(null); }}
-                          className="text-gray-400 hover:text-white text-sm px-3 py-1.5"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                      {deleteError && <p className="text-sm text-red-400 mt-3">{deleteError}</p>}
-                    </div>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
-            <div className="p-12 text-center text-gray-400">
-              <div className="text-xl font-medium text-white mb-2">No recordings found for this room.</div>
-              <p>Pick another room, or clear the filter to see every episode.</p>
+            <div className="bg-gray-900/60 border border-white/10 rounded-2xl p-12 text-center text-gray-400">
+              <div className="text-xl font-medium text-white mb-2">No matching episodes found</div>
+              <p className="text-sm mb-4">
+                {hasActiveFilter
+                  ? 'Try clearing your search or switching back to All studios.'
+                  : 'No recordings matched.'}
+              </p>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={() => { setRoomFilter('all'); setSearchQuery(''); }}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/15 transition-colors"
+                >
+                  Clear Filters
+                </button>
+              )}
             </div>
           )}
+
+          {/* Balanced Library Footer */}
+          <div className="mt-auto pt-8">
+            <div className="bg-gray-900/50 border border-white/10 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Audio-only MP3, Transcripts &amp; Share Links</h3>
+                <p className="text-xs text-gray-400 mt-1">
+                  Click <strong className="text-gray-200">Play</strong> on any episode to rename it, export an MP3 master, or generate a 7-day public link.
+                </p>
+              </div>
+              <Link
+                href="/"
+                className="shrink-0 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-gray-200 hover:text-white text-xs font-semibold border border-white/10 transition-colors"
+              >
+                Back to Studio Home
+              </Link>
+            </div>
+          </div>
         </div>
       )}
     </div>
