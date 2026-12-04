@@ -2,66 +2,57 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-export default function VideoPlayer({ 
-  title, 
-  stream, 
-  muted = false, 
+export default function VideoPlayer({
+  title,
+  stream,
+  mutePlayback = false,
+  isMicMuted = false,
   isVideoOff = false,
   networkQuality
 }) {
   const videoRef = useRef(null);
   const [hasVideoTracks, setHasVideoTracks] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
-  
+
   useEffect(() => {
     setIsMounted(true);
   }, []);
-  
-  // Effect for handling stream changes and track status
+
   useEffect(() => {
-    if (!stream) return;
-    
-    // Function to check if stream has active video tracks
+    if (!stream) {
+      setHasVideoTracks(false);
+      return;
+    }
+
     const checkVideoTracks = () => {
       const videoTracks = stream.getVideoTracks();
-      const hasEnabledTracks = videoTracks.some(track => track.enabled);
+      const hasEnabledTracks = videoTracks.some(track => track.enabled && track.readyState !== 'ended');
       setHasVideoTracks(hasEnabledTracks);
     };
-    
-    // Set stream as srcObject
+
     if (videoRef.current) {
       videoRef.current.srcObject = stream;
-      
-      // Force a reload of the video element when re-enabling
       if (!isVideoOff) {
-        // Small timeout to ensure the track is fully enabled
         setTimeout(() => {
           if (videoRef.current) {
-            const currentTime = videoRef.current.currentTime;
-            videoRef.current.load();
             videoRef.current.play().catch(err => console.log('Play error:', err));
           }
         }, 50);
       }
     }
-    
-    // Check video tracks initially
+
     checkVideoTracks();
-    
-    // Listen for track events that might indicate video was turned on/off
+
     const handleTrackEvent = () => checkVideoTracks();
-    
     stream.addEventListener('addtrack', handleTrackEvent);
     stream.addEventListener('removetrack', handleTrackEvent);
-    
-    // Clean up event listeners
+
     return () => {
       stream.removeEventListener('addtrack', handleTrackEvent);
       stream.removeEventListener('removetrack', handleTrackEvent);
     };
   }, [stream, isVideoOff]);
-  
-  // Apply network quality styling if needed
+
   useEffect(() => {
     if (networkQuality === 'poor' && videoRef.current) {
       videoRef.current.style.transform = 'scale(0.9)';
@@ -71,36 +62,44 @@ export default function VideoPlayer({
     }
   }, [networkQuality]);
 
+  const showFallback = !isMounted || isVideoOff || !stream || !hasVideoTracks;
+  const initialChar = (title || '?').replace(/^You \(/, '').charAt(0).toUpperCase();
+
   return (
     <div className="relative">
-      <div className="bg-gray-900 aspect-video rounded-lg overflow-hidden relative">
-        {(!isMounted || isVideoOff) ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-800">
-            <div className="w-20 h-20 rounded-full bg-gray-700 flex items-center justify-center mb-2">
-              <span className="text-2xl text-gray-400">{title?.[0] || '?'}</span>
+      <div className="bg-gray-900 border border-white/10 aspect-video rounded-2xl overflow-hidden relative shadow-lg">
+        {showFallback ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-gray-900 via-gray-900 to-gray-800">
+            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center mb-3 shadow-[0_0_24px_rgba(249,115,22,0.35)]">
+              <span className="text-3xl font-bold text-white">{initialChar}</span>
             </div>
-            <span className="text-white">{title} (Camera Off)</span>
+            <span className="text-white font-medium text-sm">{title}</span>
+            <span className="text-gray-400 text-xs mt-1">
+              {isVideoOff ? 'Camera is off' : 'No camera feed'}
+            </span>
           </div>
         ) : (
-          <video 
-            ref={videoRef} 
-            autoPlay 
-            playsInline 
-            muted={muted}
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted={mutePlayback}
             className={`w-full h-full object-cover ${networkQuality === 'poor' ? 'filter-less-sharp' : ''}`}
           />
         )}
-        
-        {/* Connection quality indicator */}
-        {networkQuality === 'poor' && !isVideoOff && (
-          <div className="absolute bottom-0 right-0 bg-yellow-600 text-white text-xs px-1.5 py-0.5 m-1 rounded opacity-80">
+
+        {networkQuality === 'poor' && !showFallback && (
+          <div className="absolute bottom-2 right-2 bg-yellow-600 text-white text-xs px-2 py-0.5 rounded opacity-90">
             Low quality
           </div>
         )}
       </div>
-      
-      <div className="absolute bottom-2 left-2 bg-black bg-opacity-50 px-2 py-1 rounded text-white text-sm">
-        {title} {muted ? "(Muted)" : ""}
+
+      <div className="absolute bottom-3 left-3 bg-black/70 backdrop-blur-sm border border-white/10 px-2.5 py-1 rounded-lg text-white text-xs font-medium flex items-center gap-1.5">
+        <span>{title}</span>
+        {isMicMuted && (
+          <span className="text-red-300 font-semibold">(Muted)</span>
+        )}
       </div>
     </div>
   );

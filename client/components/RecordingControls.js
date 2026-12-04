@@ -1,10 +1,7 @@
 "use client";
 
-import { useState } from 'react';
-
 export default function RecordingControls({
   isRecording,
-  recordingTime,
   formattedTime,
   recordingStats,
   onPrepareRecording,
@@ -13,59 +10,69 @@ export default function RecordingControls({
   uploadProgress,
   showRecordingOptions,
   setShowRecordingOptions,
+  allowRecording = true
 }) {
-  // Format file size for display
   const formatFileSize = (bytes) => {
     if (bytes === 0) return '0 Bytes';
-    
     const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
-  
-  // Calculate upload percentage
+
   const uploadPercentage = uploadProgress.total > 0
     ? Math.round((uploadProgress.uploaded / uploadProgress.total) * 100)
     : 0;
-    
+
   return (
-    <div className="mt-6 border-t border-white/10 pt-6">
-      <h3 className="text-lg font-semibold text-white mb-4">Local High-Quality Recording</h3>
-      
+    <div className="mt-6 border-t border-white/10 pt-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+        <div>
+          <h3 className="text-base font-semibold text-white">Your Local Track Recording (1080p)</h3>
+          <p className="text-xs text-gray-400 mt-0.5">
+            Records only your own local audio &amp; video track. Hosts can start or stop all participants together in Host Controls above.
+          </p>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3">
         {!isRecording ? (
-          <button
-            onClick={onPrepareRecording}
-            className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg flex items-center w-fit shadow-[0_0_15px_rgba(220,38,38,0.4)] transition-all font-medium"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2 animate-pulse" viewBox="0 0 20 20" fill="currentColor">
-              <circle cx="10" cy="10" r="8" />
-            </svg>
-            Start HD Recording
-          </button>
+          allowRecording ? (
+            <button
+              type="button"
+              onClick={onPrepareRecording}
+              className="bg-red-600 hover:bg-red-500 text-white px-5 py-2.5 rounded-xl flex items-center w-fit shadow-[0_0_15px_rgba(220,38,38,0.35)] transition-all text-sm font-medium"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2 animate-pulse" viewBox="0 0 20 20" fill="currentColor">
+                <circle cx="10" cy="10" r="8" />
+              </svg>
+              Start HD Recording (My Track)
+            </button>
+          ) : (
+            <div className="text-xs text-gray-400 bg-gray-900/60 border border-white/10 rounded-xl px-4 py-2.5 w-fit">
+              Guest recording is disabled by the host in Room Settings.
+            </div>
+          )
         ) : (
           <>
-            {/* Recording in progress UI */}
             <div className="flex items-center gap-4">
               <button
+                type="button"
                 onClick={onStopRecording}
-                className="bg-gray-700 hover:bg-gray-800 text-white px-4 py-2 rounded-md flex items-center"
+                className="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-xl flex items-center text-sm font-medium border border-white/15"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2" viewBox="0 0 20 20" fill="currentColor">
                   <rect x="6" y="6" width="8" height="8" />
                 </svg>
                 Stop Recording
               </button>
-              
+
               <div className="flex items-center">
-                <div className="animate-pulse w-3 h-3 bg-red-600 rounded-full mr-2"></div>
-                <span className="font-medium">Recording: {formattedTime}</span>
+                <div className="animate-pulse w-3 h-3 bg-red-500 rounded-full mr-2"></div>
+                <span className="font-medium text-sm text-white">Recording: {formattedTime}</span>
               </div>
             </div>
-            
-            {/* Recording stats */}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-gray-900/60 border border-white/10 rounded-xl">
               <div className="text-sm">
                 <div className="text-gray-400">Quality</div>
@@ -80,16 +87,15 @@ export default function RecordingControls({
                 <div className="font-medium text-white">{recordingStats?.chunkCount || 0} total</div>
               </div>
             </div>
-            
-            {/* Upload progress */}
+
             <div className="bg-gray-900/40 p-4 rounded-xl border border-white/5">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-gray-300 font-medium">Upload progress</span>
                 <span className="text-green-400 font-bold">{uploadPercentage}%</span>
               </div>
               <div className="w-full bg-gray-800 rounded-full h-3 border border-white/10 overflow-hidden">
-                <div 
-                  className="bg-gradient-to-r from-green-500 to-emerald-400 h-full rounded-full transition-all duration-300 relative overflow-hidden" 
+                <div
+                  className="bg-gradient-to-r from-green-500 to-emerald-400 h-full rounded-full transition-all duration-300 relative overflow-hidden"
                   style={{ width: `${uploadPercentage}%` }}
                 >
                   <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
@@ -105,16 +111,16 @@ export default function RecordingControls({
           </>
         )}
       </div>
-      
+
       {/* Recording options modal */}
       {showRecordingOptions && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[100]">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
           <div className="bg-gray-900 border border-white/20 rounded-2xl p-8 max-w-md w-full shadow-2xl">
             <h3 className="text-2xl font-bold mb-4 text-white">HD Recording Options</h3>
-            <p className="mb-6 text-gray-400">
-              You're about to start high-quality recording of your audio and video. This recording will be:
+            <p className="mb-6 text-gray-400 text-sm">
+              You're about to start high-quality local recording of your audio and video track:
             </p>
-            
+
             <ul className="mb-8 space-y-4 text-sm text-gray-300">
               <li className="flex items-start">
                 <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
@@ -141,20 +147,22 @@ export default function RecordingControls({
                 <span className="pt-0.5">Synchronized with other participants' recordings</span>
               </li>
             </ul>
-            
+
             <div className="flex justify-end gap-4">
-              <button 
+              <button
+                type="button"
                 onClick={() => setShowRecordingOptions(false)}
                 className="px-5 py-2.5 border border-white/20 text-gray-300 rounded-lg hover:bg-white/5 transition-colors font-medium"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={onStartRecording}
                 className="px-5 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium flex items-center shadow-[0_0_15px_rgba(220,38,38,0.3)]"
               >
                 <svg className="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                  <circle cx="10" cy="10" r="8"/>
+                  <circle cx="10" cy="10" r="8" />
                 </svg>
                 Start Recording
               </button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import socket from '../utils/socket';
 import Controls from './Controls';
 import ConnectionStatus from './ConnectionStatus';
@@ -15,30 +16,34 @@ import { uploadChunk, completeRecording } from '../utils/chunkUploader';
 import { getSessionUser } from '../utils/auth';
 
 export default function RoomContent({ roomId, userName, deviceSettings }) {
-  // Use our custom hooks
+  const router = useRouter();
   const {
     isConnected,
+    hasJoinedRoom,
     connectionStatus,
+    joinTimedOut,
+    joinError,
+    mediaWarning,
     reconnectAttempt,
     localStream,
     remoteStreams,
     screenStream,
     participants,
+    roomTitle,
     isMuted,
     isVideoOff,
     isScreenSharing,
     peerConnectionRef,
     forceReconnect,
+    leaveRoom,
+    updateRoomTitle,
     toggleMute,
     toggleVideo,
     toggleScreenShare,
-    setVideoQuality,
-    // Chat related props
     messages,
     unreadCount,
     sendMessage,
     markMessagesAsRead,
-    // Host related props
     isHost,
     roomSettings,
     hostCommands,
@@ -50,7 +55,6 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     updateRoomSettings
   } = useWebRTC(roomId, userName, deviceSettings);
 
-  // Network quality monitoring
   const { networkQuality = 'unknown', stats = {} } = useNetworkQuality(peerConnectionRef) || {};
 
   // Recording state
@@ -58,10 +62,14 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
   const [uploadProgress, setUploadProgress] = useState({ uploaded: 0, total: 0 });
   const [showRecordingOptions, setShowRecordingOptions] = useState(false);
   const [recordingError, setRecordingError] = useState(null);
-  
-  // The user id is the verified Google id from the session when signed
-  // in — that is what the server stores as Recording.userId. The random
-  // local id below is only a fallback for sessions created before auth.
+  const [isRoomRecording, setIsRoomRecording] = useState(false);
+
+  // Room UI state
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [copiedType, setCopiedType] = useState(null);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+
   const getUserId = useCallback(() => {
     if (typeof window === 'undefined') return '';
     const sessionUser = getSessionUser();
@@ -73,18 +81,16 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     }
     return storedId;
   }, []);
-  
+
   const [userId, setUserId] = useState('');
 
   useEffect(() => {
     setUserId(getUserId());
   }, [getUserId]);
-  
-  // Prepare high-quality stream for recording
+
   const initHighQualityStream = useCallback(async () => {
     console.log('Preparing high quality stream');
     try {
-      // Request high-quality stream for recording
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           width: { ideal: 1920 },
@@ -100,113 +106,77 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
           ...(deviceSettings?.audioInput ? { deviceId: { exact: deviceSettings.audioInput } } : {})
         }
       });
-      
+
       console.log('Successfully acquired high-quality stream');
       setHighQualityStream(stream);
       setShowRecordingOptions(true);
     } catch (error) {
       console.error('Failed to get high-quality stream:', error);
-      // Fallback to using the regular stream for recording
       console.log('Falling back to regular stream for recording');
       setHighQualityStream(localStream);
       setShowRecordingOptions(true);
       setRecordingError("Could not get HD stream, using standard quality instead");
     }
   }, [localStream, deviceSettings]);
-  
-  // Handle chunk ready for upload
+
   const handleChunkReady = useCallback(async (chunk) => {
     console.log(`Chunk ${chunk.chunkIndex} ready for upload:`, chunk);
-    
-    // Update upload progress
-    setUploadProgress(prev => ({
-      ...prev,
-      total: prev.total + 1
-    }));
-    
+    setUploadProgress(prev => ({ ...prev, total: prev.total + 1 }));
+
     try {
-      // Upload the chunk
-      await uploadChunk(
-        chunk,
-        roomId,
-        userId,
-        chunk.recordingId, // Use recordingId from the chunk metadata instead of closure
-        userName
-      );
-      
+      await uploadChunk(chunk, roomId, userId, chunk.recordingId, userName);
       console.log(`Chunk ${chunk.chunkIndex} uploaded successfully`);
-      
-      // We emit a custom event to mark it as uploaded since we can't safely access the recording object in this closure
-      const event = new CustomEvent('chunk-uploaded', { detail: { chunkId: chunk.id } });
-      window.dispatchEvent(event);
-      
-      // Update upload progress
-      setUploadProgress(prev => ({
-        ...prev,
-        uploaded: prev.uploaded + 1
-      }));
+      window.dispatchEvent(new CustomEvent('chunk-uploaded', { detail: { chunkId: chunk.id } }));
+      setUploadProgress(prev => ({ ...prev, uploaded: prev.uploaded + 1 }));
     } catch (error) {
       console.error(`Failed to upload chunk ${chunk.chunkIndex}:`, error);
     }
   }, [roomId, userId, userName]);
 
-  // Initialize recording with stream dependency
-  const recording = useChunkedRecording(isScreenSharing && screenStream ? screenStream : (highQualityStream || null), {
-    roomId,
-    userId, 
-    userName,
-    chunkDuration: 10000, // 10 seconds per chunk
-    onChunkReady: handleChunkReady,
-    highQuality: true
-  });
+  const recording = useChunkedRecording(
+    isScreenSharing && screenStream ? screenStream : (highQualityStream || null),
+    {
+      roomId,
+      userId,
+      userName,
+      chunkDuration: 10000,
+      onChunkReady: handleChunkReady,
+      highQuality: true
+    }
+  );
 
-  // Listen for chunk-uploaded events to safely update the recording object
   useEffect(() => {
     if (!recording?.markChunkAsUploaded) return;
-    
     const onChunkUploaded = (e) => {
       recording.markChunkAsUploaded(e.detail.chunkId);
     };
-    
     window.addEventListener('chunk-uploaded', onChunkUploaded);
     return () => window.removeEventListener('chunk-uploaded', onChunkUploaded);
   }, [recording?.markChunkAsUploaded]);
-  
-  // Handle start recording button
+
   const handlePrepareRecording = useCallback(() => {
-    console.log("Prepare recording clicked");
     initHighQualityStream();
   }, [initHighQualityStream]);
-  
-  // Start the actual recording
+
   const handleStartRecording = useCallback(() => {
-    console.log("Start recording clicked");
-    
     if (!highQualityStream && !screenStream) {
-      console.error("No stream available for recording");
-      setRecordingError("No stream available. Please try again.");
+      setRecordingError("No media stream available for recording.");
       return;
     }
-    
     try {
       recording.startRecording();
       setShowRecordingOptions(false);
-      console.log("Recording started successfully");
     } catch (error) {
       console.error("Error starting recording:", error);
       setRecordingError(`Recording failed to start: ${error.message}`);
     }
   }, [recording, highQualityStream, screenStream]);
-  
-  // Stop recording and finalize - wait for last chunk upload and compute duration from timestamps (C-B7)
+
   const handleStopRecording = useCallback(async () => {
-    console.log("Stop recording clicked");
-    
     try {
       const stopResult = await recording.stopRecording();
       const recId = recording.recordingId || stopResult?.recordingId;
-      
-      // Complete the recording on server
+
       if (recId) {
         const totalDuration = stopResult?.totalDuration || (
           recording.chunks && recording.chunks.length > 0
@@ -215,18 +185,10 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
         );
         const totalSize = stopResult?.totalSize || recording.recordingStats?.totalSize || 0;
 
-        await completeRecording(
-          recId,
-          roomId,
-          userId,
-          totalDuration,
-          totalSize
-        );
-        
+        await completeRecording(recId, roomId, userId, totalDuration, totalSize);
         console.log('Recording completed and finalized on server with duration:', totalDuration);
       }
-      
-      // Reset upload progress
+
       setUploadProgress({ uploaded: 0, total: 0 });
     } catch (error) {
       console.error('Failed to stop recording:', error);
@@ -234,38 +196,28 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     }
   }, [recording, roomId, userId]);
 
-  // Local state to force video refresh
-  const [videoKey, setVideoKey] = useState(0);
-
-  // Effect to force video component refresh when video is toggled
-  useEffect(() => {
-    if (localStream) {
-      setVideoKey(prev => prev + 1);
-    }
-  }, [isVideoOff, localStream]);
-
-  // Add host notification state
   const [hostNotification, setHostNotification] = useState(null);
-  
-  // Watch for host commands and show notifications
+
   useEffect(() => {
     if (hostCommands.length > 0) {
       const latestCommand = hostCommands[hostCommands.length - 1];
-      
-      // Only show notification for commands with messages
+
+      if (latestCommand.command === 'start-recording') {
+        setIsRoomRecording(true);
+      } else if (latestCommand.command === 'stop-recording') {
+        setIsRoomRecording(false);
+      }
+
       if (latestCommand.message) {
         setHostNotification({
           message: latestCommand.message,
           command: latestCommand.command,
           timestamp: latestCommand.timestamp
         });
-        
-        // Execute the command locally for recording
+
         if (latestCommand.command === 'start-recording' && !deviceSettings?.isProducer) {
-          // Add a small delay to let state settle
           setTimeout(() => {
             initHighQualityStream().then(() => {
-              // Wait a bit for stream to initialize then start
               setTimeout(() => {
                 const btn = document.getElementById('hidden-start-recording-btn');
                 if (btn) btn.click();
@@ -275,38 +227,176 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
         } else if (latestCommand.command === 'stop-recording' && !deviceSettings?.isProducer) {
           handleStopRecording();
         }
-        
-        // Clear notification after 5 seconds
+
         const timer = setTimeout(() => {
           setHostNotification(null);
         }, 5000);
-        
+
         return () => clearTimeout(timer);
       }
     }
   }, [hostCommands, initHighQualityStream, handleStopRecording, deviceSettings?.isProducer]);
 
-  // Show loading state
+  const handleCopy = async (type) => {
+    const text = type === 'link'
+      ? `${window.location.origin}/room/${roomId}`
+      : roomId;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedType(type);
+      setTimeout(() => setCopiedType(null), 2000);
+    } catch (e) {
+      console.error('Failed to copy:', e);
+    }
+  };
+
+  const handleLeaveStudio = () => {
+    const promptMsg = recording.isRecording || isRoomRecording
+      ? 'A recording is still active! Leaving now will stop recording and exit the studio. Continue?'
+      : 'Leave this studio session?';
+    if (!window.confirm(promptMsg)) return;
+
+    if (recording.isRecording) {
+      handleStopRecording();
+    }
+    leaveRoom();
+    router.push('/');
+  };
+
+  const handleStartRoomRecording = () => {
+    setIsRoomRecording(true);
+    startRecordingForAll();
+  };
+
+  const handleStopRoomRecording = () => {
+    setIsRoomRecording(false);
+    stopRecordingForAll();
+  };
+
+  const handleSaveTitle = (e) => {
+    e.preventDefault();
+    updateRoomTitle(titleDraft);
+    setIsEditingTitle(false);
+  };
+
   if (!isConnected) {
     return (
-      <div className="flex-1 flex items-center justify-center h-full min-h-[60vh]">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-orange-500 mb-4"></div>
-          <p className="text-gray-300 font-medium tracking-wide">{connectionStatus}</p>
+      <div className="flex-1 flex items-center justify-center h-full min-h-[60vh] p-4">
+        <div className="max-w-md w-full bg-gray-900/90 border border-white/15 rounded-2xl p-6 text-center shadow-2xl">
+          {!joinError ? (
+            <div className="inline-block animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-orange-500 mb-4" />
+          ) : (
+            <div className="w-10 h-10 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 flex items-center justify-center mx-auto mb-4 font-bold">
+              !
+            </div>
+          )}
+          <h2 className="text-lg font-semibold text-white mb-1">
+            {joinError ? 'Unable to Enter Studio' : 'Entering Studio...'}
+          </h2>
+          <p className="text-gray-300 text-sm mb-5">{connectionStatus}</p>
+          <div className="flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={forceReconnect}
+              className="px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-white text-sm font-medium transition-colors"
+            >
+              Retry Connection
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/')}
+              className="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 text-sm font-medium border border-white/15 transition-colors"
+            >
+              Back to Home
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
+  const displayTitle = roomTitle || 'Live Studio';
+
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto flex-1 w-full flex flex-col relative z-10">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-white tracking-tight">Studio: <span className="text-orange-400 font-medium">{roomId}</span></h1>
+    <div className="p-3 md:px-8 md:py-4 max-w-7xl mx-auto flex-1 w-full flex flex-col relative z-10">
+      {/* Studio Header with friendly name, host rename, and copyable ID / invite */}
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {isEditingTitle ? (
+            <form onSubmit={handleSaveTitle} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                placeholder="Enter studio name..."
+                autoFocus
+                maxLength={80}
+                className="bg-gray-800 border border-white/20 text-white text-lg font-bold px-3 py-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1 bg-orange-500 hover:bg-orange-400 text-white text-xs font-semibold rounded-lg"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingTitle(false)}
+                className="px-3 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded-lg border border-white/15"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-white tracking-tight">{displayTitle}</h1>
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTitleDraft(roomTitle || '');
+                    setIsEditingTitle(true);
+                  }}
+                  title="Rename studio"
+                  className="text-xs px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white border border-white/10 transition-colors"
+                >
+                  Rename
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 bg-gray-900/80 border border-white/15 rounded-xl px-3 py-1.5">
+            <span className="text-xs text-gray-400">Studio ID:</span>
+            <code className="text-xs font-semibold text-orange-400">{roomId}</code>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleCopy('id')}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-800 hover:bg-gray-700 text-gray-100 border border-white/15 transition-colors"
+          >
+            {copiedType === 'id' ? 'ID Copied!' : 'Copy Studio ID'}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCopy('link')}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border border-orange-500/30 transition-colors"
+          >
+            {copiedType === 'link' ? 'Invite Link Copied!' : 'Copy Invite Link'}
+          </button>
+        </div>
       </div>
-      
-      {/* Connection status with network quality */}
-      <ConnectionStatus 
+
+      {/* Connection status with network quality + media fallback info */}
+      <ConnectionStatus
         status={connectionStatus}
+        hasJoinedRoom={hasJoinedRoom}
+        joinTimedOut={joinTimedOut}
+        joinError={joinError}
+        mediaWarning={mediaWarning}
         reconnectAttempt={reconnectAttempt}
         onReconnect={forceReconnect}
         networkQuality={networkQuality}
@@ -319,79 +409,93 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
           roomId={roomId}
           participants={participants}
           isHost={isHost}
+          isRoomRecording={isRoomRecording || recording.isRecording}
           onRemoveParticipant={removeParticipant}
           onMuteParticipant={muteParticipant}
           onDisableVideo={disableParticipantVideo}
-          onStartRecordingForAll={startRecordingForAll}
-          onStopRecordingForAll={stopRecordingForAll}
+          onStartRecordingForAll={handleStartRoomRecording}
+          onStopRecordingForAll={handleStopRoomRecording}
           sessionSettings={roomSettings}
           onUpdateSettings={updateRoomSettings}
         />
       )}
-      
+
       {/* Host notification */}
       {hostNotification && (
-        <div className="mb-4 p-3 bg-indigo-50 border border-indigo-100 rounded-md">
+        <div className="mb-4 p-3 bg-indigo-950/90 border border-indigo-400/40 rounded-xl text-indigo-100">
           <div className="flex items-center">
             <div className="mr-3">
               {hostNotification.command === 'kicked' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-500" viewBox="0 0 20 20" fill="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
                 </svg>
               )}
               {(hostNotification.command === 'mute' || hostNotification.command === 'video') && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-500" viewBox="0 0 20 20" fill="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-300" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2h-1V9a1 1 0 00-1-1z" clipRule="evenodd" />
                 </svg>
               )}
               {hostNotification.command === 'start-recording' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-500" viewBox="0 0 20 20" fill="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
                   <circle cx="10" cy="10" r="8" />
                 </svg>
               )}
               {hostNotification.command === 'stop-recording' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-500" viewBox="0 0 20 20" fill="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-300" viewBox="0 0 20 20" fill="currentColor">
                   <rect width="16" height="16" x="2" y="2" rx="2" />
                 </svg>
               )}
             </div>
-            <div>
-              <p className="text-sm font-medium">Host: {hostNotification.message}</p>
-            </div>
+            <p className="text-sm font-medium text-indigo-100">Host: {hostNotification.message}</p>
           </div>
         </div>
       )}
 
       {/* Video streams */}
-      <VideoArea 
+      <VideoArea
         localStream={localStream}
         remoteStreams={remoteStreams}
         userName={userName}
         participants={participants}
         socketId={socket.id}
+        isMuted={isMuted}
         isVideoOff={isVideoOff}
         networkQuality={networkQuality}
         isHost={isHost}
         isProducer={deviceSettings?.isProducer}
       />
-      
-      {/* Media controls */}
-      <Controls 
+
+      {/* Media, chat & leave controls */}
+      <Controls
         isMuted={isMuted}
         isVideoOff={isVideoOff}
         isScreenSharing={isScreenSharing}
         isProducer={deviceSettings?.isProducer}
+        isChatOpen={isChatOpen}
+        unreadCount={unreadCount}
         onToggleMute={toggleMute}
         onToggleVideo={toggleVideo}
         onToggleScreenShare={toggleScreenShare}
+        onToggleChat={() => {
+          const next = !isChatOpen;
+          setIsChatOpen(next);
+          if (next) markMessagesAsRead();
+        }}
+        onLeaveStudio={handleLeaveStudio}
       />
-      
+
+      {recordingError && (
+        <div className="mt-4 p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl text-xs text-amber-200">
+          {recordingError}
+        </div>
+      )}
+
       {/* Recording controls */}
       {!deviceSettings?.isProducer && (
         <>
-          <button 
-            id="hidden-start-recording-btn" 
-            style={{display: 'none'}} 
+          <button
+            id="hidden-start-recording-btn"
+            style={{ display: 'none' }}
             onClick={handleStartRecording}
           />
           <RecordingControls
@@ -412,21 +516,21 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
 
       {/* Network quality indicator for poor connections */}
       {networkQuality === 'poor' && (
-        <div className="mt-4 p-3 bg-yellow-50 border border-yellow-100 rounded-md">
-          <h3 className="text-sm font-medium text-yellow-800">Connection Issue Detected</h3>
-          <p className="text-xs text-yellow-700 mt-1">
+        <div className="mt-4 p-3 bg-amber-950/70 border border-amber-500/30 rounded-xl">
+          <h3 className="text-sm font-medium text-amber-200">Connection Issue Detected</h3>
+          <p className="text-xs text-amber-100/80 mt-1">
             Your network connection appears to be slow. For a better experience:
           </p>
-          <ul className="text-xs text-yellow-700 mt-1 list-disc ml-5">
+          <ul className="text-xs text-amber-100/80 mt-1 list-disc ml-5">
             <li>Close other applications using your internet</li>
             <li>Move closer to your Wi-Fi router</li>
             <li>Consider using a wired connection</li>
           </ul>
         </div>
       )}
-      
-      {/* Chat component */}
-      <Chat 
+
+      {/* Chat panel */}
+      <Chat
         messages={messages}
         unreadCount={unreadCount}
         sendMessage={sendMessage}
@@ -434,8 +538,9 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
         userName={userName}
         isHost={isHost}
         hostOnlyChat={roomSettings?.hostOnlyChat}
+        isOpen={isChatOpen}
+        onToggle={(next) => setIsChatOpen(next)}
       />
     </div>
   );
 }
-

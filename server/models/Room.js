@@ -38,6 +38,10 @@ const RoomSchema = new mongoose.Schema({
     required: true,
     unique: true
   },
+  title: {
+    type: String,
+    default: ''
+  },
   hostId: {
     type: String,
     required: true

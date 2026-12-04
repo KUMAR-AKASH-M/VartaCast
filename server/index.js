@@ -440,6 +440,7 @@ io.on('connection', (socket) => {
           isMuted: p.isMuted,
           isVideoOff: p.isVideoOff
         })),
+        title: room.title || '',
         isHost,
         settings: room.settings,
         hostId: room.hostId
@@ -563,46 +564,66 @@ io.on('connection', (socket) => {
     }
   });
 
+  // Shared participant-removal helper for explicit leave-room and disconnect
+  async function removeSocketFromRooms(socket, targetRoomId = null) {
+    activeRooms.delete(socket.id);
+
+    const query = targetRoomId
+      ? { roomId: targetRoomId, "participants.socketId": socket.id }
+      : { "participants.socketId": socket.id };
+
+    const rooms = await Room.find(query);
+
+    for (const room of rooms) {
+      const wasHost = room.hostId === socket.id;
+      room.participants = room.participants.filter(
+        p => p.socketId !== socket.id
+      );
+
+      if (room.participants.length === 0) {
+        await Room.deleteOne({ _id: room._id });
+      } else {
+        // Host left: hand the room to the earliest-joined remaining
+        // participant so host actions keep working (S-B8). Participants
+        // are stored in join order, so [0] is the longest-present guest.
+        let newHost = null;
+        if (wasHost) {
+          newHost = room.participants[0];
+          room.hostId = newHost.socketId;
+          room.hostDeviceId = newHost.deviceId;
+          console.log(`Host left room ${room.roomId}, transferred to ${newHost.name} (${newHost.socketId})`);
+        }
+        await room.save();
+        socket.to(room.roomId).emit('user-left', { id: socket.id });
+        if (newHost) {
+          io.to(room.roomId).emit('host-changed', {
+            hostId: newHost.socketId,
+            hostName: newHost.name
+          });
+        }
+      }
+
+      if (targetRoomId) {
+        socket.leave(room.roomId);
+      }
+    }
+  }
+
+  // Handle explicit room leave (e.g. Leave Studio button)
+  socket.on('leave-room', async (payload) => {
+    try {
+      const targetRoomId = payload && typeof payload === 'object' ? payload.roomId : null;
+      await removeSocketFromRooms(socket, targetRoomId);
+    } catch (err) {
+      console.error('Error in leave-room handler:', err);
+    }
+  });
+
   // Handle disconnection
   socket.on('disconnect', async () => {
     try {
       console.log('User disconnected:', socket.id);
-      
-      activeRooms.delete(socket.id);
-      
-      const rooms = await Room.find({
-        "participants.socketId": socket.id
-      });
-      
-      for (const room of rooms) {
-        const wasHost = room.hostId === socket.id;
-        room.participants = room.participants.filter(
-          p => p.socketId !== socket.id
-        );
-
-        if (room.participants.length === 0) {
-          await Room.deleteOne({ _id: room._id });
-        } else {
-          // Host left: hand the room to the earliest-joined remaining
-          // participant so host actions keep working (S-B8). Participants
-          // are stored in join order, so [0] is the longest-present guest.
-          let newHost = null;
-          if (wasHost) {
-            newHost = room.participants[0];
-            room.hostId = newHost.socketId;
-            room.hostDeviceId = newHost.deviceId;
-            console.log(`Host left room ${room.roomId}, transferred to ${newHost.name} (${newHost.socketId})`);
-          }
-          await room.save();
-          socket.to(room.roomId).emit('user-left', { id: socket.id });
-          if (newHost) {
-            io.to(room.roomId).emit('host-changed', {
-              hostId: newHost.socketId,
-              hostName: newHost.name
-            });
-          }
-        }
-      }
+      await removeSocketFromRooms(socket);
     } catch (err) {
       console.error('Error in disconnect handler:', err);
     }
@@ -750,6 +771,27 @@ io.on('connection', (socket) => {
       io.to(roomId).emit('room-settings-updated', { settings: room.settings });
     } catch (err) {
       console.error('Error in update-room-settings handler:', err);
+    }
+  });
+
+  // Update friendly studio title (host only)
+  socket.on('update-room-title', async (payload) => {
+    try {
+      if (!payload || typeof payload !== 'object') return;
+      const { roomId, title } = payload;
+      if (!roomId || typeof title !== 'string') return;
+
+      const room = await Room.findOne({ roomId, hostId: socket.id });
+      if (!room) {
+        console.log(`Unauthorized room title update from ${socket.id}`);
+        return;
+      }
+
+      room.title = title.trim().slice(0, 80);
+      await room.save();
+      io.to(roomId).emit('room-title-updated', { title: room.title });
+    } catch (err) {
+      console.error('Error in update-room-title handler:', err);
     }
   });
 });

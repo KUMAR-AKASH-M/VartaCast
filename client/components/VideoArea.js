@@ -1,63 +1,86 @@
 import VideoPlayer from './VideoPlayer';
 
-export default function VideoArea({ 
-  localStream, 
-  remoteStreams, 
-  userName, 
-  participants, 
-  socketId, 
+export default function VideoArea({
+  localStream,
+  remoteStreams,
+  userName,
+  participants,
+  isMuted,
   isVideoOff,
   networkQuality,
   isProducer
 }) {
-  const getRemoteParticipantName = (peerId) => {
-    const peer = participants.find(p => p.id === peerId);
-    return peer?.name || 'Remote';
+  const getRemoteParticipant = (peerId) => {
+    return participants.find(p => p.id === peerId);
   };
 
-  // Show optimization indicator on slow networks
   const showOptimizationIndicator = networkQuality === 'poor';
+  const hasRemoteStreams = remoteStreams.length > 0;
+  const totalTiles = (isProducer ? 0 : 1) + remoteStreams.length;
+
+  const gridClass = totalTiles <= 1
+    ? 'grid grid-cols-1 max-w-md mx-auto w-full gap-4'
+    : totalTiles <= 4
+      ? 'grid grid-cols-1 md:grid-cols-2 gap-4'
+      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4';
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 relative">
-      {/* Show network quality indicator when poor */}
+    <div className="mb-3 relative">
       {showOptimizationIndicator && (
-        <div className="absolute top-0 right-0 bg-yellow-500 text-white text-xs px-2 py-1 rounded-bl z-10">
+        <div className="mb-2 inline-flex items-center bg-yellow-500/20 border border-yellow-500/40 text-yellow-200 text-xs px-3 py-1 rounded-full">
           Optimized for slow network
         </div>
       )}
-      {!isProducer && (
-        <div className="w-full">
-          <VideoPlayer 
-            title={`You (${userName})`} 
-            stream={localStream} 
-            muted={true}
-            isVideoOff={isVideoOff}
-            networkQuality={networkQuality}
-          />
-        </div>
-      )}
-      
-      {/* One tile per remote peer */}
-      {remoteStreams.map(({ peerId, stream }) => (
-        <div className="w-full" key={peerId}>
-          <VideoPlayer 
-            key={stream.id}
-            title={getRemoteParticipantName(peerId)} 
-            stream={stream} 
-            muted={false}
-            networkQuality={networkQuality}
-          />
-        </div>
-      ))}
 
-      {remoteStreams.length === 0 && (
-        <div className="bg-gray-900 aspect-video rounded-lg flex items-center justify-center">
-          <p className="text-white text-center p-4">
-            {participants.length > 1 
-              ? "Connecting to remote participants..." 
-              : "Waiting for participants to join..."}
-          </p>
+      <div className={gridClass}>
+        {!isProducer && (
+          <div className="w-full">
+            <VideoPlayer
+              title={`You (${userName})`}
+              stream={localStream}
+              mutePlayback={true}
+              isMicMuted={isMuted}
+              isVideoOff={isVideoOff}
+              networkQuality={networkQuality}
+            />
+          </div>
+        )}
+
+        {/* One tile per remote peer */}
+        {remoteStreams.map(({ peerId, stream }) => {
+          const peer = getRemoteParticipant(peerId);
+          return (
+            <div className="w-full" key={peerId}>
+              <VideoPlayer
+                key={stream.id}
+                title={peer?.name || 'Remote'}
+                stream={stream}
+                mutePlayback={false}
+                isMicMuted={Boolean(peer?.isMuted)}
+                isVideoOff={Boolean(peer?.isVideoOff)}
+                networkQuality={networkQuality}
+              />
+            </div>
+          );
+        })}
+
+        {isProducer && !hasRemoteStreams && (
+          <div className="bg-gray-900/80 border border-white/10 aspect-video rounded-2xl flex flex-col items-center justify-center p-6 text-center">
+            <p className="text-white font-medium">Producer View</p>
+            <p className="text-gray-400 text-sm mt-1">Waiting for speakers to join the stage...</p>
+          </div>
+        )}
+      </div>
+
+      {/* Compact waiting pill when solo instead of wasting half the stage */}
+      {!hasRemoteStreams && !isProducer && (
+        <div className="mt-3 flex justify-center">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gray-900/70 border border-white/10 text-xs text-gray-300">
+            <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
+            {participants.length > 1
+              ? 'Connecting to remote participants...'
+              : 'Waiting for participants to join — share the Studio ID or invite link above.'}
+          </div>
         </div>
       )}
     </div>

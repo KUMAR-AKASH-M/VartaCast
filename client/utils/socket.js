@@ -1,7 +1,9 @@
 import {io} from 'socket.io-client';
 
+const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
 // Socket.io connection with reconnection options
-const socket = io("http://localhost:5000", {
+const socket = io(SOCKET_URL, {
   reconnectionAttempts: 10,
   reconnectionDelay: 1000,
   reconnectionDelayMax: 5000,

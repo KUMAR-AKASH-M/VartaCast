@@ -19,14 +19,30 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
   
   // Connection status states
   const [isConnected, setIsConnected] = useState(false);
+  const [hasJoinedRoom, setHasJoinedRoom] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState("Initializing...");
+  const [joinTimedOut, setJoinTimedOut] = useState(false);
+  const [joinError, setJoinError] = useState(null);
+  const [mediaWarning, setMediaWarning] = useState(null);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [participants, setParticipants] = useState([]);
+  const [roomTitle, setRoomTitle] = useState("");
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [videoQuality, setVideoQuality] = useState('medium'); // low, medium, high
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [screenStream, setScreenStream] = useState(null);
+
+  // Refs that avoid re-running the main join effect when state updates
+  const videoQualityRef = useRef(videoQuality);
+  videoQualityRef.current = videoQuality;
+  const reconnectAttemptRef = useRef(reconnectAttempt);
+  reconnectAttemptRef.current = reconnectAttempt;
+  const deviceSettingsRef = useRef(deviceSettings);
+  deviceSettingsRef.current = deviceSettings;
+  const pingIntervalRef = useRef(null);
+  const joinTimeoutRef = useRef(null);
+  const hasJoinedRoomRef = useRef(false);
   
   // Add state for chat messages
   const [messages, setMessages] = useState([]);
@@ -111,9 +127,20 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
 
   // Clean up all resources
   const cleanupResources = useCallback(() => {
+    if (pingIntervalRef.current) {
+      clearInterval(pingIntervalRef.current);
+      pingIntervalRef.current = null;
+    }
+    if (joinTimeoutRef.current) {
+      clearTimeout(joinTimeoutRef.current);
+      joinTimeoutRef.current = null;
+    }
+    hasJoinedRoomRef.current = false;
+
     // Stop all media tracks
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(track => track.stop());
+      localStreamRef.current = null;
     }
 
     // Close every peer connection and forget every remote stream
@@ -128,11 +155,13 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("answer");
     socket.off("ice-candidate");
     socket.off("room-info");
+    socket.off("room-title-updated");
     socket.off("user-left");
     socket.off("pong");
     socket.off("chat-message");
     socket.off("room-error");
     socket.off("disconnect");
+    socket.off("connect_error");
     socket.off("host-command");
     socket.off("participant-updated");
     socket.off("participant-kicked");
@@ -141,56 +170,45 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
   }, [closePeerConnection]);
 
     // Get media constraints based on quality setting and device selection
-    const getMediaConstraints = useCallback((forcedQuality) => {
-      const activeQuality = forcedQuality || videoQuality;
+    const getMediaConstraints = useCallback((forcedQuality, options = {}) => {
+      const activeQuality = forcedQuality || videoQualityRef.current;
+      const settings = deviceSettingsRef.current || {};
+      const includeVideo = options.video !== false;
+      const includeAudio = options.audio !== false;
       // Define different quality levels
-      const qualities = {
+      const videoQualities = {
         low: {
-          video: {
-            width: { ideal: 320, max: 480 },
-            height: { ideal: 240, max: 360 },
-            frameRate: { max: 15 },
-            ...(deviceSettings?.videoInput ? { deviceId: { exact: deviceSettings.videoInput } } : {})
-          },
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            ...(deviceSettings?.audioInput ? { deviceId: { exact: deviceSettings.audioInput } } : {})
-          }
+          width: { ideal: 320, max: 480 },
+          height: { ideal: 240, max: 360 },
+          frameRate: { max: 15 },
+          ...(settings.videoInput ? { deviceId: { exact: settings.videoInput } } : {})
         },
         medium: {
-          video: {
-            width: { ideal: 640, max: 960 },
-            height: { ideal: 480, max: 720 },
-            frameRate: { max: 24 },
-            ...(deviceSettings?.videoInput ? { deviceId: { exact: deviceSettings.videoInput } } : {})
-          },
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            ...(deviceSettings?.audioInput ? { deviceId: { exact: deviceSettings.audioInput } } : {})
-          }
+          width: { ideal: 640, max: 960 },
+          height: { ideal: 480, max: 720 },
+          frameRate: { max: 24 },
+          ...(settings.videoInput ? { deviceId: { exact: settings.videoInput } } : {})
         },
         high: {
-          video: {
-            width: { ideal: 1280, max: 1920 },
-            height: { ideal: 720, max: 1080 },
-            frameRate: { max: 30 },
-            ...(deviceSettings?.videoInput ? { deviceId: { exact: deviceSettings.videoInput } } : {})
-          },
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            ...(deviceSettings?.audioInput ? { deviceId: { exact: deviceSettings.audioInput } } : {})
-          }
+          width: { ideal: 1280, max: 1920 },
+          height: { ideal: 720, max: 1080 },
+          frameRate: { max: 30 },
+          ...(settings.videoInput ? { deviceId: { exact: settings.videoInput } } : {})
         }
       };
-      
-      return qualities[activeQuality] || qualities.medium;
-    }, [videoQuality, deviceSettings]);
+
+      const audioConfig = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        ...(settings.audioInput ? { deviceId: { exact: settings.audioInput } } : {})
+      };
+
+      return {
+        video: includeVideo ? (videoQualities[activeQuality] || videoQualities.medium) : false,
+        audio: includeAudio ? audioConfig : false
+      };
+    }, []);
 
   // Apply bandwidth restrictions based on quality. With no argument it
   // applies to every peer connection; pass one pc to target just that peer.
@@ -330,11 +348,11 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
         offerToReceiveAudio: true,
         offerToReceiveVideo: true,
         voiceActivityDetection: false,
-        iceRestart: reconnectAttempt > 0
+        iceRestart: reconnectAttemptRef.current > 0
       })
       .then(offer => {
         // Manipulate SDP for better performance on slow networks
-        offer.sdp = optimizeSdpForSlowNetwork(offer.sdp, videoQuality);
+        offer.sdp = optimizeSdpForSlowNetwork(offer.sdp, videoQualityRef.current);
         return pc.setLocalDescription(offer);
       })
       .then(() => {
@@ -349,7 +367,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
         setConnectionStatus(`Offer error: ${err.message}`);
       });
     }
-  }, [applyBandwidthConstraints, reconnectAttempt, videoQuality, setRemoteStream, updatePrimaryConnection]);
+  }, [applyBandwidthConstraints, setRemoteStream, updatePrimaryConnection]);
 
   // Optimize SDP for slow networks
   const optimizeSdpForSlowNetwork = useCallback((sdp, quality) => {
@@ -402,11 +420,13 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("answer");
     socket.off("ice-candidate");
     socket.off("room-info");
+    socket.off("room-title-updated");
     socket.off("user-left");
     socket.off("pong");
     socket.off("chat-message");
     socket.off("room-error");
     socket.off("disconnect");
+    socket.off("connect_error");
     socket.off("host-command");
     socket.off("participant-updated");
     socket.off("participant-kicked");
@@ -416,8 +436,19 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     // Handle room error (C-B19)
     socket.on("room-error", ({ message }) => {
       console.error("Room error:", message);
+      if (joinTimeoutRef.current) {
+        clearTimeout(joinTimeoutRef.current);
+        joinTimeoutRef.current = null;
+      }
+      setJoinTimedOut(false);
+      setJoinError(message || "Error joining room");
       setConnectionStatus(message || "Error joining room");
       setIsConnected(false);
+    });
+
+    socket.on("connect_error", (err) => {
+      console.error("Socket connect error:", err);
+      setConnectionStatus("Cannot reach studio server — retrying...");
     });
 
     // When a new user joins: every existing peer offers to the newcomer, so
@@ -436,18 +467,37 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     });
 
     // Receive room information
-    socket.on("room-info", ({ participants: roomParticipants, isHost: hostStatus, settings, hostId }) => {
+    socket.on("room-info", ({ participants: roomParticipants, isHost: hostStatus, settings, title }) => {
       console.log("Room info received:", roomParticipants);
+      if (joinTimeoutRef.current) {
+        clearTimeout(joinTimeoutRef.current);
+        joinTimeoutRef.current = null;
+      }
+      hasJoinedRoomRef.current = true;
+      setHasJoinedRoom(true);
+      setJoinTimedOut(false);
+      setJoinError(null);
+      setIsConnected(true);
       setParticipants(roomParticipants);
       setIsHost(hostStatus);
-      
+      setRoomTitle(title || "");
+      setConnectionStatus(
+        roomParticipants.length > 1
+          ? `Connected to studio (${roomParticipants.length} participants)`
+          : "Connected — Waiting for participants to join"
+      );
+
       if (settings) {
         setRoomSettings(settings);
       }
-      
+
       // No need to initiate connections to existing peers here: each of
       // them receives our user-joined broadcast and offers to us. Initiating
       // from both sides would create duplicate connections (glare).
+    });
+
+    socket.on("room-title-updated", ({ title }) => {
+      setRoomTitle(title || "");
     });
 
     // Receive an offer
@@ -469,7 +519,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
         const answer = await pc.createAnswer();
 
         // Optimize SDP for slow networks
-        answer.sdp = optimizeSdpForSlowNetwork(answer.sdp, videoQuality);
+        answer.sdp = optimizeSdpForSlowNetwork(answer.sdp, videoQualityRef.current);
 
         await pc.setLocalDescription(answer);
 
@@ -640,84 +690,161 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.on("room-settings-updated", ({ settings }) => {
       setRoomSettings(settings);
     });
-  }, [createPeerConnection, optimizeSdpForSlowNetwork, videoQuality, applyBandwidthConstraints, closePeerConnection]);
+  }, [createPeerConnection, optimizeSdpForSlowNetwork, applyBandwidthConstraints, closePeerConnection]);
+
+  // Bounded getUserMedia call so blocked or slow hardware prompts cannot wedge join indefinitely.
+  const acquireMediaWithTimeout = useCallback((constraints, timeoutMs = 4500) => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      return Promise.reject(new Error('Camera and microphone APIs are unavailable in this browser'));
+    }
+    let timer;
+    return Promise.race([
+      navigator.mediaDevices.getUserMedia(constraints).finally(() => clearTimeout(timer)),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('Timed out waiting for camera or microphone access'));
+        }, timeoutMs);
+      })
+    ]);
+  }, []);
 
   const setupWebRTC = useCallback(async () => {
+    const settings = deviceSettingsRef.current || {};
     try {
-      setConnectionStatus("Accessing media...");
-      
-      // Get media constraints based on quality setting
-      const constraints = getMediaConstraints();
-      console.log(`Using ${videoQuality} quality constraints:`, constraints);
-      
+      setJoinError(null);
+      setJoinTimedOut(false);
+      setMediaWarning(null);
+      setConnectionStatus("Checking camera & microphone...");
+
       let stream = null;
-      
-      if (!deviceSettings?.isProducer) {
-        // Try to get user media with quality-based constraints
-        try {
-          // Try requested quality first
-          stream = await navigator.mediaDevices.getUserMedia(constraints);
-        } catch (err) {
-          console.warn(`Failed to get media with ${videoQuality} quality:`, err.message);
-          
+      let fallbackReason = null;
+
+      if (!settings.isProducer) {
+        const wantVideo = !settings.isVideoOffInitial;
+        const wantAudio = !settings.isMutedInitial;
+
+        if (settings.mediaUnavailable && !wantVideo && !wantAudio) {
+          fallbackReason = "Camera and microphone were off/unavailable — joined in listen-only mode.";
+        } else if (!wantVideo && !wantAudio) {
+          // Both toggled off in lobby: try lightweight audio probe only if devices exist, otherwise skip cleanly
           try {
-            // Fall back to low quality
-            const lowConstraints = getMediaConstraints('low');
-            stream = await navigator.mediaDevices.getUserMedia(lowConstraints);
-            setVideoQuality('low');
-          } catch (err2) {
-            // Last resort: audio only
-            console.warn("Failed with low quality, trying audio only:", err2.message);
-            const audioConstraints = {
-              audio: deviceSettings?.audioInput ? { deviceId: { exact: deviceSettings.audioInput } } : true
-            };
-            stream = await navigator.mediaDevices.getUserMedia(audioConstraints);
-            setIsVideoOff(true);
+            stream = await acquireMediaWithTimeout(getMediaConstraints(undefined, { video: false, audio: true }), 2500);
+          } catch (err) {
+            fallbackReason = "Joined with mic and camera off (no media permission required until you unmute).";
+          }
+        } else if (!wantVideo && wantAudio) {
+          try {
+            stream = await acquireMediaWithTimeout(getMediaConstraints(undefined, { video: false, audio: true }), 4000);
+          } catch (err) {
+            fallbackReason = "Microphone unavailable — joined in listen-only mode. Check browser permissions to unmute.";
+          }
+        } else {
+          // Video requested (with or without audio)
+          try {
+            stream = await acquireMediaWithTimeout(getMediaConstraints(undefined, { video: true, audio: wantAudio }), 4500);
+          } catch (err) {
+            console.warn(`Failed to get media with ${videoQualityRef.current} quality:`, err.message);
+            try {
+              stream = await acquireMediaWithTimeout(getMediaConstraints('low', { video: true, audio: wantAudio }), 3500);
+              setVideoQuality('low');
+            } catch (err2) {
+              console.warn("Failed with low quality, trying audio-only:", err2.message);
+              if (wantAudio) {
+                try {
+                  stream = await acquireMediaWithTimeout(getMediaConstraints(undefined, { video: false, audio: true }), 3500);
+                  fallbackReason = "Camera unavailable — joined with audio only.";
+                } catch (err3) {
+                  console.warn("Audio-only media also unavailable, joining without local media:", err3.message);
+                  fallbackReason = "Camera and microphone unavailable — joined without local media. Check permissions or devices.";
+                }
+              } else {
+                fallbackReason = "Camera unavailable — joined without local media.";
+              }
+            }
           }
         }
       }
-      
+
       localStreamRef.current = stream;
-      
+
       if (stream) {
-        // Apply initial mute/video settings from lobby
-        if (deviceSettings?.isMutedInitial) {
-          stream.getAudioTracks().forEach(t => t.enabled = false);
+        const audioTracks = stream.getAudioTracks();
+        const videoTracks = stream.getVideoTracks();
+
+        if (settings.isMutedInitial || audioTracks.length === 0) {
+          audioTracks.forEach(t => { t.enabled = false; });
           setIsMuted(true);
+        } else {
+          setIsMuted(false);
         }
-        if (deviceSettings?.isVideoOffInitial) {
-          stream.getVideoTracks().forEach(t => t.enabled = false);
+
+        if (settings.isVideoOffInitial || videoTracks.length === 0) {
+          videoTracks.forEach(t => { t.enabled = false; });
           setIsVideoOff(true);
+        } else {
+          setIsVideoOff(false);
         }
       } else {
-        // Producer is always muted and video off functionally
         setIsMuted(true);
         setIsVideoOff(true);
       }
-      
-      // Setup socket event listeners
+
+      if (fallbackReason) {
+        setMediaWarning(fallbackReason);
+      }
+
+      // Setup socket event listeners before joining
       setupSocketListeners();
-      
-      // Join the room with user information
-      setConnectionStatus("Joining room...");
-      socket.emit("join-room", { roomId, userName, deviceId: deviceId || getDeviceId(), token: getSessionToken() });
-      
+
+      const emitJoin = () => {
+        setConnectionStatus("Joining room...");
+        socket.emit("join-room", {
+          roomId,
+          userName,
+          deviceId: deviceId || getDeviceId(),
+          token: getSessionToken()
+        });
+      };
+
+      if (joinTimeoutRef.current) {
+        clearTimeout(joinTimeoutRef.current);
+      }
+      joinTimeoutRef.current = setTimeout(() => {
+        if (!hasJoinedRoomRef.current) {
+          setJoinTimedOut(true);
+          setConnectionStatus("Still trying to join the studio — verify the server is running and you are signed in.");
+        }
+      }, 8000);
+
+      if (socket.connected) {
+        emitJoin();
+      } else {
+        setConnectionStatus("Connecting to studio server...");
+        socket.once("connect", emitJoin);
+        if (socket.disconnected) {
+          socket.connect();
+        }
+      }
+
       // Set up periodic keep-alive pings
-      const pingInterval = setInterval(() => {
+      if (pingIntervalRef.current) {
+        clearInterval(pingIntervalRef.current);
+      }
+      pingIntervalRef.current = setInterval(() => {
         if (socket.connected) {
           socket.emit("ping", { roomId });
         }
       }, 20000);
-      
-      // Store ping interval for cleanup
-      window.pingInterval = pingInterval;
-      
+
+      // Render studio UI right away so ConnectionStatus + troubleshooting are visible
+      // instead of stranding the user on a full-page spinner.
       setIsConnected(true);
     } catch (error) {
       console.error("Failed to setup WebRTC:", error);
+      setJoinError(error.message || "Failed to connect to studio");
       setConnectionStatus(`Error: ${error.message}`);
     }
-  }, [roomId, userName, setupSocketListeners, getMediaConstraints, videoQuality]);
+  }, [roomId, userName, deviceId, getDeviceId, setupSocketListeners, getMediaConstraints, acquireMediaWithTimeout]);
 
   // Handle changes to video quality
   useEffect(() => {
@@ -773,24 +900,24 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     window.addEventListener('beforeunload', handleBeforeUnload);
 
     // Setup socket reconnection
-    socket.io.on("reconnect", () => {
+    const handleSocketReconnect = () => {
       console.log("Socket reconnected, rejoining room");
       if (roomId && userName) {
-        socket.emit("join-room", { roomId, userName, deviceId, token: getSessionToken() });
+        socket.emit("join-room", { roomId, userName, deviceId: deviceId || getDeviceId(), token: getSessionToken() });
       }
-    });
+    };
+    socket.io.on("reconnect", handleSocketReconnect);
     
     // Cleanup on unmount
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      cleanupResources();
-      
-      // Clear any intervals
-      if (window.pingInterval) {
-        clearInterval(window.pingInterval);
+      socket.io.off("reconnect", handleSocketReconnect);
+      if (hasJoinedRoomRef.current && socket.connected) {
+        socket.emit("leave-room", { roomId });
       }
+      cleanupResources();
     };
-  }, [roomId, userName, setupWebRTC, cleanupResources, deviceId]);
+  }, [roomId, userName, setupWebRTC, cleanupResources, deviceId, getDeviceId]);
 
   const forceReconnect = useCallback(() => {
     cleanupResources();
@@ -798,74 +925,114 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     setupWebRTC();
   }, [cleanupResources, setupWebRTC]);
 
-  const toggleMute = useCallback(() => {
-    if (localStreamRef.current) {
-      const audioTracks = localStreamRef.current.getAudioTracks();
-      audioTracks.forEach(track => {
-        track.enabled = !track.enabled;
-      });
-      setIsMuted(!isMuted);
+  const leaveRoom = useCallback(() => {
+    if (socket.connected && roomId) {
+      socket.emit("leave-room", { roomId });
     }
-  }, [isMuted]);
+    cleanupResources();
+  }, [roomId, cleanupResources]);
 
-  const toggleVideo = useCallback(() => {
-    if (localStreamRef.current) {
-      const videoTracks = localStreamRef.current.getVideoTracks();
-      
-      // If we're turning video back on, handle it specially
-      if (isVideoOff) {
-        // First enable all video tracks
+  const updateRoomTitle = useCallback((nextTitle) => {
+    if (!isHost || typeof nextTitle !== 'string') return;
+    const trimmed = nextTitle.trim().slice(0, 80);
+    setRoomTitle(trimmed);
+    if (socket.connected) {
+      socket.emit("update-room-title", { roomId, title: trimmed });
+    }
+  }, [isHost, roomId]);
+
+  const toggleMute = useCallback(async () => {
+    if (!localStreamRef.current || localStreamRef.current.getAudioTracks().length === 0) {
+      if (!isMuted) {
+        setIsMuted(true);
+        return;
+      }
+      try {
+        const audioStream = await acquireMediaWithTimeout(getMediaConstraints(undefined, { video: false, audio: true }), 4000);
+        const audioTrack = audioStream.getAudioTracks()[0];
+        if (!localStreamRef.current) {
+          localStreamRef.current = new MediaStream();
+        }
+        if (audioTrack) {
+          localStreamRef.current.addTrack(audioTrack);
+          for (const pc of peerConnectionsRef.current.values()) {
+            pc.addTrack(audioTrack, localStreamRef.current);
+          }
+          setIsMuted(false);
+          setMediaWarning(null);
+        }
+      } catch (err) {
+        setMediaWarning("Cannot unmute: no microphone access or device detected.");
+      }
+      return;
+    }
+
+    const nextMuted = !isMuted;
+    localStreamRef.current.getAudioTracks().forEach(track => {
+      track.enabled = !nextMuted;
+    });
+    setIsMuted(nextMuted);
+  }, [isMuted, acquireMediaWithTimeout, getMediaConstraints]);
+
+  const toggleVideo = useCallback(async () => {
+    const settings = deviceSettingsRef.current || {};
+    if (!localStreamRef.current) {
+      if (!isVideoOff) {
+        setIsVideoOff(true);
+        return;
+      }
+      try {
+        const newStream = await acquireMediaWithTimeout(getMediaConstraints(undefined, { video: true, audio: false }), 4000);
+        const newVideoTrack = newStream.getVideoTracks()[0];
+        if (newVideoTrack) {
+          localStreamRef.current = newStream;
+          setIsVideoOff(false);
+          setMediaWarning(null);
+        }
+      } catch (err) {
+        setMediaWarning("Cannot turn on camera: no camera access or device detected.");
+      }
+      return;
+    }
+
+    const videoTracks = localStreamRef.current.getVideoTracks();
+    if (isVideoOff) {
+      const hasActiveVideoTrack = videoTracks.some(track => track.readyState === 'live');
+      if (videoTracks.length === 0 || !hasActiveVideoTrack) {
+        const constraints = {
+          video: settings.videoInput ? { deviceId: { exact: settings.videoInput } } : true
+        };
+        try {
+          const newStream = await acquireMediaWithTimeout(constraints, 4000);
+          const newVideoTrack = newStream.getVideoTracks()[0];
+          if (newVideoTrack) {
+            replaceVideoTrackOnAllPeers(newVideoTrack);
+            videoTracks.forEach(track => {
+              track.stop();
+              localStreamRef.current.removeTrack(track);
+            });
+            localStreamRef.current.addTrack(newVideoTrack);
+            setIsVideoOff(false);
+            setMediaWarning(null);
+          }
+        } catch (err) {
+          console.error('Failed to get new video stream:', err);
+          setMediaWarning("Cannot turn on camera: no camera access or device detected.");
+          setIsVideoOff(true);
+        }
+      } else {
         videoTracks.forEach(track => {
           track.enabled = true;
         });
-        
-        // If no video tracks or they're ended, try to get a new video stream
-        const hasActiveVideoTrack = videoTracks.some(track => track.readyState === 'live');
-        
-        if (videoTracks.length === 0 || !hasActiveVideoTrack) {
-          // Try to get a new video stream
-          const constraints = {
-            video: deviceSettings?.videoInput ? { deviceId: { exact: deviceSettings.videoInput } } : true
-          };
-          navigator.mediaDevices.getUserMedia(constraints)
-            .then(newStream => {
-              // Add new video track to existing stream
-              const newVideoTrack = newStream.getVideoTracks()[0];
-              if (newVideoTrack) {
-                // Replace the video track on every peer connection
-                console.log('Replacing video track on all peer connections');
-                replaceVideoTrackOnAllPeers(newVideoTrack);
-                
-                // Remove any existing video tracks from local stream
-                videoTracks.forEach(track => {
-                  track.stop(); // Stop the track
-                  localStreamRef.current.removeTrack(track);
-                });
-                
-                // Add the new video track to local stream
-                localStreamRef.current.addTrack(newVideoTrack);
-                
-                console.log('Successfully added new video track to local stream');
-              }
-            })
-            .catch(err => {
-              console.error('Failed to get new video stream:', err);
-              // Revert video off state if we can't get a new stream
-              setIsVideoOff(true);
-              return;
-            });
-        }
-      } else {
-        // Simply disable existing tracks when turning off video
-        videoTracks.forEach(track => {
-          track.enabled = false;
-        });
+        setIsVideoOff(false);
       }
-      
-      // Update state to reflect new video status
-      setIsVideoOff(!isVideoOff);
+    } else {
+      videoTracks.forEach(track => {
+        track.enabled = false;
+      });
+      setIsVideoOff(true);
     }
-  }, [isVideoOff, replaceVideoTrackOnAllPeers]);
+  }, [isVideoOff, replaceVideoTrackOnAllPeers, acquireMediaWithTimeout, getMediaConstraints]);
 
   const toggleScreenShare = useCallback(async () => {
     if (isScreenSharing && screenStream) {
@@ -981,17 +1148,24 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
   // Make sure your return statement includes all necessary properties
   return {
     isConnected,
+    hasJoinedRoom,
     connectionStatus,
+    joinTimedOut,
+    joinError,
+    mediaWarning,
     reconnectAttempt,
     localStream: localStreamRef.current,
     remoteStreams,
     screenStream,
     participants,
+    roomTitle,
     isMuted,
     isVideoOff,
     isScreenSharing,
     peerConnectionRef,
     forceReconnect,
+    leaveRoom,
+    updateRoomTitle,
     toggleMute,
     toggleVideo,
     toggleScreenShare,
