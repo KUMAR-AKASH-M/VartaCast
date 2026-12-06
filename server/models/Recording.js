@@ -48,6 +48,14 @@ const RecordingSchema = new mongoose.Schema({
     required: true,
     index: true
   },
+  // Snapshot of the studio title captured from Room.title at recording time
+  // (or via update-room-title while open). Null when no title was set so
+  // deleted rooms still show friendly names in the recordings library.
+  roomTitle: {
+    type: String,
+    default: null,
+    maxlength: 200
+  },
   userId: {
     type: String,
     required: true

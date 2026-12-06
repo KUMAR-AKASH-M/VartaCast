@@ -787,8 +787,17 @@ io.on('connection', (socket) => {
         return;
       }
 
-      room.title = title.trim().slice(0, 80);
+      const normalizedTitle = normalizeRoomTitle(title);
+      room.title = normalizedTitle ? normalizedTitle.slice(0, 80) : '';
       await room.save();
+
+      // Update any in-progress recordings in this room so a mid-session
+      // rename lands on the snapshot when they finish.
+      await Recording.updateMany(
+        { roomId, isComplete: false },
+        { $set: { roomTitle: room.title || null } }
+      );
+
       io.to(roomId).emit('room-title-updated', { title: room.title });
     } catch (err) {
       console.error('Error in update-room-title handler:', err);
@@ -859,9 +868,13 @@ app.post('/api/recordings/metadata', async (req, res) => {
     const filePath = path.join(uploadsDir, safeRoomId, safeFileName);
     
     if (!recording) {
+      const liveRoom = await Room.findOne({ roomId }).select('title');
+      const snapshotTitle = normalizeRoomTitle(liveRoom?.title) || normalizeRoomTitle(req.body?.roomTitle);
+
       recording = new Recording({
         _id: recordingId,
         roomId,
+        roomTitle: snapshotTitle,
         userId,
         userName: userName || 'Anonymous',
         startedAt: new Date(startTime),
@@ -939,6 +952,14 @@ app.post('/api/recordings/complete', async (req, res) => {
       });
     }
     
+    if (!recording.roomTitle) {
+      const liveRoom = await Room.findOne({ roomId }).select('title');
+      const snapshotTitle = normalizeRoomTitle(liveRoom?.title);
+      if (snapshotTitle) {
+        recording.roomTitle = snapshotTitle;
+      }
+    }
+
     recording.finishedAt = new Date(finishedAt || Date.now());
     recording.isComplete = true;
     recording.totalDuration = totalDuration || recording.totalDuration;
@@ -1066,6 +1087,14 @@ app.get('/api/room/validate/:roomId', async (req, res) => {
    This section adds a room-independent library list plus episode titles.
    ========================================================================= */
 
+// Normalize optional room title for snapshots: trim, cap at 200 chars,
+// and treat empty/whitespace-only strings as null (never "").
+function normalizeRoomTitle(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().slice(0, 200);
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 // Display title for a recording: the stored episode title when the owner
 // set one, otherwise "<userName>'s Recording" — the label the UI showed
 // before titles existed, so older recordings need no migration.
@@ -1084,6 +1113,7 @@ function formatLibraryRecording(recording) {
   return {
     id: recording._id,
     roomId: recording.roomId,
+    roomTitle: recording.roomTitle || null,
     userId: recording.userId,
     userName: recording.userName,
     title: displayTitle(recording),
