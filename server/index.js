@@ -1966,7 +1966,7 @@ async function handleRevokeShareLink(req, res) {
       return res.status(404).json({ success: false, message: 'This recording has no share link to revoke' });
     }
 
-    recording.shareToken = null;
+    recording.shareToken = undefined;
     recording.shareExpiresAt = null;
     await recording.save();
 
@@ -2314,6 +2314,10 @@ async function startServer() {
     // 3. Connect to MongoDB
     await mongoose.connect(process.env.MONGO_URI);
     console.log('Connected to MongoDB');
+
+    // Clear any legacy explicit shareToken: null fields so MongoDB's sparse unique
+    // index skips unshared recordings rather than colliding on null.
+    await Recording.updateMany({ shareToken: { $type: 'null' } }, { $unset: { shareToken: 1 } });
 
     // 4. Start HTTP & Socket server
     const PORT = process.env.PORT || 5000;
