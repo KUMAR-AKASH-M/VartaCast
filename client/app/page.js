@@ -8,8 +8,36 @@ import { API_URL, apiFetch, getSessionUser, saveSession, clearSession } from "..
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
+import { Spotlight } from "@/components/aceternity/spotlight";
+import { TextGenerateEffect } from "@/components/aceternity/text-generate-effect";
+import { HoverEffect } from "@/components/aceternity/card-hover-effect";
+import { Mic, Video, Share2 } from "lucide-react";
 
 const RECENT_STUDIOS_KEY = "vartacast_recent_studios";
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: "Step 1 · Create & Invite",
+    title: "Launch a Studio Room",
+    description:
+      "Create a studio in one click and share the Studio ID or guest invite link after checking mic & camera in the lobby.",
+    icon: <Mic className="w-4 h-4" />,
+  },
+  {
+    step: "Step 2 · Record Locally",
+    title: "1080p Isolated Tracks",
+    description:
+      "Every participant records locally in HD while chunks upload progressively in the background — immune to call dropouts.",
+    icon: <Video className="w-4 h-4" />,
+  },
+  {
+    step: "Step 3 · Export & Share",
+    title: "Play, Trim, MP3 & Share",
+    description:
+      "Browse episodes in the Recordings library, trim clips non-destructively, download MP3 masters, and share expiring links.",
+    icon: <Share2 className="w-4 h-4" />,
+  },
+];
 
 export default function Home() {
   const router = useRouter();
@@ -153,8 +181,8 @@ export default function Home() {
 
   return (
     <div className="relative flex-1 flex flex-col justify-between overflow-hidden">
-      {/* Cinematic Background */}
-      <div className="fixed inset-0 z-0 pointer-events-none">
+      {/* Cinematic Background + Aceternity Studio Spotlight */}
+      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
         <Image
           src="/hero-bg.jpg"
           alt="Cinematic Podcast Studio"
@@ -164,6 +192,8 @@ export default function Home() {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/85 to-gray-900/50"></div>
         <div className="absolute inset-0 bg-gradient-to-r from-[#0F172A]/90 to-[#431407]/60 mix-blend-multiply"></div>
+        <Spotlight className="-top-40 left-0 md:left-40 md:-top-24" fill="#f97316" />
+        <Spotlight className="top-12 left-1/2 hidden md:block" fill="#6366f1" />
       </div>
 
       {/* Main Hero & Studio Card */}
@@ -172,21 +202,28 @@ export default function Home() {
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, ease: "easeOut" }}
+          transition={{ duration: 0.25, ease: "easeOut" }}
           className="flex-1 text-center md:text-left text-white drop-shadow-lg"
         >
-          <div className="inline-block px-4 py-1.5 mb-6 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-sm font-medium tracking-wide text-orange-300">
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="inline-flex items-center gap-2 px-4 py-1.5 mb-6 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-sm font-medium tracking-wide text-orange-300"
+          >
+            <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
             Next-Gen Remote Recording
-          </div>
+          </motion.div>
           <h1 className="text-5xl md:text-7xl font-extrabold mb-6 tracking-tight leading-tight">
             VartaCast <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-red-500">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-red-500">
               Studio
             </span>
           </h1>
-          <p className="text-lg md:text-xl text-gray-300 mb-8 max-w-lg mx-auto md:mx-0 leading-relaxed font-light">
-            Capture cinematic quality remote podcasts. High-fidelity audio, pristine local video recording, and real-time cloud composition.
-          </p>
+          <TextGenerateEffect
+            words="Capture cinematic quality remote podcasts. High-fidelity audio, pristine local video recording, and real-time cloud composition."
+            className="text-lg md:text-xl text-gray-300 mb-8 max-w-lg mx-auto md:mx-0 leading-relaxed"
+          />
 
           <div className="flex items-center justify-center md:justify-start space-x-6 text-sm text-gray-300">
             <div className="flex items-center">
@@ -202,10 +239,11 @@ export default function Home() {
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, delay: 0.06, ease: "easeOut" }}
+          transition={{ duration: 0.25, delay: 0.06, ease: "easeOut" }}
+          whileHover={{ y: -2 }}
           className="w-full max-w-md"
         >
-          <div className="backdrop-blur-xl bg-white/10 border border-white/20 p-8 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.36)] relative overflow-hidden">
+          <div className="backdrop-blur-xl bg-gray-900/75 border border-white/20 hover:border-orange-500/30 transition-colors p-8 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.45)] relative overflow-hidden">
             <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-30"></div>
             <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-blue-500 rounded-full mix-blend-screen filter blur-[50px] opacity-30"></div>
 
@@ -354,34 +392,12 @@ export default function Home() {
 
       {/* How VartaCast Works + Footer */}
       <motion.section
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25, delay: 0.1, ease: "easeOut" }}
+        transition={{ duration: 0.22, delay: 0.08, ease: "easeOut" }}
         className="relative z-10 w-full max-w-6xl mx-auto px-6 pb-8 pt-2"
       >
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <div className="bg-gray-900/75 backdrop-blur-md border border-white/10 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-orange-400">Step 1 · Create &amp; Invite</span>
-            <h3 className="text-base font-semibold text-white mt-1.5">Launch a Studio Room</h3>
-            <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
-              Create a studio in one click and share the Studio ID or invite link with guests after checking mic &amp; camera in the lobby.
-            </p>
-          </div>
-          <div className="bg-gray-900/75 backdrop-blur-md border border-white/10 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-orange-400">Step 2 · Record Locally</span>
-            <h3 className="text-base font-semibold text-white mt-1.5">1080p Isolated Tracks</h3>
-            <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
-              Every participant records locally in HD while chunks upload progressively in the background — immune to call dropouts.
-            </p>
-          </div>
-          <div className="bg-gray-900/75 backdrop-blur-md border border-white/10 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-orange-400">Step 3 · Export &amp; Share</span>
-            <h3 className="text-base font-semibold text-white mt-1.5">Play, MP3 &amp; Share Links</h3>
-            <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
-              Browse episodes in the Recordings library, download video or audio-only MP3 masters, and share expiring public links.
-            </p>
-          </div>
-        </div>
+        <HoverEffect items={HOW_IT_WORKS_STEPS} className="mb-6" />
 
         <footer className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-400">
           <span>VartaCast Studio · Remote podcast recording with local HD tracks</span>
