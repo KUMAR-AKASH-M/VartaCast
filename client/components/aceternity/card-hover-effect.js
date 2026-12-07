@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 /**
  * Aceternity UI Card Hover Effect adapted for VartaCast dark studio feature cards.
  */
-export function HoverEffect({ items, className }) {
+export function HoverEffect({ items, className, layoutId = "landingHoverBackground" }) {
   const [hoveredIndex, setHoveredIndex] = useState(null);
 
   return (
@@ -27,7 +27,7 @@ export function HoverEffect({ items, className }) {
             {hoveredIndex === idx && (
               <motion.span
                 className="absolute inset-0 h-full w-full bg-gradient-to-br from-orange-500/20 via-orange-500/10 to-indigo-500/20 border border-orange-500/30 block rounded-2xl pointer-events-none"
-                layoutId="landingHoverBackground"
+                layoutId={layoutId}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1, transition: { duration: 0.15 } }}
                 exit={{ opacity: 0, transition: { duration: 0.15, delay: 0.05 } }}

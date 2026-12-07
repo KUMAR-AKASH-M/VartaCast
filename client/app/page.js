@@ -10,34 +10,9 @@ import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Spotlight } from "@/components/aceternity/spotlight";
 import { TextGenerateEffect } from "@/components/aceternity/text-generate-effect";
-import { HoverEffect } from "@/components/aceternity/card-hover-effect";
-import { Mic, Video, Share2 } from "lucide-react";
+import { StudioRoomPreview, LandingContentSections } from "../components/LandingSections";
 
 const RECENT_STUDIOS_KEY = "vartacast_recent_studios";
-
-const HOW_IT_WORKS_STEPS = [
-  {
-    step: "Step 1 · Create & Invite",
-    title: "Launch a Studio Room",
-    description:
-      "Create a studio in one click and share the Studio ID or guest invite link after checking mic & camera in the lobby.",
-    icon: <Mic className="w-4 h-4" />,
-  },
-  {
-    step: "Step 2 · Record Locally",
-    title: "1080p Isolated Tracks",
-    description:
-      "Every participant records locally in HD while chunks upload progressively in the background — immune to call dropouts.",
-    icon: <Video className="w-4 h-4" />,
-  },
-  {
-    step: "Step 3 · Export & Share",
-    title: "Play, Trim, MP3 & Share",
-    description:
-      "Browse episodes in the Recordings library, trim clips non-destructively, download MP3 masters, and share expiring links.",
-    icon: <Share2 className="w-4 h-4" />,
-  },
-];
 
 export default function Home() {
   const router = useRouter();
@@ -390,24 +365,11 @@ export default function Home() {
         </motion.div>
       </div>
 
-      {/* How VartaCast Works + Footer */}
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, delay: 0.08, ease: "easeOut" }}
-        className="relative z-10 w-full max-w-6xl mx-auto px-6 pb-8 pt-2"
-      >
-        <HoverEffect items={HOW_IT_WORKS_STEPS} className="mb-6" />
+      {/* Studio Preview Mock inside Hero */}
+      <StudioRoomPreview />
 
-        <footer className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-400">
-          <span>VartaCast Studio · Remote podcast recording with local HD tracks</span>
-          <div className="flex items-center gap-4">
-            <Link href="/recordings" className="hover:text-white transition-colors">
-              Recordings Library
-            </Link>
-          </div>
-        </footer>
-      </motion.section>
+      {/* Features, Why Local Recording, How It Works, FAQ & Footer */}
+      <LandingContentSections />
     </div>
   );
 }
