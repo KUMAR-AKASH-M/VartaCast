@@ -1654,6 +1654,24 @@ class NoAudioStreamError extends Error {
   }
 }
 
+async function probeMediaDurationMs(filePath, execFn = execFilePromise) {
+  try {
+    const { stdout } = await execFn('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration',
+      '-of', 'csv=p=0',
+      filePath
+    ]);
+    const seconds = parseFloat(String(stdout || '').trim());
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      return null;
+    }
+    return Math.round(seconds * 1000);
+  } catch (err) {
+    return null;
+  }
+}
+
 // Build (or reuse) the audio-only MP3 mixdown for a merged recording.
 // Returns the mixdown path. `execFn` is execFilePromise by default and is
 // a parameter only so tests can count/observe the ffmpeg invocations.
@@ -1885,10 +1903,13 @@ app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
     const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
     const mergedFileExists = fs.existsSync(mergedFilePath);
     let mergedFileSize = 0;
+    let mediaDurationMs = recording.totalDuration || 0;
     
     if (mergedFileExists) {
       const stats = fs.statSync(mergedFilePath);
       mergedFileSize = stats.size;
+      const probed = await probeMediaDurationMs(mergedFilePath);
+      if (probed) mediaDurationMs = probed;
       if (!recording.isMerged || recording.mergedFilePath !== mergedFilePath) {
         recording.isMerged = true;
         recording.mergedFilePath = mergedFilePath;
@@ -1907,6 +1928,7 @@ app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
         startedAt: recording.startedAt,
         finishedAt: recording.finishedAt,
         totalDuration: recording.totalDuration,
+        mediaDurationMs,
         totalSize: recording.totalSize,
         chunkCount: recording.chunks ? recording.chunks.length : 0,
         isMerged: !!recording.isMerged,
@@ -1920,6 +1942,148 @@ app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
     res.status(500).json({ 
       success: false, 
       message: 'Failed to get download info',
+      error: error.message
+    });
+  }
+});
+
+// Export a trimmed copy of an episode as a brand-new Recording document
+// (owner-only; never overwrites or alters the original recording/files).
+app.post('/api/recordings/:recordingId/trim', async (req, res) => {
+  try {
+    const { recordingId } = req.params;
+    if (!recordingId) {
+      return res.status(400).json({ success: false, message: 'Recording ID is required' });
+    }
+
+    const recording = await Recording.findById(recordingId);
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can export a trimmed copy' });
+    }
+
+    const { startMs, endMs } = req.body || {};
+    if (
+      typeof startMs !== 'number' ||
+      typeof endMs !== 'number' ||
+      !Number.isFinite(startMs) ||
+      !Number.isFinite(endMs)
+    ) {
+      return res.status(400).json({ success: false, message: 'Valid numeric startMs and endMs are required' });
+    }
+
+    const sourcePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
+    if (!fs.existsSync(sourcePath)) {
+      return res.status(404).json({
+        success: false,
+        message: 'This recording is still being rendered. Please try again in a bit.'
+      });
+    }
+
+    const probedDurationMs = await probeMediaDurationMs(sourcePath);
+    const effectiveDurationMs = probedDurationMs || recording.totalDuration || 0;
+    if (!effectiveDurationMs || effectiveDurationMs <= 0) {
+      return res.status(400).json({ success: false, message: 'Could not determine recording duration' });
+    }
+
+    if (startMs < 0) {
+      return res.status(400).json({ success: false, message: 'Start time cannot be negative' });
+    }
+    if (startMs >= endMs) {
+      return res.status(400).json({ success: false, message: 'Start time must be strictly before end time' });
+    }
+    if (endMs - startMs < 100) {
+      return res.status(400).json({ success: false, message: 'Trim range must be at least 0.1 seconds' });
+    }
+    if (endMs > effectiveDurationMs) {
+      return res.status(400).json({ success: false, message: 'End time exceeds recording duration' });
+    }
+
+    const trimmedId = crypto.randomUUID();
+    const outputPath = getMergedFilePath(recording.roomId, trimmedId);
+    const safeRoomDir = path.dirname(outputPath);
+    if (!fs.existsSync(safeRoomDir)) {
+      fs.mkdirSync(safeRoomDir, { recursive: true });
+    }
+
+    const startSec = (startMs / 1000).toFixed(3);
+    const durationSec = ((endMs - startMs) / 1000).toFixed(3);
+
+    try {
+      await execFilePromise('ffmpeg', [
+        '-y',
+        '-ss', startSec,
+        '-i', sourcePath,
+        '-t', durationSec,
+        '-map', '0:v?',
+        '-map', '0:a?',
+        '-c:v', 'libvpx',
+        '-deadline', 'realtime',
+        '-cpu-used', '8',
+        '-b:v', '1M',
+        '-c:a', 'libopus',
+        '-avoid_negative_ts', 'make_zero',
+        outputPath
+      ]);
+    } catch (ffmpegErr) {
+      if (fs.existsSync(outputPath)) {
+        try { fs.unlinkSync(outputPath); } catch (_) {}
+      }
+      throw ffmpegErr;
+    }
+
+    if (!fs.existsSync(outputPath)) {
+      throw new Error('Trim failed: no output file was produced');
+    }
+
+    const outputStats = fs.statSync(outputPath);
+    const outDurationMs = (await probeMediaDurationMs(outputPath)) || Math.round(endMs - startMs);
+    const originalTitle = displayTitle(recording);
+    const trimmedTitle = `${originalTitle.slice(0, 190).trim()} (trimmed)`;
+
+    const trimmedRecording = new Recording({
+      _id: trimmedId,
+      roomId: recording.roomId,
+      roomTitle: recording.roomTitle || null,
+      title: trimmedTitle,
+      userId: req.user.id,
+      userName: recording.userName,
+      mediaType: recording.mediaType || 'audio-video',
+      startedAt: new Date(),
+      finishedAt: new Date(),
+      isComplete: true,
+      totalDuration: outDurationMs,
+      totalSize: outputStats.size,
+      mimeType: recording.mimeType || 'video/webm',
+      isMerged: true,
+      mergedFilePath: outputPath,
+      chunks: []
+    });
+
+    await trimmedRecording.save();
+
+    return res.status(201).json({
+      success: true,
+      recording: {
+        id: trimmedRecording._id,
+        roomId: trimmedRecording.roomId,
+        roomTitle: trimmedRecording.roomTitle || null,
+        title: trimmedRecording.title,
+        userId: trimmedRecording.userId,
+        userName: trimmedRecording.userName,
+        totalDuration: trimmedRecording.totalDuration,
+        totalSize: trimmedRecording.totalSize,
+        isMerged: true
+      }
+    });
+  } catch (error) {
+    console.error('Error trimming recording:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to export trimmed recording',
       error: error.message
     });
   }

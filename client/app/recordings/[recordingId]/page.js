@@ -250,11 +250,21 @@ export default function RecordingDetailsPage({ params }) {
             </span>
           </div>
         </div>
-        {recording.isMerged && (
-           <div className="bg-green-500/20 text-green-400 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border border-green-500/30">
-             Merged HD Video
-           </div>
-        )}
+        <div className="flex items-center gap-3">
+          {isOwner && recording.isMerged && (
+            <Link
+              href={`/recordings/${recordingId}/edit`}
+              className="bg-orange-500 hover:bg-orange-400 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
+            >
+              Trim Episode
+            </Link>
+          )}
+          {recording.isMerged && (
+            <div className="bg-green-500/20 text-green-400 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border border-green-500/30">
+              Merged HD Video
+            </div>
+          )}
+        </div>
       </div>
       
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

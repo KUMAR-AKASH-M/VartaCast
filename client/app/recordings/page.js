@@ -405,6 +405,12 @@ export default function RecordingsPage() {
                           <Link href={`/recordings/${recording.id}`}>Play</Link>
                         </Button>
 
+                        {isOwner && recording.isMerged && (
+                          <Button asChild variant="outline" size="sm">
+                            <Link href={`/recordings/${recording.id}/edit`}>Trim</Link>
+                          </Button>
+                        )}
+
                         <Button
                           type="button"
                           variant="outline"
