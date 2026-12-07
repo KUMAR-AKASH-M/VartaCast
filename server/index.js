@@ -2264,6 +2264,8 @@ app.get('/api/recordings/:roomId/:recordingId', async (req, res) => {
         totalSize: recording.totalSize,
         isMerged: !!recording.isMerged,
         mergedFilePath: recording.mergedFilePath,
+        transcript: recording.transcript || null,
+        showNotes: recording.showNotes || null,
         chunks: recording.chunks ? recording.chunks.map(chunk => ({
           index: chunk.chunkIndex,
           startTime: chunk.startTime,

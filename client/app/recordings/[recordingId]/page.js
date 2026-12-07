@@ -1,17 +1,19 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DownloadRecordings from '../../../components/DownloadRecordings';
 import ShareRecording from '../../../components/ShareRecording';
 import MultiTrackPlayer from '../../../components/MultiTrackPlayer';
+import TranscriptTabs from '../../../components/TranscriptTabs';
 import { formatDuration, formatDate } from '../../../utils/formatters';
 import { apiFetch, authUrl, getSessionUser } from '../../../utils/auth';
 
 export default function RecordingDetailsPage({ params }) {
   const { recordingId } = params;
   const router = useRouter();
+  const videoRef = useRef(null);
   const [recording, setRecording] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -179,6 +181,15 @@ export default function RecordingDetailsPage({ params }) {
     );
   }
   
+  const hasMultiTrack = Boolean(recording.syncedRecordings && recording.syncedRecordings.length > 0);
+  const handleSeek = hasMultiTrack
+    ? undefined
+    : (startMs) => {
+        if (videoRef.current && typeof startMs === 'number' && !Number.isNaN(startMs)) {
+          videoRef.current.currentTime = Math.max(0, startMs / 1000);
+        }
+      };
+
   return (
     <div className="container mx-auto py-8 px-4">
       <div className="mb-6">
@@ -262,6 +273,7 @@ export default function RecordingDetailsPage({ params }) {
               
               <div className="aspect-video bg-black rounded-lg overflow-hidden border border-white/10">
                 <video 
+                  ref={videoRef}
                   controls
                   className="w-full h-full"
                   src={authUrl(`/api/recordings/stream/${recording.roomId}/${recordingId}_merged.webm`)}
@@ -271,6 +283,13 @@ export default function RecordingDetailsPage({ params }) {
               </div>
             </div>
           )}
+
+          <TranscriptTabs
+            transcript={recording.transcript}
+            showNotes={recording.showNotes}
+            onSeek={handleSeek}
+            className="mb-6"
+          />
           
           {recording.syncedRecordings && recording.syncedRecordings.length > 0 && (
             <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mb-6">
