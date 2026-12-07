@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import socket from '../utils/socket';
 import { getSessionToken } from '../utils/auth';
 
-export default function useWebRTC(roomId, userName, deviceSettings = {}) {
+export default function useWebRTC(roomId, userName, deviceSettings = {}, guestInviteToken = null) {
   // Refs for media elements
   const localStreamRef = useRef(null);
   // One peer connection and one remote stream per participant (mesh).
@@ -40,6 +40,8 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
   reconnectAttemptRef.current = reconnectAttempt;
   const deviceSettingsRef = useRef(deviceSettings);
   deviceSettingsRef.current = deviceSettings;
+  const guestInviteTokenRef = useRef(guestInviteToken);
+  guestInviteTokenRef.current = guestInviteToken;
   const pingIntervalRef = useRef(null);
   const joinTimeoutRef = useRef(null);
   const hasJoinedRoomRef = useRef(false);
@@ -50,6 +52,8 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
   
   // Host-related state
   const [isHost, setIsHost] = useState(false);
+  const [isGuest, setIsGuest] = useState(Boolean(guestInviteToken));
+  const [hasGuestInvite, setHasGuestInvite] = useState(false);
   const [roomSettings, setRoomSettings] = useState({
     maxParticipants: 10,
     autoRecording: false,
@@ -167,6 +171,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("participant-kicked");
     socket.off("room-settings-updated");
     socket.off("host-changed");
+    socket.off("guest-invite-updated");
   }, [closePeerConnection]);
 
     // Get media constraints based on quality setting and device selection
@@ -432,6 +437,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     socket.off("participant-kicked");
     socket.off("room-settings-updated");
     socket.off("host-changed");
+    socket.off("guest-invite-updated");
 
     // Handle room error (C-B19)
     socket.on("room-error", ({ message }) => {
@@ -467,7 +473,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     });
 
     // Receive room information
-    socket.on("room-info", ({ participants: roomParticipants, isHost: hostStatus, settings, title }) => {
+    socket.on("room-info", ({ participants: roomParticipants, isHost: hostStatus, isGuest: guestStatus, hasGuestInvite: inviteActive, settings, title }) => {
       console.log("Room info received:", roomParticipants);
       if (joinTimeoutRef.current) {
         clearTimeout(joinTimeoutRef.current);
@@ -479,7 +485,9 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
       setJoinError(null);
       setIsConnected(true);
       setParticipants(roomParticipants);
-      setIsHost(hostStatus);
+      setIsHost(Boolean(hostStatus));
+      setIsGuest(Boolean(guestStatus));
+      setHasGuestInvite(Boolean(inviteActive));
       setRoomTitle(title || "");
       setConnectionStatus(
         roomParticipants.length > 1
@@ -498,6 +506,10 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
 
     socket.on("room-title-updated", ({ title }) => {
       setRoomTitle(title || "");
+    });
+
+    socket.on("guest-invite-updated", ({ hasGuestInvite: active }) => {
+      setHasGuestInvite(Boolean(active));
     });
 
     // Receive an offer
@@ -798,11 +810,13 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
 
       const emitJoin = () => {
         setConnectionStatus("Joining room...");
+        const inviteToken = guestInviteTokenRef.current;
         socket.emit("join-room", {
           roomId,
           userName,
           deviceId: deviceId || getDeviceId(),
-          token: getSessionToken()
+          token: inviteToken ? undefined : getSessionToken(),
+          inviteToken: inviteToken || undefined
         });
       };
 
@@ -903,7 +917,14 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     const handleSocketReconnect = () => {
       console.log("Socket reconnected, rejoining room");
       if (roomId && userName) {
-        socket.emit("join-room", { roomId, userName, deviceId: deviceId || getDeviceId(), token: getSessionToken() });
+        const inviteToken = guestInviteTokenRef.current;
+        socket.emit("join-room", {
+          roomId,
+          userName,
+          deviceId: deviceId || getDeviceId(),
+          token: inviteToken ? undefined : getSessionToken(),
+          inviteToken: inviteToken || undefined
+        });
       }
     };
     socket.io.on("reconnect", handleSocketReconnect);
@@ -1177,6 +1198,8 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}) {
     markMessagesAsRead,
     // Host related properties
     isHost,
+    isGuest,
+    hasGuestInvite,
     roomSettings,
     hostCommands,
     removeParticipant,

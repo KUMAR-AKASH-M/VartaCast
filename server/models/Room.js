@@ -25,10 +25,13 @@ const ParticipantSchema = new mongoose.Schema({
     type: String
   },
   // Verified Google user id of the participant (real auth). Set at
-  // join time from the session token; null for participants who joined
-  // before auth existed.
+  // join time from the session token; null for guests joining via invite.
   userId: {
     type: String
+  },
+  isGuest: {
+    type: Boolean,
+    default: false
   }
 });
 
@@ -44,10 +47,22 @@ const RoomSchema = new mongoose.Schema({
   },
   hostId: {
     type: String,
-    required: true
+    default: ''
+  },
+  hostUserId: {
+    type: String,
+    default: null
   },
   hostDeviceId: {
     type: String
+  },
+  guestInviteId: {
+    type: String,
+    default: null
+  },
+  guestInviteExpiresAt: {
+    type: Date,
+    default: null
   },
   active: {
     type: Boolean,

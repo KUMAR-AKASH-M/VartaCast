@@ -167,7 +167,10 @@ async function verifyGoogleIdToken(idToken) {
   };
 }
 
-const SESSION_TTL = '7d';
+// Share links and guest invite links expire SHARE_LINK_TTL_DAYS after minting
+// (7 days, matching the session JWT). One constant controls both lifetimes.
+const SHARE_LINK_TTL_DAYS = 7;
+const SESSION_TTL = `${SHARE_LINK_TTL_DAYS}d`;
 
 function signSessionToken(user) {
   const jwt = getJwtLib();
@@ -189,7 +192,7 @@ function verifySessionToken(token) {
     throw new Error('Invalid session');
   }
   const decoded = jwt.verify(token, secret);
-  if (!decoded || !decoded.sub) {
+  if (!decoded || !decoded.sub || decoded.type) {
     throw new Error('Invalid session');
   }
   return {
@@ -198,6 +201,75 @@ function verifySessionToken(token) {
     email: decoded.email || '',
     picture: decoded.picture || ''
   };
+}
+
+function normalizeGuestName(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\s+/g, ' ').trim().slice(0, 50);
+}
+
+function signGuestInviteToken(roomId, inviteId, ttlSeconds = SHARE_LINK_TTL_DAYS * 24 * 60 * 60) {
+  const jwt = getJwtLib();
+  const secret = process.env.JWT_SECRET;
+  if (!jwt || !secret) {
+    throw new Error('Invite signing is not configured (JWT_SECRET missing)');
+  }
+  const safeTtl = Math.max(1, Math.floor(ttlSeconds));
+  const expiresAt = new Date(Date.now() + safeTtl * 1000);
+  const token = jwt.sign(
+    { type: 'guest-invite', roomId, jti: inviteId },
+    secret,
+    { expiresIn: safeTtl }
+  );
+  return { token, expiresAt };
+}
+
+async function verifyGuestInviteAccess(token, expectedRoomId) {
+  if (typeof token !== 'string' || !token) {
+    return { ok: false, status: 401, message: 'A guest invite link is required to join without signing in.' };
+  }
+  const jwt = getJwtLib();
+  const secret = process.env.JWT_SECRET;
+  if (!jwt || !secret) {
+    return { ok: false, status: 503, message: 'Guest invites are not configured on the server.' };
+  }
+  let decoded;
+  try {
+    decoded = jwt.verify(token, secret);
+  } catch (err) {
+    if (err && err.name === 'TokenExpiredError') {
+      return { ok: false, status: 401, message: 'This guest invite link has expired.' };
+    }
+    return { ok: false, status: 401, message: 'This guest invite link is invalid or has been tampered with.' };
+  }
+  if (!decoded || decoded.type !== 'guest-invite' || !decoded.roomId || !decoded.jti) {
+    return { ok: false, status: 401, message: 'This guest invite link is invalid.' };
+  }
+  if (expectedRoomId && decoded.roomId !== expectedRoomId) {
+    return { ok: false, status: 403, message: 'This guest invite link is for a different studio.' };
+  }
+  const room = await Room.findOne({ roomId: decoded.roomId });
+  if (!room || !room.active) {
+    return { ok: false, status: 404, message: 'This studio has ended or is no longer active.' };
+  }
+  const isRoomExpired = new Date(room.createdAt).getTime() + (24 * 60 * 60 * 1000) < Date.now();
+  if (isRoomExpired) {
+    return { ok: false, status: 410, message: 'This studio has expired.' };
+  }
+  if (!room.guestInviteId || room.guestInviteId !== decoded.jti) {
+    return { ok: false, status: 401, message: 'This guest invite link has been revoked.' };
+  }
+  if (room.guestInviteExpiresAt && new Date(room.guestInviteExpiresAt).getTime() <= Date.now()) {
+    return { ok: false, status: 401, message: 'This guest invite link has expired.' };
+  }
+  return { ok: true, room, decoded };
+}
+
+function isRoomHostUser(room, userId) {
+  if (!room || !userId) return false;
+  if (room.hostUserId && room.hostUserId === userId) return true;
+  const hostParticipant = room.participants.find(p => p.socketId === room.hostId);
+  return Boolean(hostParticipant && !hostParticipant.isGuest && hostParticipant.userId === userId);
 }
 
 // Session auth for protected API routes. Accepts a Bearer token on any
@@ -279,6 +351,30 @@ function handleAuthMe(req, res) {
 app.post('/api/auth/google', handleGoogleAuth);
 app.get('/api/auth/me', requireAuth, handleAuthMe);
 
+// Public guest invite validation (used before entering the lobby without a Google session)
+app.get('/api/guest-invite/validate', async (req, res) => {
+  try {
+    const roomId = typeof req.query?.roomId === 'string' ? req.query.roomId.trim() : '';
+    const token = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+    if (!roomId || !token) {
+      return res.status(400).json({ valid: false, message: 'Room ID and invite token are required.' });
+    }
+    const access = await verifyGuestInviteAccess(token, roomId);
+    if (!access.ok) {
+      return res.status(access.status).json({ valid: false, message: access.message });
+    }
+    return res.json({
+      valid: true,
+      roomId: access.room.roomId,
+      title: access.room.title || '',
+      expiresAt: access.room.guestInviteExpiresAt || null
+    });
+  } catch (err) {
+    console.error('Error validating guest invite:', err);
+    return res.status(500).json({ valid: false, message: 'Failed to validate guest invite link.' });
+  }
+});
+
 // Every /api/recordings and /api/room route now requires a signed-in
 // Google user. /api/shared stays public (share links are the public
 // access path) and /api/health stays public.
@@ -325,6 +421,62 @@ const activeRooms = new Map();
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
 
+  // Authenticate either a signed-in Google user OR a signed guest invite
+  // (only for an existing active room, requiring a display name).
+  async function authenticateSocketRoomJoin(payload) {
+    const { roomId, token, inviteToken, userName: claimedName } = payload;
+
+    let authedUser = null;
+    if (token) {
+      try {
+        authedUser = verifySessionToken(token);
+      } catch (err) {
+        authedUser = null;
+      }
+    }
+    if (authedUser) {
+      return {
+        ok: true,
+        isGuest: false,
+        userId: authedUser.id,
+        userName: authedUser.name,
+        user: authedUser
+      };
+    }
+
+    if (inviteToken) {
+      const access = await verifyGuestInviteAccess(inviteToken, roomId);
+      if (!access.ok) {
+        return { ok: false, message: access.message };
+      }
+      const guestName = normalizeGuestName(claimedName);
+      if (!guestName) {
+        return { ok: false, message: 'Please enter a display name to join as a guest.' };
+      }
+      return {
+        ok: true,
+        isGuest: true,
+        userId: null,
+        userName: guestName,
+        user: null
+      };
+    }
+
+    return { ok: false, message: 'Sign in with Google or open a valid guest invite link to join a studio.' };
+  }
+
+  function isSocketSignalAuthorized(senderSocket, targetSocketId) {
+    const senderRoom = activeRooms.get(senderSocket.id);
+    if (!senderRoom || !senderSocket.rooms.has(senderRoom.roomId)) {
+      return { authorized: false, reason: 'sender-not-joined' };
+    }
+    const targetRoom = activeRooms.get(targetSocketId);
+    if (!targetRoom || targetRoom.roomId !== senderRoom.roomId) {
+      return { authorized: false, reason: 'target-not-in-room' };
+    }
+    return { authorized: true };
+  }
+
   // Join a room
   socket.on('join-room', async (payload) => {
     try {
@@ -332,37 +484,35 @@ io.on('connection', (socket) => {
         socket.emit('room-error', { message: 'Invalid payload' });
         return;
       }
-      const { roomId, deviceId, token } = payload;
+      const { roomId, deviceId } = payload;
       if (!roomId) {
         socket.emit('room-error', { message: 'Room ID is required' });
         return;
       }
 
-      // Real auth: only a signed-in Google user can join a studio. The
-      // session token is verified here, before joining, and the verified
-      // identity replaces whatever the client claimed — a caller cannot
-      // join as someone else by sending a different name.
-      let authedUser = null;
-      try {
-        authedUser = verifySessionToken(token);
-      } catch (err) {
-        authedUser = null;
-      }
-      if (!authedUser) {
-        socket.emit('room-error', { message: 'Sign in with Google to join a studio' });
+      // Verify identity BEFORE socket.join(roomId): either a Google session
+      // JWT or a signed, unrevoked guest invite token for this room.
+      const auth = await authenticateSocketRoomJoin(payload);
+      if (!auth.ok) {
+        socket.emit('room-error', { message: auth.message });
         return;
       }
-      const userName = authedUser.name;
-      const userId = authedUser.id;
-      socket.data.user = authedUser;
-
-      socket.join(roomId);
-      console.log(`${userName} (${socket.id}) joined room ${roomId}`);
-      
-      // Store user's current room for reconnection handling
-      activeRooms.set(socket.id, { roomId, userName, userId, deviceId });
+      const { isGuest, userName, userId } = auth;
+      socket.data.user = auth.user;
+      socket.data.isGuest = isGuest;
 
       let room = await Room.findOne({ roomId });
+      if (isGuest && !room) {
+        socket.emit('room-error', { message: 'This studio is not active or the invite has expired.' });
+        return;
+      }
+
+      socket.join(roomId);
+      console.log(`${userName}${isGuest ? ' [guest]' : ''} (${socket.id}) joined room ${roomId}`);
+      
+      // Store user's current room for reconnection handling
+      activeRooms.set(socket.id, { roomId, userName, userId, isGuest, deviceId });
+
       let isHost = false;
       let created = false;
 
@@ -376,11 +526,13 @@ io.on('connection', (socket) => {
           { $setOnInsert: {
             roomId,
             hostId: socket.id,
+            hostUserId: userId,
             hostDeviceId: deviceId,
             participants: [{
               socketId: socket.id,
               name: userName,
               userId,
+              isGuest: false,
               deviceId
             }]
           } },
@@ -400,14 +552,17 @@ io.on('connection', (socket) => {
         const isExpired = new Date(room.createdAt).getTime() + (24 * 60 * 60 * 1000) < Date.now();
 
         if (isExpired || !room.active) {
+          socket.leave(roomId);
+          activeRooms.delete(socket.id);
           socket.emit('room-error', { message: 'This room has expired' });
           return;
         }
 
-        // Check if this is the host reconnecting (using deviceId)
-        if (deviceId && deviceId === room.hostDeviceId) {
+        // Check if this is the signed-in host reconnecting (guests never become host)
+        if (!isGuest && ((deviceId && deviceId === room.hostDeviceId) || (userId && room.hostUserId === userId))) {
           console.log(`Host ${userName} reconnected with device ID ${deviceId}`);
           room.hostId = socket.id; // Update the host socket ID
+          if (userId && !room.hostUserId) room.hostUserId = userId;
           isHost = true;
         }
 
@@ -418,6 +573,7 @@ io.on('connection', (socket) => {
             socketId: socket.id,
             name: userName,
             userId,
+            isGuest,
             deviceId
           });
         }
@@ -428,7 +584,8 @@ io.on('connection', (socket) => {
       // Notify other participants that someone joined
       socket.to(roomId).emit('user-joined', { 
         id: socket.id,
-        name: userName 
+        name: userName,
+        isGuest
       });
       
       // Send list of current participants to the new user
@@ -437,11 +594,14 @@ io.on('connection', (socket) => {
           id: p.socketId,
           name: p.name,
           userId: p.userId || null,
+          isGuest: !!p.isGuest,
           isMuted: p.isMuted,
           isVideoOff: p.isVideoOff
         })),
         title: room.title || '',
         isHost,
+        isGuest,
+        hasGuestInvite: isHost ? Boolean(room.guestInviteId) : false,
         settings: room.settings,
         hostId: room.hostId
       });
@@ -460,12 +620,19 @@ io.on('connection', (socket) => {
     }
   });
 
-  // WebRTC signaling: offer
+  // WebRTC signaling: offer (only relayed between sockets that joined the same room)
   socket.on('offer', (payload) => {
     try {
       if (!payload || typeof payload !== 'object') return;
       const { offer, target } = payload;
       if (!offer || !target) return;
+      const authCheck = isSocketSignalAuthorized(socket, target);
+      if (!authCheck.authorized) {
+        if (authCheck.reason === 'sender-not-joined') {
+          socket.emit('room-error', { message: 'Join the room before sending signaling messages' });
+        }
+        return;
+      }
       console.log(`Relaying offer from ${socket.id} to ${target}`);
       io.to(target).emit('offer', { offer, sender: socket.id });
     } catch (err) {
@@ -473,12 +640,19 @@ io.on('connection', (socket) => {
     }
   });
 
-  // WebRTC signaling: answer
+  // WebRTC signaling: answer (only relayed between sockets that joined the same room)
   socket.on('answer', (payload) => {
     try {
       if (!payload || typeof payload !== 'object') return;
       const { answer, target } = payload;
       if (!answer || !target) return;
+      const authCheck = isSocketSignalAuthorized(socket, target);
+      if (!authCheck.authorized) {
+        if (authCheck.reason === 'sender-not-joined') {
+          socket.emit('room-error', { message: 'Join the room before sending signaling messages' });
+        }
+        return;
+      }
       console.log(`Relaying answer from ${socket.id} to ${target}`);
       io.to(target).emit('answer', { answer, sender: socket.id });
     } catch (err) {
@@ -486,12 +660,19 @@ io.on('connection', (socket) => {
     }
   });
 
-  // WebRTC signaling: ice-candidate
+  // WebRTC signaling: ice-candidate (only relayed between sockets that joined the same room)
   socket.on('ice-candidate', (payload) => {
     try {
       if (!payload || typeof payload !== 'object') return;
       const { candidate, target } = payload;
       if (!candidate || !target) return;
+      const authCheck = isSocketSignalAuthorized(socket, target);
+      if (!authCheck.authorized) {
+        if (authCheck.reason === 'sender-not-joined') {
+          socket.emit('room-error', { message: 'Join the room before sending signaling messages' });
+        }
+        return;
+      }
       io.to(target).emit('ice-candidate', { 
         candidate,
         sender: socket.id 
@@ -505,60 +686,56 @@ io.on('connection', (socket) => {
   socket.on('reconnect-attempt', async (payload) => {
     try {
       if (!payload || typeof payload !== 'object') return;
-      const { roomId, token } = payload;
+      const { roomId } = payload;
       if (!roomId) return;
 
-      // Same gate as join-room: the reconnecting socket proves its
-      // identity again instead of trusting a client-supplied name.
-      let authedUser = null;
-      try {
-        authedUser = verifySessionToken(token);
-      } catch (err) {
-        authedUser = null;
-      }
-      if (!authedUser) return;
-      const userName = authedUser.name;
-      const userId = authedUser.id;
-      socket.data.user = authedUser;
+      // Same gate as join-room: verify Google session or guest invite before joining.
+      const auth = await authenticateSocketRoomJoin(payload);
+      if (!auth.ok) return;
+      const { isGuest, userName, userId } = auth;
+      socket.data.user = auth.user;
+      socket.data.isGuest = isGuest;
+
+      let room = await Room.findOne({ roomId });
+      if (!room) return;
 
       socket.join(roomId);
-      console.log(`${userName} (${socket.id}) reconnected to room ${roomId}`);
+      console.log(`${userName}${isGuest ? ' [guest]' : ''} (${socket.id}) reconnected to room ${roomId}`);
       
-      activeRooms.set(socket.id, { roomId, userName, userId });
+      activeRooms.set(socket.id, { roomId, userName, userId, isGuest });
       
-      let room = await Room.findOne({ roomId });
+      const participantIndex = room.participants.findIndex(
+        p => p.socketId === socket.id
+      );
       
-      if (room) {
-        const participantIndex = room.participants.findIndex(
-          p => p.socketId === socket.id
-        );
-        
-        if (participantIndex >= 0) {
-          room.participants[participantIndex].joinedAt = new Date();
-        } else {
-          room.participants.push({ 
-            socketId: socket.id, 
-            name: userName,
-            userId,
-            joinedAt: new Date()
-          });
-        }
-        
-        await room.save();
-        
-        socket.to(roomId).emit('user-joined', { 
-          id: socket.id,
-          name: userName 
-        });
-        
-        socket.emit('room-info', {
-          participants: room.participants.map(p => ({
-            id: p.socketId,
-            name: p.name,
-            userId: p.userId || null
-          }))
+      if (participantIndex >= 0) {
+        room.participants[participantIndex].joinedAt = new Date();
+      } else {
+        room.participants.push({ 
+          socketId: socket.id, 
+          name: userName,
+          userId,
+          isGuest,
+          joinedAt: new Date()
         });
       }
+      
+      await room.save();
+      
+      socket.to(roomId).emit('user-joined', { 
+        id: socket.id,
+        name: userName,
+        isGuest
+      });
+      
+      socket.emit('room-info', {
+        participants: room.participants.map(p => ({
+          id: p.socketId,
+          name: p.name,
+          userId: p.userId || null,
+          isGuest: !!p.isGuest
+        }))
+      });
     } catch (err) {
       console.error('Error in reconnect-attempt handler:', err);
     }
@@ -583,15 +760,21 @@ io.on('connection', (socket) => {
       if (room.participants.length === 0) {
         await Room.deleteOne({ _id: room._id });
       } else {
-        // Host left: hand the room to the earliest-joined remaining
-        // participant so host actions keep working (S-B8). Participants
-        // are stored in join order, so [0] is the longest-present guest.
+        // Host left: hand the room to the earliest-joined signed-in participant
+        // so guests never inherit host powers (S-B8 + guest invite boundaries).
         let newHost = null;
         if (wasHost) {
-          newHost = room.participants[0];
-          room.hostId = newHost.socketId;
-          room.hostDeviceId = newHost.deviceId;
-          console.log(`Host left room ${room.roomId}, transferred to ${newHost.name} (${newHost.socketId})`);
+          newHost = room.participants.find(p => !p.isGuest) || null;
+          if (newHost) {
+            room.hostId = newHost.socketId;
+            room.hostUserId = newHost.userId || null;
+            room.hostDeviceId = newHost.deviceId;
+            console.log(`Host left room ${room.roomId}, transferred to ${newHost.name} (${newHost.socketId})`);
+          } else {
+            room.hostId = '';
+            room.hostUserId = null;
+            room.hostDeviceId = null;
+          }
         }
         await room.save();
         socket.to(room.roomId).emit('user-left', { id: socket.id });
@@ -663,7 +846,7 @@ io.on('connection', (socket) => {
       if (!roomId || !action) return;
 
       const room = await Room.findOne({ roomId });
-      if (!room || room.hostId !== socket.id) {
+      if (!room || room.hostId !== socket.id || socket.data.isGuest) {
         console.log(`Unauthorized host action from ${socket.id}`);
         return;
       }
@@ -757,7 +940,7 @@ io.on('connection', (socket) => {
       if (!roomId || !settings) return;
 
       const room = await Room.findOne({ roomId, hostId: socket.id });
-      if (!room) {
+      if (!room || socket.data.isGuest) {
         console.log(`Unauthorized room settings update from ${socket.id}`);
         return;
       }
@@ -782,7 +965,7 @@ io.on('connection', (socket) => {
       if (!roomId || typeof title !== 'string') return;
 
       const room = await Room.findOne({ roomId, hostId: socket.id });
-      if (!room) {
+      if (!room || socket.data.isGuest) {
         console.log(`Unauthorized room title update from ${socket.id}`);
         return;
       }
@@ -1073,6 +1256,84 @@ app.get('/api/room/validate/:roomId', async (req, res) => {
       valid: false, 
       message: 'Error validating room' 
     });
+  }
+});
+
+// Mint (or re-issue while active) a signed 7-day guest invite link for a studio.
+// Host-only (requires verified Google session matching the room host).
+app.post('/api/room/:roomId/guest-invite', async (req, res) => {
+  try {
+    const { roomId } = req.params;
+    if (!roomId) {
+      return res.status(400).json({ success: false, message: 'Room ID is required' });
+    }
+    const room = await Room.findOne({ roomId });
+    if (!room || !room.active) {
+      return res.status(404).json({ success: false, message: 'Studio room not found' });
+    }
+    if (!isRoomHostUser(room, req.user.id)) {
+      return res.status(403).json({ success: false, message: 'Only the studio host can create a guest link' });
+    }
+
+    const nowMs = Date.now();
+    const hasLiveInvite = Boolean(
+      room.guestInviteId &&
+      room.guestInviteExpiresAt &&
+      new Date(room.guestInviteExpiresAt).getTime() > nowMs
+    );
+
+    let inviteId = room.guestInviteId;
+    let ttlSeconds = SHARE_LINK_TTL_DAYS * 24 * 60 * 60;
+    if (hasLiveInvite) {
+      ttlSeconds = Math.max(1, Math.floor((new Date(room.guestInviteExpiresAt).getTime() - nowMs) / 1000));
+    } else {
+      inviteId = crypto.randomBytes(16).toString('hex');
+    }
+
+    const { token: inviteToken, expiresAt } = signGuestInviteToken(roomId, inviteId, ttlSeconds);
+    if (!hasLiveInvite) {
+      room.guestInviteId = inviteId;
+      room.guestInviteExpiresAt = expiresAt;
+      await room.save();
+      io.to(roomId).emit('guest-invite-updated', { hasGuestInvite: true });
+    }
+
+    return res.status(200).json({
+      success: true,
+      roomId,
+      inviteToken,
+      expiresAt: room.guestInviteExpiresAt
+    });
+  } catch (error) {
+    console.error('Error creating guest invite:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create guest invite link' });
+  }
+});
+
+// Revoke the active guest invite link for a studio (host-only).
+app.delete('/api/room/:roomId/guest-invite', async (req, res) => {
+  try {
+    const { roomId } = req.params;
+    if (!roomId) {
+      return res.status(400).json({ success: false, message: 'Room ID is required' });
+    }
+    const room = await Room.findOne({ roomId });
+    if (!room || !room.active) {
+      return res.status(404).json({ success: false, message: 'Studio room not found' });
+    }
+    if (!isRoomHostUser(room, req.user.id)) {
+      return res.status(403).json({ success: false, message: 'Only the studio host can revoke the guest link' });
+    }
+
+    room.guestInviteId = null;
+    room.guestInviteExpiresAt = null;
+    await room.save();
+    io.to(roomId).emit('guest-invite-updated', { hasGuestInvite: false });
+
+    return res.status(200).json({ success: true, roomId });
+  } catch (error) {
+    console.error('Error revoking guest invite:', error);
+    return res.status(500).json({ success: false, message: 'Failed to revoke guest invite link' });
   }
 });
 
@@ -1840,12 +2101,7 @@ function isValidShareToken(token) {
   return typeof token === 'string' && /^[0-9a-f]{64}$/.test(token);
 }
 
-// Share links expire SHARE_LINK_TTL_DAYS after minting (item 16).
-// 7 days matches the 7-day session JWT; change the constant to change
-// the lifetime — nothing else reads a duration. A null shareExpiresAt
-// (a link minted before expiry existed) never expires.
-const SHARE_LINK_TTL_DAYS = 7;
-
+// Share links expire SHARE_LINK_TTL_DAYS after minting (constant defined above).
 function shareLinkExpiry() {
   return new Date(Date.now() + SHARE_LINK_TTL_DAYS * 24 * 60 * 60 * 1000);
 }

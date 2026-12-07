@@ -51,7 +51,7 @@ export default function VideoPlayer({
       stream.removeEventListener('addtrack', handleTrackEvent);
       stream.removeEventListener('removetrack', handleTrackEvent);
     };
-  }, [stream, isVideoOff]);
+  }, [stream, isVideoOff, hasVideoTracks, isMounted]);
 
   useEffect(() => {
     if (networkQuality === 'poor' && videoRef.current) {

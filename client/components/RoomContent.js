@@ -13,9 +13,9 @@ import useWebRTC from '../hooks/useWebRTC';
 import useNetworkQuality from '../hooks/useNetworkQuality';
 import useChunkedRecording from '../hooks/useChunkedRecording';
 import { uploadChunk, completeRecording } from '../utils/chunkUploader';
-import { getSessionUser } from '../utils/auth';
+import { apiFetch, getSessionUser } from '../utils/auth';
 
-export default function RoomContent({ roomId, userName, deviceSettings }) {
+export default function RoomContent({ roomId, userName, deviceSettings, guestInviteToken = null, isGuest: isGuestProp = false }) {
   const router = useRouter();
   const {
     isConnected,
@@ -45,6 +45,8 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     sendMessage,
     markMessagesAsRead,
     isHost,
+    isGuest,
+    hasGuestInvite,
     roomSettings,
     hostCommands,
     removeParticipant,
@@ -53,7 +55,9 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     startRecordingForAll,
     stopRecordingForAll,
     updateRoomSettings
-  } = useWebRTC(roomId, userName, deviceSettings);
+  } = useWebRTC(roomId, userName, deviceSettings, guestInviteToken);
+
+  const effectiveIsGuest = Boolean(isGuestProp || isGuest);
 
   const { networkQuality = 'unknown', stats = {} } = useNetworkQuality(peerConnectionRef) || {};
 
@@ -67,8 +71,15 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
   // Room UI state
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [copiedType, setCopiedType] = useState(null);
+  const [guestInviteBusy, setGuestInviteBusy] = useState(false);
+  const [guestInviteError, setGuestInviteError] = useState('');
+  const [localHasGuestInvite, setLocalHasGuestInvite] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
+
+  useEffect(() => {
+    setLocalHasGuestInvite(Boolean(hasGuestInvite));
+  }, [hasGuestInvite]);
 
   const getUserId = useCallback(() => {
     if (typeof window === 'undefined') return '';
@@ -196,6 +207,47 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
     }
   }, [recording, roomId, userId]);
 
+  const handleCreateGuestLink = async () => {
+    setGuestInviteBusy(true);
+    setGuestInviteError('');
+    try {
+      const response = await apiFetch(`/api/room/${roomId}/guest-invite`, { method: 'POST' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || !data.inviteToken) {
+        throw new Error(data.message || 'Failed to create guest link');
+      }
+      setLocalHasGuestInvite(true);
+      const guestUrl = `${window.location.origin}/room/${roomId}?invite=${encodeURIComponent(data.inviteToken)}`;
+      await navigator.clipboard.writeText(guestUrl).catch(() => {});
+      setCopiedType('guest');
+      setTimeout(() => setCopiedType(null), 2000);
+    } catch (err) {
+      console.error('Error creating guest invite link:', err);
+      setGuestInviteError(err.message);
+    } finally {
+      setGuestInviteBusy(false);
+    }
+  };
+
+  const handleRevokeGuestLink = async () => {
+    setGuestInviteBusy(true);
+    setGuestInviteError('');
+    try {
+      const response = await apiFetch(`/api/room/${roomId}/guest-invite`, { method: 'DELETE' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Failed to revoke guest link');
+      }
+      setLocalHasGuestInvite(false);
+      setCopiedType(null);
+    } catch (err) {
+      console.error('Error revoking guest invite link:', err);
+      setGuestInviteError(err.message);
+    } finally {
+      setGuestInviteBusy(false);
+    }
+  };
+
   const [hostNotification, setHostNotification] = useState(null);
 
   useEffect(() => {
@@ -215,7 +267,7 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
           timestamp: latestCommand.timestamp
         });
 
-        if (latestCommand.command === 'start-recording' && !deviceSettings?.isProducer) {
+        if (latestCommand.command === 'start-recording' && !deviceSettings?.isProducer && !effectiveIsGuest) {
           setTimeout(() => {
             initHighQualityStream().then(() => {
               setTimeout(() => {
@@ -350,7 +402,12 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
           ) : (
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold text-white tracking-tight">{displayTitle}</h1>
-              {isHost && (
+              {effectiveIsGuest && (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 font-medium">
+                  Guest
+                </span>
+              )}
+              {isHost && !effectiveIsGuest && (
                 <button
                   type="button"
                   onClick={() => {
@@ -387,8 +444,33 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
           >
             {copiedType === 'link' ? 'Invite Link Copied!' : 'Copy Invite Link'}
           </button>
+          {isHost && !effectiveIsGuest && (
+            <>
+              <button
+                type="button"
+                onClick={handleCreateGuestLink}
+                disabled={guestInviteBusy}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 transition-colors disabled:opacity-50"
+              >
+                {copiedType === 'guest' ? 'Guest link copied!' : 'Guest link'}
+              </button>
+              {localHasGuestInvite && (
+                <button
+                  type="button"
+                  onClick={handleRevokeGuestLink}
+                  disabled={guestInviteBusy}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/15 hover:bg-red-500/25 text-red-200 border border-red-400/30 transition-colors disabled:opacity-50"
+                >
+                  Revoke guest link
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
+      {guestInviteError && (
+        <p className="text-xs text-red-300 mb-2">{guestInviteError}</p>
+      )}
 
       {/* Connection status with network quality + media fallback info */}
       <ConnectionStatus
@@ -404,7 +486,7 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
       />
 
       {/* Host controls */}
-      {isHost && (
+      {isHost && !effectiveIsGuest && (
         <HostControls
           roomId={roomId}
           participants={participants}
@@ -490,8 +572,8 @@ export default function RoomContent({ roomId, userName, deviceSettings }) {
         </div>
       )}
 
-      {/* Recording controls */}
-      {!deviceSettings?.isProducer && (
+      {/* Recording controls (signed-in participants only — /api/recordings requires a session) */}
+      {!deviceSettings?.isProducer && !effectiveIsGuest && (
         <>
           <button
             id="hidden-start-recording-btn"
