@@ -26,7 +26,6 @@ export default function Home() {
   const [isRestoring, setIsRestoring] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState("");
-  const [recentStudios, setRecentStudios] = useState([]);
   const isLoggedIn = !!sessionUser;
 
   useEffect(() => {
@@ -34,13 +33,6 @@ export default function Home() {
       const user = getSessionUser();
       setSessionUser(user);
       setName(user?.name || "");
-      try {
-        const raw = localStorage.getItem(RECENT_STUDIOS_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(parsed)) setRecentStudios(parsed.slice(0, 3));
-      } catch (e) {
-        setRecentStudios([]);
-      }
     };
 
     const restore = async () => {
@@ -82,7 +74,6 @@ export default function Home() {
         ...(Array.isArray(list) ? list.filter((s) => s.roomId !== targetRoomId) : [])
       ].slice(0, 3);
       localStorage.setItem(RECENT_STUDIOS_KEY, JSON.stringify(next));
-      setRecentStudios(next);
     } catch (e) { /* ignore storage errors */ }
   };
 
@@ -184,29 +175,29 @@ export default function Home() {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 mb-6 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-sm font-medium tracking-wide text-orange-300"
+            className="inline-flex items-center gap-2 px-4 py-1.5 mb-5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-sm font-semibold tracking-wide text-gray-100"
           >
-            <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
-            Next-Gen Remote Recording
+            <span className="w-2 h-2 rounded-full bg-orange-400" />
+            VartaCast Studio
           </motion.div>
-          <h1 className="text-5xl md:text-7xl font-extrabold mb-6 tracking-tight leading-tight">
-            VartaCast <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-red-500">
-              Studio
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold mb-6 tracking-tight leading-tight text-white">
+            Capture cinematic quality{" "}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-red-400">
+              remote podcasts
             </span>
           </h1>
           <TextGenerateEffect
-            words="Capture cinematic quality remote podcasts. High-fidelity audio, pristine local video recording, and real-time cloud composition."
-            className="text-lg md:text-xl text-gray-300 mb-8 max-w-lg mx-auto md:mx-0 leading-relaxed"
+            words="Record guests cleanly with isolated HD tracks, non-destructive trim editing, and MP3 exports ready right in your library."
+            className="text-lg md:text-xl text-gray-200 mb-6 max-w-lg mx-auto md:mx-0 leading-relaxed"
           />
 
-          <div className="flex items-center justify-center md:justify-start space-x-6 text-sm text-gray-300">
-            <div className="flex items-center">
-              <div className="w-2 h-2 rounded-full bg-green-500 mr-2"></div> 1080p Local Recording
-            </div>
-            <div className="flex items-center">
-              <div className="w-2 h-2 rounded-full bg-orange-500 mr-2"></div> Cloud Mixing &amp; MP3
-            </div>
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 text-sm text-gray-200">
+            <span className="px-3 py-1 rounded-full bg-gray-800/90 border border-white/15 text-xs font-medium text-gray-200">
+              Guest invite links · No account required
+            </span>
+            <span className="px-3 py-1 rounded-full bg-gray-800/90 border border-white/15 text-xs font-medium text-gray-200">
+              MP3 &amp; WebM downloads
+            </span>
           </div>
         </motion.div>
 
@@ -256,34 +247,38 @@ export default function Home() {
                 </div>
               ) : (
                 <div className="animate-fade-in-up">
-                  <div className="mb-6">
+                  <div className="mb-5">
                     <h2 className="text-xl font-bold text-white">Start a Recording Session</h2>
-                    <p className="text-xs text-gray-300 mt-1">
-                      Create a new room to host guests, or join an existing session with a Studio ID.
+                    <p className="text-sm text-gray-200 mt-1">
+                      Launch a fresh studio room or enter an existing session ID.
                     </p>
                   </div>
 
-                  <div className="flex mb-6 border-b border-white/10">
+                  <div className="flex mb-6 border-b border-white/10" role="tablist">
                     <button
                       type="button"
-                      className={`flex-1 pb-3 text-center text-sm font-semibold transition-all duration-300 ${isCreating ? "border-b-2 border-orange-500 text-white" : "text-gray-400 hover:text-gray-200"}`}
+                      role="tab"
+                      aria-selected={isCreating}
+                      className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${isCreating ? "border-b-2 border-orange-500 text-white" : "text-gray-300 hover:text-white"}`}
                       onClick={() => { setIsCreating(true); setError(""); }}
                     >
-                      Create Studio
+                      New Studio
                     </button>
                     <button
                       type="button"
-                      className={`flex-1 pb-3 text-center text-sm font-semibold transition-all duration-300 ${!isCreating ? "border-b-2 border-orange-500 text-white" : "text-gray-400 hover:text-gray-200"}`}
+                      role="tab"
+                      aria-selected={!isCreating}
+                      className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${!isCreating ? "border-b-2 border-orange-500 text-white" : "text-gray-300 hover:text-white"}`}
                       onClick={() => { setIsCreating(false); setError(""); }}
                     >
-                      Join Studio
+                      Join by ID
                     </button>
                   </div>
 
                   <form onSubmit={handleSubmit} className="space-y-5">
-                    {!isCreating ? (
+                    {!isCreating && (
                       <div className="animate-fade-in-up">
-                        <label htmlFor="roomId" className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">
+                        <label htmlFor="roomId" className="block text-xs font-semibold text-gray-200 uppercase tracking-wider mb-2">
                           Studio ID
                         </label>
                         <input
@@ -292,17 +287,13 @@ export default function Home() {
                           aria-describedby="roomId-help"
                           value={roomId}
                           onChange={(e) => setRoomId(e.target.value)}
-                          className="w-full bg-gray-900/60 border border-white/15 text-white px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all placeholder-gray-500"
-                          placeholder="e.g. room-abcde"
+                          className="w-full bg-gray-900/75 border border-white/20 text-white px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
+                          placeholder="Paste your Studio ID"
                           required
                         />
-                        <p id="roomId-help" className="text-xs text-gray-300 mt-2">
+                        <p id="roomId-help" className="text-xs text-gray-200 mt-2">
                           Ask the studio host to share the Studio ID or invite link. Copy and paste the ID exactly as shared (case-sensitive).
                         </p>
-                      </div>
-                    ) : (
-                      <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-300">
-                        You&apos;ll enter as host with a new shareable Studio ID and invite link ready in the lobby.
                       </div>
                     )}
 
@@ -319,7 +310,7 @@ export default function Home() {
                       type="submit"
                       variant="primary"
                       size="lg"
-                      className="w-full group font-bold"
+                      className="w-full min-h-[44px] group font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
                       disabled={isLoading}
                     >
                       {isLoading ? (
@@ -340,24 +331,6 @@ export default function Home() {
                       )}
                     </Button>
                   </form>
-
-                  {/* Quick shortcut for returning hosts */}
-                  {recentStudios.length > 0 && (
-                    <div className="mt-6 pt-5 border-t border-white/10">
-                      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2.5">Recent Studios</p>
-                      <div className="flex flex-wrap gap-2">
-                        {recentStudios.map((studio) => (
-                          <Link
-                            key={studio.roomId}
-                            href={`/room/${studio.roomId}`}
-                            className="text-xs px-3 py-1.5 rounded-lg bg-gray-900/70 hover:bg-gray-800 border border-white/10 text-gray-200 hover:text-white transition-colors"
-                          >
-                            {studio.roomId} <span className="text-orange-400">({studio.role})</span>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
             </div>

@@ -35,14 +35,17 @@ export function HoverEffect({ items, className, layoutId = "landingHoverBackgrou
             )}
           </AnimatePresence>
 
-          <div className="rounded-2xl h-full w-full p-5 overflow-hidden bg-gray-900/80 backdrop-blur-md border border-white/10 group-hover:border-orange-500/30 transition-colors relative z-10 flex flex-col justify-between">
+          <div className="rounded-2xl h-full w-full p-5 overflow-hidden bg-gray-900/85 backdrop-blur-md border border-white/15 group-hover:border-orange-400/40 transition-colors relative z-10 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-orange-400">
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-gray-200">
+                  {item.number && (
+                    <span className="text-orange-400 font-mono mr-1.5">{item.number}</span>
+                  )}
                   {item.step}
                 </span>
                 {item.icon && (
-                  <span className="text-gray-400 group-hover:text-orange-300 transition-colors">
+                  <span className="text-gray-300 group-hover:text-orange-300 transition-colors">
                     {item.icon}
                   </span>
                 )}
@@ -50,7 +53,7 @@ export function HoverEffect({ items, className, layoutId = "landingHoverBackgrou
               <h3 className="text-base font-semibold text-white mt-2">
                 {item.title}
               </h3>
-              <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+              <p className="text-sm text-gray-300 mt-1.5 leading-relaxed">
                 {item.description}
               </p>
             </div>

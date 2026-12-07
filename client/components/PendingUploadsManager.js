@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { getUploadStats, retryChunk, retryRecording } from '../utils/uploadService';
 
 export default function PendingUploadsManager() {
+  const pathname = usePathname();
   const [stats, setStats] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -31,6 +33,10 @@ export default function PendingUploadsManager() {
       clearInterval(interval);
     };
   }, []);
+
+  if (pathname === '/') {
+    return null;
+  }
 
   if (!stats || (stats.pendingChunks === 0 && stats.incompleteRecordings === 0)) {
     return null;

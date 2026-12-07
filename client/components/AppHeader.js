@@ -12,6 +12,7 @@ import HeaderProfile from "./HeaderProfile";
 export default function AppHeader() {
   const pathname = usePathname();
   const inRoomRoute = pathname?.startsWith('/room/');
+  const isLandingRoute = pathname === '/';
 
   return (
     <header className="fixed top-0 w-full z-50 bg-black/30 backdrop-blur-lg border-b border-white/10">
@@ -42,18 +43,24 @@ export default function AppHeader() {
               </Link>
             )}
             {!inRoomRoute && (
-              <nav className="ml-10 flex items-center space-x-1">
-                <Link href="/" className="px-4 py-2 rounded-lg text-sm font-medium text-gray-300 hover:text-white hover:bg-white/10 transition-all">
+              <nav className="ml-6 sm:ml-10 flex items-center space-x-1">
+                <Link
+                  href="/"
+                  className="min-h-[44px] inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium text-gray-200 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all"
+                >
                   Home
                 </Link>
-                <Link href="/recordings" className="px-4 py-2 rounded-lg text-sm font-medium text-gray-300 hover:text-white hover:bg-white/10 transition-all">
+                <Link
+                  href="/recordings"
+                  className="min-h-[44px] inline-flex items-center px-4 py-2.5 rounded-lg text-sm font-medium text-gray-200 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all"
+                >
                   Recordings
                 </Link>
               </nav>
             )}
           </div>
           <div className="flex items-center space-x-4">
-            <HeaderProfile />
+            {!isLandingRoute && <HeaderProfile />}
           </div>
         </div>
       </div>
