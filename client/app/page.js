@@ -1,32 +1,55 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
 import { motion } from "framer-motion";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import { API_URL, apiFetch, getSessionUser, saveSession, clearSession } from "../utils/auth";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Spotlight } from "@/components/aceternity/spotlight";
 import { TextGenerateEffect } from "@/components/aceternity/text-generate-effect";
-import { StudioRoomPreview, LandingContentSections } from "../components/LandingSections";
+import { HeroProductStill, LandingContentSections } from "../components/LandingSections";
 
 const RECENT_STUDIOS_KEY = "vartacast_recent_studios";
 
 export default function Home() {
   const router = useRouter();
+  const [pathMode, setPathMode] = useState("host"); // "host" | "guest"
   const [name, setName] = useState("");
   const [roomId, setRoomId] = useState("");
   const [isCreating, setIsCreating] = useState(true);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  const [guestName, setGuestName] = useState("");
+  const [guestError, setGuestError] = useState("");
+  const [isGuestJoining, setIsGuestJoining] = useState(false);
+  const [inviteContext, setInviteContext] = useState(null);
+
   const [sessionUser, setSessionUser] = useState(null);
   const [isRestoring, setIsRestoring] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState("");
   const isLoggedIn = !!sessionUser;
+
+  useEffect(() => {
+    // Parse invite link params safely on client without opting static / out of prerender
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const token = (params.get("invite") || params.get("token") || "").trim();
+      const targetRoom = (params.get("roomId") || params.get("room") || "").trim();
+      if (token && targetRoom) {
+        setInviteContext({ roomId: targetRoom, token });
+        setPathMode("guest");
+      }
+      const savedName = localStorage.getItem("userName");
+      if (savedName) {
+        setGuestName(savedName);
+      }
+    } catch (e) {
+      /* ignore URL/storage access errors */
+    }
+  }, []);
 
   useEffect(() => {
     const syncFromStorage = () => {
@@ -42,7 +65,7 @@ export default function Home() {
         return;
       }
       try {
-        const response = await apiFetch('/api/auth/me');
+        const response = await apiFetch("/api/auth/me");
         if (response.ok) {
           const data = await response.json();
           setSessionUser(data.user);
@@ -61,8 +84,8 @@ export default function Home() {
 
     syncFromStorage();
     restore();
-    window.addEventListener('vartacast-session-changed', syncFromStorage);
-    return () => window.removeEventListener('vartacast-session-changed', syncFromStorage);
+    window.addEventListener("vartacast-session-changed", syncFromStorage);
+    return () => window.removeEventListener("vartacast-session-changed", syncFromStorage);
   }, []);
 
   const recordRecentStudio = (targetRoomId, role) => {
@@ -71,10 +94,12 @@ export default function Home() {
       const list = raw ? JSON.parse(raw) : [];
       const next = [
         { roomId: targetRoomId, role, visitedAt: Date.now() },
-        ...(Array.isArray(list) ? list.filter((s) => s.roomId !== targetRoomId) : [])
+        ...(Array.isArray(list) ? list.filter((s) => s.roomId !== targetRoomId) : []),
       ].slice(0, 3);
       localStorage.setItem(RECENT_STUDIOS_KEY, JSON.stringify(next));
-    } catch (e) { /* ignore storage errors */ }
+    } catch (e) {
+      /* ignore storage errors */
+    }
   };
 
   const handleGoogleCredential = async (idToken) => {
@@ -82,19 +107,19 @@ export default function Home() {
     setAuthError("");
     try {
       const response = await fetch(`${API_URL}/api/auth/google`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken })
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
       });
       const data = await response.json();
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Google sign-in failed');
+        throw new Error(data.message || "Google sign-in failed");
       }
       saveSession({ token: data.token, user: data.user });
       setSessionUser(data.user);
       setName(data.user.name);
     } catch (err) {
-      console.error('Google sign-in failed:', err);
+      console.error("Google sign-in failed:", err);
       setAuthError(err.message);
     } finally {
       setIsLoggingIn(false);
@@ -106,9 +131,9 @@ export default function Home() {
       const response = await apiFetch(`/api/room/validate/${targetRoomId}`);
       const data = await response.json();
       return data;
-    } catch (error) {
-      console.error('Error validating room:', error);
-      return { valid: false, message: 'Error validating room' };
+    } catch (err) {
+      console.error("Error validating room:", err);
+      return { valid: false, message: "Error validating room" };
     }
   };
 
@@ -129,136 +154,300 @@ export default function Home() {
 
     setIsLoading(true);
 
-    const finalRoomId = isCreating ? `room-${Math.random().toString(36).substring(2, 7)}` : trimmedRoomId;
+    const finalRoomId = isCreating
+      ? `room-${Math.random().toString(36).substring(2, 7)}`
+      : trimmedRoomId;
 
     if (!isCreating) {
       const validation = await validateRoom(finalRoomId);
       if (!validation.valid) {
-        setError(validation.message || "Studio not found or expired — check the ID with your host.");
+        setError(
+          validation.message ||
+            "Studio not found or expired — check the ID with your host."
+        );
         setIsLoading(false);
         return;
       }
     }
 
     localStorage.setItem("userName", name);
-    recordRecentStudio(finalRoomId, isCreating ? 'Host' : 'Guest');
+    recordRecentStudio(finalRoomId, isCreating ? "Host" : "Guest");
     router.push(`/room/${finalRoomId}`);
   };
 
+  const handleGuestSubmit = async (e) => {
+    e.preventDefault();
+    setGuestError("");
+
+    const trimmedDisplayName = guestName.trim();
+    if (!trimmedDisplayName) {
+      setGuestError("Please pick a display name to continue.");
+      return;
+    }
+
+    if (!inviteContext?.roomId || !inviteContext?.token) {
+      setGuestError(
+        "Open the invite link your host sent you to enter their studio."
+      );
+      return;
+    }
+
+    setIsGuestJoining(true);
+    try {
+      const response = await fetch(
+        `${API_URL}/api/guest-invite/validate?roomId=${encodeURIComponent(
+          inviteContext.roomId
+        )}&token=${encodeURIComponent(inviteContext.token)}`
+      );
+      const data = await response.json();
+      if (!response.ok || !data.valid) {
+        setGuestError(
+          data.message || "Invite link is invalid or expired. Ask your host to resend it."
+        );
+        setIsGuestJoining(false);
+        return;
+      }
+
+      localStorage.setItem("userName", trimmedDisplayName);
+      router.push(
+        `/room/${inviteContext.roomId}?invite=${encodeURIComponent(
+          inviteContext.token
+        )}`
+      );
+    } catch (err) {
+      console.error("Error validating guest invite:", err);
+      setGuestError("Could not validate invite link right now. Try opening your invite URL directly.");
+      setIsGuestJoining(false);
+    }
+  };
+
+  const triggerSignedOutGooglePrompt = () => {
+    setAuthError("");
+    if (typeof window !== "undefined" && window.google?.accounts?.id?.prompt) {
+      window.google.accounts.id.prompt();
+      return;
+    }
+    const gisTarget = document.getElementById("google-signin-container");
+    if (gisTarget) {
+      gisTarget.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+
   return (
-    <div className="relative flex-1 flex flex-col justify-between overflow-hidden">
-      {/* Cinematic Background + Aceternity Studio Spotlight */}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
-        <Image
-          src="/hero-bg.jpg"
-          alt="Cinematic Podcast Studio"
-          fill
-          priority
-          className="object-cover object-center"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/85 to-gray-900/50"></div>
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0F172A]/90 to-[#431407]/60 mix-blend-multiply"></div>
+    <div className="relative flex-1 flex flex-col justify-between overflow-x-hidden">
+      {/* Studio Backdrop + Aceternity Spotlights */}
+      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-gray-950">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(249,115,22,0.14),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(99,102,241,0.14),_transparent_55%)]" />
         <Spotlight className="-top-40 left-0 md:left-40 md:-top-24" fill="#f97316" />
         <Spotlight className="top-12 left-1/2 hidden md:block" fill="#6366f1" />
       </div>
 
-      {/* Main Hero & Studio Card */}
-      <div className="relative z-10 w-full max-w-6xl mx-auto px-6 py-10 md:py-14 flex flex-col md:flex-row items-center justify-between gap-10">
-        {/* Left Side: Hero Text */}
+      {/* Main Content Container */}
+      <section
+        id="hero"
+        aria-labelledby="hero-heading"
+        className="relative z-10 w-full max-w-6xl mx-auto px-6 py-8 md:py-12 flex flex-col md:flex-row items-center justify-between gap-10"
+      >
+        {/* Left Side: Hero Branding */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
-          className="flex-1 text-center md:text-left text-white drop-shadow-lg"
+          className="text-center md:text-left w-full md:w-[52%]"
         >
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 mb-5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-sm font-semibold tracking-wide text-gray-100"
+          {/* Two-path segmented control above the H1 eyebrow */}
+          <div
+            role="tablist"
+            aria-label="Choose how you are entering"
+            className="inline-flex items-center p-1 mb-5 rounded-xl bg-gray-900/90 border border-white/15"
           >
-            <span className="w-2 h-2 rounded-full bg-orange-400" />
-            VartaCast Studio
-          </motion.div>
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold mb-6 tracking-tight leading-tight text-white">
-            Capture cinematic quality{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-red-400">
-              remote podcasts
-            </span>
-          </h1>
-          <TextGenerateEffect
-            words="Host conversations where each person is recorded separately in HD, guests join with one link, and mistakes trim cleanly."
-            className="text-lg md:text-xl text-gray-200 mb-5 max-w-lg mx-auto md:mx-0 leading-relaxed"
-          />
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pathMode === "host"}
+              onClick={() => {
+                setPathMode("host");
+                setGuestError("");
+              }}
+              className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
+                pathMode === "host"
+                  ? "bg-orange-500 text-white shadow-sm"
+                  : "text-gray-200 hover:text-white"
+              }`}
+            >
+              I&apos;m hosting
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pathMode === "guest"}
+              onClick={() => {
+                setPathMode("guest");
+                setError("");
+              }}
+              className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
+                pathMode === "guest"
+                  ? "bg-orange-500 text-white shadow-sm"
+                  : "text-gray-200 hover:text-white"
+              }`}
+            >
+              I&apos;m a guest
+            </button>
+          </div>
 
-          <p className="text-sm text-gray-200 bg-gray-900/75 border border-white/15 rounded-2xl px-4 py-3 max-w-lg mx-auto md:mx-0">
-            <span className="font-semibold text-white">Invited as a guest?</span> Open your invite link, no account, no ID, just a display name.
-          </p>
+          <div className="mb-4 flex justify-center md:justify-start">
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-sm font-semibold tracking-wide text-gray-100"
+            >
+              <span className="w-2 h-2 rounded-full bg-orange-400" />
+              VartaCast Studio
+            </motion.div>
+          </div>
+
+          <h1
+            id="hero-heading"
+            className="text-[clamp(38px,4.4vw,60px)] font-extrabold mb-5 tracking-tight leading-[1.08] text-white"
+          >
+            Capture cinematic quality{" "}
+            <span className="text-orange-400">remote podcasts</span>
+          </h1>
+
+          <TextGenerateEffect
+            words="Host conversations where each person is recorded separately, guests join with one link, and mistakes trim cleanly."
+            className="text-lg md:text-xl text-gray-100 max-w-xl mx-auto md:mx-0 leading-relaxed"
+          />
         </motion.div>
 
-        {/* Right Side: Action Card */}
+        {/* Right Side: Action Card + Product Still under/behind it */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.06, ease: "easeOut" }}
-          whileHover={{ y: -2 }}
-          className="w-full max-w-md"
+          className="w-full md:w-[45%] flex flex-col items-center md:items-stretch"
         >
-          <div className="backdrop-blur-xl bg-gray-900/75 border border-white/20 hover:border-orange-500/30 transition-colors p-8 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.45)] relative overflow-hidden">
-            <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-30"></div>
-            <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-blue-500 rounded-full mix-blend-screen filter blur-[50px] opacity-30"></div>
+          <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-6 sm:p-7 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
+            <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
+            <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-indigo-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
 
             <div className="relative z-10">
-              {!isLoggedIn ? (
-                <div className="flex flex-col items-center justify-center py-6 animate-fade-in-up">
-                  <div className="w-16 h-16 bg-white/10 rounded-full flex items-center justify-center mb-6 border border-white/20">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" className="w-8 h-8">
-                      <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z" />
-                      <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z" />
-                      <path fill="#4CAF50" d="M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.202,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z" />
-                      <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571c0.001-0.001,0.002-0.001,0.003-0.002l6.19,5.238C36.971,39.205,44,34,44,24C44,22.659,43.862,21.35,43.611,20.083z" />
-                    </svg>
+              {pathMode === "guest" ? (
+                <div className="space-y-4">
+                  <div>
+                    <h2 className="text-xl font-bold text-white">Join your episode</h2>
+                    <p className="text-sm text-gray-100 mt-1 leading-relaxed">
+                      Open the invite link your host sent you. No account — just pick a display name.
+                    </p>
                   </div>
-                  <h2 className="text-xl font-bold text-white mb-2">Welcome to VartaCast</h2>
-                  <p className="text-gray-400 text-sm text-center mb-8">Sign in to start recording your next high-quality remote podcast.</p>
 
-                  {isRestoring ? (
-                    <p className="text-gray-400 text-sm text-center">Checking your sign-in…</p>
-                  ) : (
-                    <GoogleSignInButton
-                      onCredential={handleGoogleCredential}
-                      onError={(message) => setAuthError(message)}
-                      disabled={isLoggingIn}
-                    />
-                  )}
+                  <form onSubmit={handleGuestSubmit} className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor="guest-display-name"
+                        className="block text-xs font-semibold text-gray-200 uppercase tracking-wider mb-2"
+                      >
+                        Display name
+                      </label>
+                      <input
+                        type="text"
+                        id="guest-display-name"
+                        value={guestName}
+                        onChange={(e) => setGuestName(e.target.value)}
+                        className="w-full min-h-[44px] bg-gray-950/85 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
+                        placeholder="Enter your display name"
+                      />
+                    </div>
+
+                    {guestError && (
+                      <div className="p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-100 text-sm">
+                        {guestError}
+                      </div>
+                    )}
+
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      className="w-full min-h-[44px] font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
+                      disabled={isGuestJoining}
+                    >
+                      {isGuestJoining ? "Validating invite..." : "Join studio"}
+                    </Button>
+
+                    <p className="text-xs text-gray-200 leading-relaxed">
+                      No invite link? Ask your host to resend it — Join by ID is for hosts returning to a room.
+                    </p>
+                  </form>
+                </div>
+              ) : !isLoggedIn ? (
+                <div className="flex flex-col items-center justify-center py-2 space-y-4">
+                  <div className="text-center">
+                    <h2 className="text-xl font-bold text-white">Welcome to VartaCast</h2>
+                    <p className="text-gray-200 text-sm mt-1">
+                      Sign in to start recording your next remote podcast.
+                    </p>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="lg"
+                    onClick={triggerSignedOutGooglePrompt}
+                    disabled={isLoggingIn || isRestoring}
+                    className="w-full min-h-[44px] font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
+                  >
+                    Create Studio → sign in with Google
+                  </Button>
+
+                  <div id="google-signin-container" className="w-full flex justify-center">
+                    {isRestoring ? (
+                      <p className="text-gray-300 text-sm text-center py-2">
+                        Checking your sign-in…
+                      </p>
+                    ) : (
+                      <GoogleSignInButton
+                        onCredential={handleGoogleCredential}
+                        onError={(message) => setAuthError(message)}
+                        disabled={isLoggingIn}
+                      />
+                    )}
+                  </div>
+
                   {isLoggingIn && (
-                    <p className="text-gray-400 text-sm text-center mt-3">Signing you in…</p>
+                    <p className="text-gray-200 text-sm text-center">Signing you in…</p>
                   )}
                   {authError && (
-                    <div className="p-3 mt-4 bg-red-500/20 border border-red-500/50 rounded-lg text-red-200 text-sm">
+                    <div className="w-full p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-100 text-sm">
                       {authError}
                     </div>
                   )}
-                  <p className="text-xs text-gray-300 text-center mt-5">
+
+                  <p className="text-xs text-gray-200 text-center">
                     Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.
                   </p>
                 </div>
               ) : (
-                <div className="animate-fade-in-up">
-                  <div className="mb-5">
-                    <h2 className="text-xl font-bold text-white">Start a Recording Session</h2>
-                    <p className="text-sm text-gray-200 mt-1">
-                      Launch a fresh studio room or enter an existing session ID.
-                    </p>
-                  </div>
+                <div>
+                  <h2 className="text-xl font-bold text-white mb-4">
+                    Start a Recording Session
+                  </h2>
 
-                  <div className="flex mb-6 border-b border-white/10" role="tablist">
+                  <div className="flex border-b border-white/10" role="tablist">
                     <button
                       type="button"
                       role="tab"
                       aria-selected={isCreating}
-                      className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${isCreating ? "border-b-2 border-orange-500 text-white" : "text-gray-300 hover:text-white"}`}
-                      onClick={() => { setIsCreating(true); setError(""); }}
+                      className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${
+                        isCreating
+                          ? "border-b-2 border-orange-500 text-white"
+                          : "text-gray-300 hover:text-white"
+                      }`}
+                      onClick={() => {
+                        setIsCreating(true);
+                        setError("");
+                      }}
                     >
                       New Studio
                     </button>
@@ -266,40 +455,53 @@ export default function Home() {
                       type="button"
                       role="tab"
                       aria-selected={!isCreating}
-                      className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${!isCreating ? "border-b-2 border-orange-500 text-white" : "text-gray-300 hover:text-white"}`}
-                      onClick={() => { setIsCreating(false); setError(""); }}
+                      className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${
+                        !isCreating
+                          ? "border-b-2 border-orange-500 text-white"
+                          : "text-gray-300 hover:text-white"
+                      }`}
+                      onClick={() => {
+                        setIsCreating(false);
+                        setError("");
+                      }}
                     >
                       Join by ID
                     </button>
                   </div>
 
-                  <form onSubmit={handleSubmit} className="space-y-5">
+                  <p
+                    id="studio-tab-helper"
+                    className="text-sm text-gray-200 mt-3 mb-5"
+                  >
+                    {isCreating
+                      ? "New room, new link to share."
+                      : "Paste the ID from your invite, e.g. room-xxxxx."}
+                  </p>
+
+                  <form onSubmit={handleSubmit} className="space-y-4">
                     {!isCreating && (
-                      <div className="animate-fade-in-up">
-                        <label htmlFor="roomId" className="block text-xs font-semibold text-gray-200 uppercase tracking-wider mb-2">
+                      <div>
+                        <label
+                          htmlFor="roomId"
+                          className="block text-xs font-semibold text-gray-200 uppercase tracking-wider mb-2"
+                        >
                           Studio ID
                         </label>
                         <input
                           type="text"
                           id="roomId"
-                          aria-describedby="roomId-help"
+                          aria-describedby="studio-tab-helper"
                           value={roomId}
                           onChange={(e) => setRoomId(e.target.value)}
-                          className="w-full bg-gray-900/75 border border-white/20 text-white px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
+                          className="w-full min-h-[44px] bg-gray-950/85 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
                           placeholder="e.g. room-xxxxx"
                           required
                         />
-                        <p id="roomId-help" className="text-xs text-gray-200 mt-2">
-                          Format looks like room-xxxxx — ask your host for the ID or link.
-                        </p>
                       </div>
                     )}
 
                     {error && (
-                      <div className="p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-200 text-sm flex items-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                        </svg>
+                      <div className="p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-100 text-sm flex items-center">
                         <span>{error}</span>
                       </div>
                     )}
@@ -311,24 +513,29 @@ export default function Home() {
                       className="w-full min-h-[44px] group font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
                       disabled={isLoading}
                     >
-                      {isLoading ? (
-                        <span className="flex items-center">
-                          <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          Connecting...
-                        </span>
-                      ) : (
-                        <span className="flex items-center">
-                          {isCreating ? "Create Studio" : "Join Studio"}
-                          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 ml-2 group-hover:translate-x-1 transition-transform" viewBox="0 0 20 20" fill="currentColor">
-                            <path fillRule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" />
-                          </svg>
-                        </span>
-                      )}
+                      {isLoading
+                        ? "Connecting..."
+                        : isCreating
+                        ? "Create Studio"
+                        : "Join Studio"}
                     </Button>
-                    <p className="text-xs text-gray-300 text-center">
+
+                    {isCreating && (
+                      <div className="text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCreating(false);
+                            setError("");
+                          }}
+                          className="min-h-[44px] px-2 text-sm font-medium text-orange-300 hover:text-orange-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded transition-colors"
+                        >
+                          Returning? Join by ID
+                        </button>
+                      </div>
+                    )}
+
+                    <p className="text-xs text-gray-200 text-center">
                       Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.
                     </p>
                   </form>
@@ -336,14 +543,14 @@ export default function Home() {
               )}
             </div>
           </div>
+
+          {/* Product still sitting directly under/behind the hero card */}
+          <HeroProductStill />
         </motion.div>
-      </div>
+      </section>
 
-      {/* Studio Preview Mock inside Hero */}
-      <StudioRoomPreview />
-
-      {/* Features, Why Local Recording, How It Works, FAQ & Footer */}
-      <LandingContentSections />
+      {/* Landing Content Sections & Footer */}
+      <LandingContentSections onSelectPath={(mode) => setPathMode(mode)} />
     </div>
   );
 }

@@ -35,25 +35,27 @@ export function HoverEffect({ items, className, layoutId = "landingHoverBackgrou
             )}
           </AnimatePresence>
 
-          <div className="rounded-2xl h-full w-full p-5 overflow-hidden bg-gray-900/85 backdrop-blur-md border border-white/15 group-hover:border-orange-400/40 transition-colors relative z-10 flex flex-col justify-between">
+          <div className="rounded-2xl h-full w-full p-5 overflow-hidden bg-gray-900/90 backdrop-blur-md border border-white/15 group-hover:border-orange-400/40 transition-colors relative z-10 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-gray-200">
-                  {item.number && (
-                    <span className="text-orange-400 font-mono mr-1.5">{item.number}</span>
-                  )}
-                  {item.step}
-                </span>
+                {(item.number || item.step) && (
+                  <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-gray-200">
+                    {item.number && (
+                      <span className="text-orange-400 font-mono mr-1.5">{item.number}</span>
+                    )}
+                    {item.step}
+                  </span>
+                )}
                 {item.icon && (
-                  <span className="text-gray-300 group-hover:text-orange-300 transition-colors">
+                  <span className="text-gray-200 group-hover:text-orange-300 transition-colors">
                     {item.icon}
                   </span>
                 )}
               </div>
-              <h3 className="text-base font-semibold text-white mt-2">
+              <h3 className="text-lg font-semibold text-white mt-2.5">
                 {item.title}
               </h3>
-              <p className="text-sm text-gray-300 mt-1.5 leading-relaxed">
+              <p className="text-base text-gray-100 mt-2 leading-relaxed">
                 {item.description}
               </p>
             </div>
