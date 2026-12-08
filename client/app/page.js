@@ -187,18 +187,13 @@ export default function Home() {
             </span>
           </h1>
           <TextGenerateEffect
-            words="Record guests cleanly with isolated HD tracks, non-destructive trim editing, and MP3 exports ready right in your library."
-            className="text-lg md:text-xl text-gray-200 mb-6 max-w-lg mx-auto md:mx-0 leading-relaxed"
+            words="Host conversations where each person is recorded separately in HD, guests join with one link, and mistakes trim cleanly."
+            className="text-lg md:text-xl text-gray-200 mb-5 max-w-lg mx-auto md:mx-0 leading-relaxed"
           />
 
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 text-sm text-gray-200">
-            <span className="px-3 py-1 rounded-full bg-gray-800/90 border border-white/15 text-xs font-medium text-gray-200">
-              Guest invite links · No account required
-            </span>
-            <span className="px-3 py-1 rounded-full bg-gray-800/90 border border-white/15 text-xs font-medium text-gray-200">
-              MP3 &amp; WebM downloads
-            </span>
-          </div>
+          <p className="text-sm text-gray-200 bg-gray-900/75 border border-white/15 rounded-2xl px-4 py-3 max-w-lg mx-auto md:mx-0">
+            <span className="font-semibold text-white">Invited as a guest?</span> Open your invite link, no account, no ID, just a display name.
+          </p>
         </motion.div>
 
         {/* Right Side: Action Card */}
@@ -244,6 +239,9 @@ export default function Home() {
                       {authError}
                     </div>
                   )}
+                  <p className="text-xs text-gray-300 text-center mt-5">
+                    Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.
+                  </p>
                 </div>
               ) : (
                 <div className="animate-fade-in-up">
@@ -288,11 +286,11 @@ export default function Home() {
                           value={roomId}
                           onChange={(e) => setRoomId(e.target.value)}
                           className="w-full bg-gray-900/75 border border-white/20 text-white px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
-                          placeholder="Paste your Studio ID"
+                          placeholder="e.g. room-xxxxx"
                           required
                         />
                         <p id="roomId-help" className="text-xs text-gray-200 mt-2">
-                          Ask the studio host to share the Studio ID or invite link. Copy and paste the ID exactly as shared (case-sensitive).
+                          Format looks like room-xxxxx — ask your host for the ID or link.
                         </p>
                       </div>
                     )}
@@ -330,6 +328,9 @@ export default function Home() {
                         </span>
                       )}
                     </Button>
+                    <p className="text-xs text-gray-300 text-center">
+                      Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.
+                    </p>
                   </form>
                 </div>
               )}

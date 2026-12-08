@@ -6,134 +6,107 @@ import { motion } from "framer-motion";
 import { HoverEffect } from "@/components/aceternity/card-hover-effect";
 import {
   Video,
-  UserPlus,
-  FileText,
-  Scissors,
-  Music,
   Link2,
+  Scissors,
+  FileText,
   Mic,
   Monitor,
   MessageSquare,
   HardDrive,
-  ShieldCheck,
-  Layers,
   ChevronDown,
   Share2,
   ArrowRight,
+  Database,
+  UserCheck,
 } from "lucide-react";
-
-const FEATURE_ITEMS = [
-  {
-    number: "01",
-    step: "Tracks",
-    title: "Isolated Speaker Tracks",
-    description:
-      "Separate audio and video captures per participant ready for clean post-production.",
-    icon: <Video className="w-4 h-4" />,
-  },
-  {
-    number: "02",
-    step: "Invites",
-    title: "Signed Guest Links",
-    description:
-      "Hosts mint revocable 7-day links so guests join by display name with no account.",
-    icon: <UserPlus className="w-4 h-4" />,
-  },
-  {
-    number: "03",
-    step: "Review",
-    title: "Transcript & Show Notes",
-    description:
-      "Read timestamped speech segments and formatted Markdown notes on episode pages.",
-    icon: <FileText className="w-4 h-4" />,
-  },
-  {
-    number: "04",
-    step: "Editing",
-    title: "Timeline Trim Editor",
-    description:
-      "Set start and end points on the waveform to export a trimmed copy safely.",
-    icon: <Scissors className="w-4 h-4" />,
-  },
-  {
-    number: "05",
-    step: "Audio",
-    title: "Audio-Only MP3 Export",
-    description:
-      "Extract and download an MP3 mixdown directly from the library or share page.",
-    icon: <Music className="w-4 h-4" />,
-  },
-  {
-    number: "06",
-    step: "Sharing",
-    title: "Expiring Share Links",
-    description:
-      "Publish finished episodes with revocable 7-day playback links.",
-    icon: <Link2 className="w-4 h-4" />,
-  },
-];
 
 const HOW_IT_WORKS_STEPS = [
   {
     number: "01",
-    step: "Step",
-    title: "Launch a Studio",
-    description:
-      "Create a studio room and share your Studio ID or guest invite link from inside the call.",
+    title: "Open a studio",
+    description: "Create a room and invite guests with a single link.",
     icon: <Mic className="w-4 h-4" />,
   },
   {
     number: "02",
-    step: "Step",
-    title: "Hit Record",
-    description:
-      "Run your conversation while everyone captures their own audio and video feed.",
+    title: "Hit record",
+    description: "Everyone talks normally while each device captures HD audio and video.",
     icon: <Video className="w-4 h-4" />,
   },
   {
     number: "03",
-    step: "Step",
-    title: "Trim, Export & Share",
-    description:
-      "Open the episode in your library to trim highlights, export MP3 audio, or share a link.",
+    title: "Trim & share",
+    description: "Cut mistakes in your library, grab an MP3 or video, and share.",
     icon: <Share2 className="w-4 h-4" />,
+  },
+];
+
+const FEATURE_ITEMS = [
+  {
+    number: "01",
+    step: "Quality",
+    title: "Separate recordings per person",
+    description:
+      "Each person is recorded separately, so one bad mic doesn't ruin the episode.",
+    icon: <Video className="w-4 h-4" />,
+  },
+  {
+    number: "02",
+    step: "Links",
+    title: "Guest & episode share links",
+    description:
+      "Invite guests by name with no account, and publish episodes on revocable 7-day links.",
+    icon: <Link2 className="w-4 h-4" />,
+  },
+  {
+    number: "03",
+    step: "Editing",
+    title: "Keep your original safe",
+    description:
+      "Trim mistakes out of any finished episode without changing your original.",
+    icon: <Scissors className="w-4 h-4" />,
+  },
+  {
+    number: "04",
+    step: "Exports",
+    title: "Transcripts, notes & MP3",
+    description:
+      "Review timestamped transcripts and episode notes, or download audio-only MP3 and full video.",
+    icon: <FileText className="w-4 h-4" />,
   },
 ];
 
 const FAQ_ITEMS = [
   {
-    question: "Do guests need an account?",
+    question: "How does local recording protect against bad Wi-Fi?",
     answer:
-      "No. The studio host can generate a signed 7-day guest invite link from inside the room. Guests open that link, enter a display name, and join without signing in with Google.",
+      "Your browser captures 1080p audio and video directly on your device in WebM chunks and uploads them progressively in the background. When the call finishes, the server merges the chunks into a clean episode file so live call jitter never ruins the take.",
+    includePipeline: true,
   },
   {
-    question: "Where are recordings stored?",
+    question: "What file formats can I download or view?",
     answer:
-      "Uploaded recording chunks are merged on the server and listed automatically in your Recordings Library, so your episodes stay available even after the live studio session ends.",
+      "Completed episodes merge into WebM video files, and you can download an audio-only MP3 mixdown anytime from the library, episode detail page, or share page. Generated show notes render as formatted Markdown alongside timestamped transcripts.",
+    includePipeline: false,
   },
   {
-    question: "What recording quality does VartaCast capture?",
+    question: "How do guest invite links work?",
     answer:
-      "Each participant's browser captures isolated local 1080p WebM video tracks alongside microphone audio. From the library you can download the merged WebM or an audio-only MP3 export.",
-  },
-  {
-    question: "Are there pricing tiers or paid plans?",
-    answer:
-      "No. There is no billing, subscription, or paid plan on VartaCast — hosts sign in with Google to create studios and guests join directly through invite links.",
+      "Hosts mint a signed 7-day invite link inside the studio. Guests open the link, enter a display name, and enter the call without creating or signing into a Google account. Hosts can revoke active links anytime.",
+    includePipeline: false,
   },
 ];
 
 export function StudioRoomPreview() {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: 0.1, ease: "easeOut" }}
       aria-label="Studio status preview"
-      className="relative z-10 w-full max-w-6xl mx-auto px-6 pb-10"
+      className="hidden sm:block relative z-10 w-full max-w-6xl mx-auto px-6 pb-10"
     >
-      <div className="bg-gray-900/90 backdrop-blur-xl border border-white/15 rounded-2xl p-4 sm:px-6 sm:py-4 shadow-[0_16px_48px_rgba(0,0,0,0.45)]">
-        {/* Status header only — single red REC pill, neutral grey metadata and controls */}
+      <div className="bg-gray-900/90 backdrop-blur-xl border border-white/15 rounded-2xl px-6 py-4 shadow-[0_16px_48px_rgba(0,0,0,0.45)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-600/20 border border-red-500/50 text-red-200 text-xs font-semibold">
@@ -142,9 +115,6 @@ export function StudioRoomPreview() {
             </span>
             <span className="px-3 py-1 rounded-lg bg-gray-800 border border-white/10 text-xs font-medium text-gray-200">
               Studio Session Ready
-            </span>
-            <span className="px-3 py-1 rounded-lg bg-gray-800 border border-white/10 text-xs font-medium text-gray-300">
-              Local Media Capture
             </span>
           </div>
 
@@ -174,17 +144,16 @@ function LocalChunkPipelineVisual() {
   return (
     <div
       aria-label="Local chunk upload flow"
-      className="mt-6 bg-gray-950/90 border border-white/15 rounded-2xl p-4 sm:p-5 space-y-4"
+      className="mt-4 bg-gray-950/90 border border-white/15 rounded-2xl p-4 space-y-3"
     >
       <div className="flex items-center justify-between text-xs font-semibold text-gray-200">
         <span>On-Device Capture Pipeline</span>
         <span className="font-mono text-orange-400">1080p</span>
       </div>
 
-      {/* Waveform bar */}
-      <div className="bg-gray-900 border border-white/10 rounded-xl px-3 py-2.5 flex items-center justify-between gap-3">
+      <div className="bg-gray-900 border border-white/10 rounded-xl px-3 py-2 flex items-center justify-between gap-3">
         <span className="text-xs text-gray-200 font-medium shrink-0">Input Track</span>
-        <div className="flex items-end gap-1 h-6 flex-1 justify-center" aria-hidden="true">
+        <div className="flex items-end gap-1 h-5 flex-1 justify-center" aria-hidden="true">
           {waveBars.map((h, idx) => (
             <span
               key={idx}
@@ -196,17 +165,16 @@ function LocalChunkPipelineVisual() {
         <span className="text-[11px] font-mono text-gray-300 shrink-0">WebM</span>
       </div>
 
-      {/* Stepped Chunk Blocks -> Library */}
       <div className="grid grid-cols-3 gap-2 items-center text-center">
-        <div className="bg-gray-900 border border-white/10 rounded-xl px-2.5 py-2.5">
+        <div className="bg-gray-900 border border-white/10 rounded-xl px-2 py-2">
           <div className="text-xs font-mono font-bold text-orange-400">01</div>
           <div className="text-[11px] text-gray-200 mt-0.5">Chunk 1</div>
         </div>
-        <div className="bg-gray-900 border border-white/10 rounded-xl px-2.5 py-2.5">
+        <div className="bg-gray-900 border border-white/10 rounded-xl px-2 py-2">
           <div className="text-xs font-mono font-bold text-orange-400">02</div>
           <div className="text-[11px] text-gray-200 mt-0.5">Chunk 2</div>
         </div>
-        <div className="bg-gray-900 border border-white/10 rounded-xl px-2.5 py-2.5">
+        <div className="bg-gray-900 border border-white/10 rounded-xl px-2 py-2">
           <div className="text-xs font-mono font-bold text-orange-400">03</div>
           <div className="text-[11px] text-gray-200 mt-0.5 flex items-center justify-center gap-1">
             <span>Merge</span>
@@ -219,94 +187,98 @@ function LocalChunkPipelineVisual() {
 }
 
 export function LandingContentSections() {
-  const [openFaqIndex, setOpenFaqIndex] = useState(0);
+  const [openFaqIndex, setOpenFaqIndex] = useState(-1);
 
   return (
-    <div className="relative z-10 w-full max-w-6xl mx-auto px-6 space-y-16 pb-12">
-      {/* Features Grid */}
+    <div className="relative z-10 w-full max-w-6xl mx-auto px-6 space-y-12 pb-12">
+      {/* 1. Condensed How It Works + Why Local (merged right under the hero) */}
+      <section id="how-it-works" aria-labelledby="how-heading">
+        <div className="bg-gray-900/85 backdrop-blur-md border border-white/15 rounded-3xl p-6 md:p-8 shadow-xl space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/10 pb-5">
+            <div>
+              <span className="text-sm font-bold uppercase tracking-wider text-gray-200">
+                <span className="text-orange-400 font-mono mr-1.5">03</span>
+                How It Works
+              </span>
+              <h2 id="how-heading" className="text-2xl md:text-3xl font-bold text-white mt-1">
+                Bad Wi-Fi never ruins the take
+              </h2>
+            </div>
+            <p className="text-sm text-gray-200 max-w-xl leading-relaxed">
+              Each device records <span className="font-mono text-orange-400 font-semibold">1080p</span> locally and saves in the background while you talk, so choppy calls never ruin the finished episode.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {HOW_IT_WORKS_STEPS.map((item) => (
+              <div
+                key={item.number}
+                className="bg-gray-950/80 border border-white/10 rounded-2xl p-5 flex items-start gap-3.5"
+              >
+                <span className="text-sm font-mono font-bold text-orange-400 shrink-0 mt-0.5">
+                  {item.number}
+                </span>
+                <div>
+                  <h3 className="text-base font-semibold text-white">{item.title}</h3>
+                  <p className="text-sm text-gray-300 mt-1 leading-relaxed">{item.description}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Always-Visible Trust Answers (Storage + Accounts/No Pricing Plans) */}
+      <section id="trust" aria-labelledby="trust-heading">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-gray-900/85 border border-white/15 rounded-2xl p-5 flex items-start gap-4">
+            <Database className="w-5 h-5 text-orange-400 mt-0.5 shrink-0" />
+            <div>
+              <h2 id="trust-heading" className="text-base font-semibold text-white">
+                Where recordings are stored
+              </h2>
+              <p className="text-sm text-gray-200 mt-1.5 leading-relaxed">
+                Completed recordings are stored on the server and appear in your Recordings Library automatically, even after the live studio closes.
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-gray-900/85 border border-white/15 rounded-2xl p-5 flex items-start gap-4">
+            <UserCheck className="w-5 h-5 text-orange-400 mt-0.5 shrink-0" />
+            <div>
+              <h3 className="text-base font-semibold text-white">
+                Who needs an account &amp; plans
+              </h3>
+              <p className="text-sm text-gray-200 mt-1.5 leading-relaxed">
+                Only the host signs in with Google (no billing, subscriptions, or paid plans exist); invited guests open a link and enter a display name.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Condensed Features Grid (4 cards, single link card, outcome copy) */}
       <section id="features" aria-labelledby="features-heading">
-        <div className="max-w-2xl mb-6">
+        <div className="max-w-2xl mb-5">
           <span className="text-sm font-bold uppercase tracking-wider text-gray-200">
-            <span className="text-orange-400 font-mono mr-1.5">06</span>
-            Built-in Tools
+            <span className="text-orange-400 font-mono mr-1.5">04</span>
+            What You Get
           </span>
           <h2 id="features-heading" className="text-2xl md:text-3xl font-bold text-white mt-1">
-            Everything from live call to published episode
+            Built for clean remote episodes
           </h2>
         </div>
-        <HoverEffect items={FEATURE_ITEMS} layoutId="featuresHover" />
+        <HoverEffect items={FEATURE_ITEMS} layoutId="featuresHover" className="md:grid-cols-2" />
       </section>
 
-      {/* Why Local Recording (single canonical home of local + progressive chunk upload story) */}
-      <section id="why-local" aria-labelledby="why-local-heading">
-        <div className="bg-gray-900/85 backdrop-blur-md border border-white/15 rounded-3xl p-6 md:p-8 shadow-xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-6">
-            <span className="text-sm font-bold uppercase tracking-wider text-gray-200">
-              Why Local Recording
-            </span>
-            <h2 id="why-local-heading" className="text-2xl md:text-3xl font-bold text-white mt-1.5">
-              Bad Wi-Fi never ruins the take
-            </h2>
-            <p className="text-sm sm:text-base text-gray-200 leading-relaxed mt-3">
-              Each device records <span className="font-mono text-orange-400 font-semibold">1080p</span> locally and uploads small chunks progressively in the background, so a choppy live connection never degrades your master recording.
-            </p>
-            <LocalChunkPipelineVisual />
-          </div>
-
-          <div className="lg:col-span-6 grid grid-cols-1 gap-4">
-            <div className="bg-gray-950/80 border border-white/15 rounded-2xl p-5 flex items-start gap-4">
-              <HardDrive className="w-5 h-5 text-orange-400 mt-0.5 shrink-0" />
-              <div>
-                <h3 className="text-base font-semibold text-white">Recorded on each device</h3>
-                <p className="text-sm text-gray-300 mt-1 leading-relaxed">
-                  Audio and camera capture runs inside each speaker&apos;s own browser independently of WebRTC stream bitrate.
-                </p>
-              </div>
-            </div>
-            <div className="bg-gray-950/80 border border-white/15 rounded-2xl p-5 flex items-start gap-4">
-              <Layers className="w-5 h-5 text-orange-400 mt-0.5 shrink-0" />
-              <div>
-                <h3 className="text-base font-semibold text-white">Merged automatically on finish</h3>
-                <p className="text-sm text-gray-300 mt-1 leading-relaxed">
-                  Uploaded segments assemble into clean WebM tracks on the server ready for playback, trimming, and MP3 export.
-                </p>
-              </div>
-            </div>
-            <div className="bg-gray-950/80 border border-white/15 rounded-2xl p-5 flex items-start gap-4">
-              <ShieldCheck className="w-5 h-5 text-orange-400 mt-0.5 shrink-0" />
-              <div>
-                <h3 className="text-base font-semibold text-white">Resilient when calls wobble</h3>
-                <p className="text-sm text-gray-300 mt-1 leading-relaxed">
-                  Temporary call freezes during the live conversation do not bake glitches into your finished episode file.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* How It Works */}
-      <section id="how-it-works" aria-labelledby="how-heading">
-        <div className="max-w-2xl mb-6">
-          <span className="text-sm font-bold uppercase tracking-wider text-gray-200">
-            <span className="text-orange-400 font-mono mr-1.5">03</span>
-            Steps
-          </span>
-          <h2 id="how-heading" className="text-2xl md:text-3xl font-bold text-white mt-1">
-            From lobby to library in three steps
-          </h2>
-        </div>
-        <HoverEffect items={HOW_IT_WORKS_STEPS} layoutId="stepsHover" />
-      </section>
-
-      {/* FAQ */}
+      {/* 4. Technical FAQ (pipeline diagram + WebM/Markdown/mixdown/chunk details live here) */}
       <section id="faq" aria-labelledby="faq-heading">
-        <div className="max-w-2xl mb-6">
+        <div className="max-w-2xl mb-5">
           <span className="text-sm font-bold uppercase tracking-wider text-gray-200">
-            FAQ
+            Technical FAQ
           </span>
           <h2 id="faq-heading" className="text-2xl md:text-3xl font-bold text-white mt-1">
-            Straight answers about how VartaCast works
+            Under the hood
           </h2>
         </div>
 
@@ -333,7 +305,8 @@ export function LandingContentSections() {
                 </button>
                 {isOpen && (
                   <div className="px-5 pb-4 text-sm text-gray-200 leading-relaxed border-t border-white/10 pt-3">
-                    {item.answer}
+                    <p>{item.answer}</p>
+                    {item.includePipeline && <LocalChunkPipelineVisual />}
                   </div>
                 )}
               </div>
@@ -342,13 +315,13 @@ export function LandingContentSections() {
         </div>
       </section>
 
-      {/* Richer Footer */}
+      {/* 5. Richer Footer */}
       <footer className="border-t border-white/15 pt-8 pb-2">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 mb-8 text-sm">
           <div>
             <h3 className="font-bold text-white text-base">VartaCast Studio</h3>
             <p className="text-sm text-gray-300 mt-2 leading-relaxed">
-              Remote podcast and video recording with isolated <span className="font-mono text-orange-400">1080p</span> tracks, transcripts, trim editing, and MP3 exports.
+              Remote podcast recording with separate <span className="font-mono text-orange-400">1080p</span> speaker captures, transcripts, trimming, and MP3 downloads.
             </p>
           </div>
 
@@ -359,22 +332,6 @@ export function LandingContentSections() {
             <ul className="space-y-1 text-sm text-gray-300">
               <li>
                 <a
-                  href="#features"
-                  className="min-h-[44px] py-2.5 inline-flex items-center hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
-                >
-                  Features
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#why-local"
-                  className="min-h-[44px] py-2.5 inline-flex items-center hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
-                >
-                  Why Local Recording
-                </a>
-              </li>
-              <li>
-                <a
                   href="#how-it-works"
                   className="min-h-[44px] py-2.5 inline-flex items-center hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
                 >
@@ -383,10 +340,26 @@ export function LandingContentSections() {
               </li>
               <li>
                 <a
+                  href="#trust"
+                  className="min-h-[44px] py-2.5 inline-flex items-center hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
+                >
+                  Storage &amp; Access
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#features"
+                  className="min-h-[44px] py-2.5 inline-flex items-center hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
+                >
+                  Features
+                </a>
+              </li>
+              <li>
+                <a
                   href="#faq"
                   className="min-h-[44px] py-2.5 inline-flex items-center hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
                 >
-                  FAQ
+                  Technical FAQ
                 </a>
               </li>
             </ul>
@@ -419,7 +392,7 @@ export function LandingContentSections() {
 
         <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-300">
           <span>VartaCast · Local-first remote recording studio</span>
-          <span>1080p WebM · MP3 mixdowns · Signed 7-day links</span>
+          <span>Up to 10 people per studio · Signed 7-day links</span>
         </div>
       </footer>
     </div>
