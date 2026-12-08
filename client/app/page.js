@@ -3,8 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import GoogleSignInButton from "../components/GoogleSignInButton";
-import { API_URL, apiFetch, getSessionUser, getSessionToken, saveSession, clearSession } from "../utils/auth";
+import { API_URL, GOOGLE_CLIENT_ID, apiFetch, getSessionUser, getSessionToken, saveSession, clearSession } from "../utils/auth";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LandingContentSections } from "../components/LandingSections";
@@ -30,6 +29,8 @@ export default function Home() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState("");
   const isLoggedIn = !!sessionUser;
+  const createStudioAfterSignInRef = useRef(false);
+  const credentialHandlerRef = useRef(null);
 
   useEffect(() => {
     // Parse invite link params safely on client without opting static / out of prerender.
@@ -114,6 +115,13 @@ export default function Home() {
       saveSession({ token: data.token, user: data.user });
       setSessionUser(data.user);
       setName(data.user.name);
+      if (createStudioAfterSignInRef.current) {
+        createStudioAfterSignInRef.current = false;
+        const finalRoomId = `room-${Math.random().toString(36).substring(2, 7)}`;
+        localStorage.setItem("userName", data.user.name);
+        recordRecentStudio(finalRoomId, "Host");
+        router.push(`/room/${finalRoomId}`);
+      }
     } catch (err) {
       console.error("Google sign-in failed:", err);
       setAuthError(err.message);
@@ -285,21 +293,79 @@ export default function Home() {
     }
   };
 
-  const triggerSignedOutGooglePrompt = () => {
+  credentialHandlerRef.current = handleGoogleCredential;
+
+  useEffect(() => {
+    if (isLoggedIn || !GOOGLE_CLIENT_ID || typeof window === "undefined") return;
+    let cancelled = false;
+
+    const initGis = () => {
+      if (cancelled || !window.google?.accounts?.id) return;
+      try {
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (response) => {
+            if (response?.credential) {
+              credentialHandlerRef.current?.(response.credential);
+            } else {
+              setAuthError("Google sign-in returned no credential.");
+            }
+          },
+          auto_select: false,
+        });
+      } catch (err) {
+        setAuthError("Google sign-in failed to start. Try again.");
+      }
+    };
+
+    if (window.google?.accounts?.id) {
+      initGis();
+      return () => { cancelled = true; };
+    }
+
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener("load", initGis);
+      return () => {
+        cancelled = true;
+        existing.removeEventListener("load", initGis);
+      };
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = initGis;
+    script.onerror = () => {
+      if (!cancelled) setAuthError("Could not load Google sign-in. Check your connection and try again.");
+    };
+    document.head.appendChild(script);
+    return () => { cancelled = true; };
+  }, [isLoggedIn]);
+
+  const triggerSignedOutGooglePrompt = (createAfterSignIn = false) => {
     setAuthError("");
     setPathMode("host");
+    createStudioAfterSignInRef.current = createAfterSignIn;
+    if (!GOOGLE_CLIENT_ID) {
+      setAuthError("Google sign-in is not configured yet.");
+      return;
+    }
     if (typeof window !== "undefined" && window.google?.accounts?.id?.prompt) {
-      window.google.accounts.id.prompt();
+      window.google.accounts.id.prompt((notification) => {
+        if (notification?.isNotDisplayed?.()) {
+          setAuthError("Google sign-in popup was blocked or suppressed by the browser.");
+        }
+      });
+      return;
     }
-    const gisTarget = document.getElementById("google-signin-container");
-    if (gisTarget) {
-      gisTarget.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
+    setAuthError("Google sign-in is still loading. Try again in a moment.");
   };
 
   const handleFinalCtaClick = () => {
     if (!isLoggedIn) {
-      triggerSignedOutGooglePrompt();
+      triggerSignedOutGooglePrompt(true);
       return;
     }
     if (!name) {
@@ -317,7 +383,7 @@ export default function Home() {
   headerStartHandlerRef.current = handleFinalCtaClick;
 
   useEffect(() => {
-    const onHeaderSignIn = () => triggerSignedOutGooglePrompt();
+    const onHeaderSignIn = () => triggerSignedOutGooglePrompt(false);
     const onHeaderStartCta = () => headerStartHandlerRef.current?.();
     window.addEventListener("vartacast-trigger-google-signin", onHeaderSignIn);
     window.addEventListener("vartacast-header-start-cta", onHeaderStartCta);
@@ -335,25 +401,28 @@ export default function Home() {
         aria-labelledby="hero-heading"
         className="relative -mt-16 pt-[72px] sm:pt-24 pb-8 min-h-screen flex flex-col items-center justify-start overflow-hidden"
       >
-        {/* Full-bleed Studio Photograph Backdrop cropped down/left so ON AIR clears headline */}
-        <Image
-          src="/hero-bg.jpg"
-          alt="Podcast studio hosts at boom microphones beneath an orange light arch"
-          fill
-          priority
-          unoptimized
-          sizes="100vw"
-          className="object-cover object-[20%_82%]"
-        />
-        {/* Subtle top edge hint + smooth bottom fade into bg-gray-950 */}
+        {/* Studio Photograph Backdrop framed so both hosts' faces stay visible on desktop & phone */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              "linear-gradient(to bottom, rgba(3,7,18,0.28) 0%, rgba(3,7,18,0.06) 45%, rgba(3,7,18,0.5) 82%, #030712 100%)",
-          }}
-        />
+          className="absolute top-0 left-0 right-0 h-[400px] sm:inset-0 sm:h-full pointer-events-none"
+        >
+          <Image
+            src="/hero-bg.jpg"
+            alt="Podcast studio hosts at boom microphones beneath an orange light arch"
+            fill
+            priority
+            unoptimized
+            sizes="100vw"
+            className="object-cover object-center sm:object-[35%_62%]"
+          />
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                "linear-gradient(to bottom, rgba(3,7,18,0.26) 0%, rgba(3,7,18,0.06) 45%, rgba(3,7,18,0.6) 80%, #030712 100%)",
+            }}
+          />
+        </div>
 
         {/* Centred Single Column Hero Content */}
         <motion.div
@@ -523,30 +592,17 @@ export default function Home() {
                     type="button"
                     variant="primary"
                     size="lg"
-                    onClick={triggerSignedOutGooglePrompt}
+                    onClick={() => triggerSignedOutGooglePrompt(true)}
                     disabled={isLoggingIn || isRestoring}
                     className="w-full min-h-[44px] font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
                   >
-                    Create Studio → sign in with Google
+                    {isRestoring
+                      ? "Checking sign-in…"
+                      : isLoggingIn
+                      ? "Signing you in…"
+                      : "Create Studio → sign in with Google"}
                   </Button>
 
-                  <div id="google-signin-container" className="w-full flex justify-center">
-                    {isRestoring ? (
-                      <p className="text-gray-300 text-sm text-center py-2">
-                        Checking your sign-in…
-                      </p>
-                    ) : (
-                      <GoogleSignInButton
-                        onCredential={handleGoogleCredential}
-                        onError={(message) => setAuthError(message)}
-                        disabled={isLoggingIn}
-                      />
-                    )}
-                  </div>
-
-                  {isLoggingIn && (
-                    <p className="text-gray-200 text-sm text-center">Signing you in…</p>
-                  )}
                   {authError && (
                     <div className="w-full p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-100 text-sm">
                       {authError}
