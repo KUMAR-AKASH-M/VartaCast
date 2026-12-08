@@ -3,36 +3,60 @@
 import { useState } from "react";
 import Link from "next/link";
 import { HoverEffect } from "@/components/aceternity/card-hover-effect";
+import { Button } from "@/components/ui/button";
 import {
   Video,
   Link2,
   Scissors,
   FileText,
-  Mic,
   ChevronDown,
-  Share2,
   Database,
   UserCheck,
+  ArrowRight,
+  Play,
+  Download,
+  Share2,
+  Check,
+  Minus,
 } from "lucide-react";
 
-const HOW_IT_WORKS_STEPS = [
+const USE_CASE_CHIPS = [
+  "Podcasts",
+  "Interviews",
+  "Remote recordings",
+  "Class projects",
+];
+
+const FIVE_STEP_FLOW = [
   {
     number: "01",
-    title: "Open a studio",
-    description: "Create a room and invite guests with a single link.",
-    icon: <Mic className="w-4 h-4" />,
+    title: "Record",
+    description:
+      "Create a studio, guests join by link, everyone records locally in 1080p.",
   },
   {
     number: "02",
-    title: "Hit record",
-    description: "Everyone talks normally — nothing depends on the call staying clear.",
-    icon: <Video className="w-4 h-4" />,
+    title: "Trim",
+    description:
+      "Cut mistakes in the timeline editor without changing your original.",
   },
   {
     number: "03",
-    title: "Trim & share",
-    description: "Cut mistakes in your library, grab an MP3 or video, and share.",
-    icon: <Share2 className="w-4 h-4" />,
+    title: "Transcript",
+    description:
+      "Timestamped speech segments and show notes on the episode page.",
+  },
+  {
+    number: "04",
+    title: "MP3 export",
+    description:
+      "Download an audio-only mixdown from the library or the share page.",
+  },
+  {
+    number: "05",
+    title: "Share",
+    description:
+      "Publish with a link that lasts 7 days — turn it off any time.",
   },
 ];
 
@@ -67,6 +91,16 @@ const FEATURE_ITEMS = [
   },
 ];
 
+const COMPARISON_ROWS = [
+  { label: "Separate track per person", vartacast: "Yes", videoCall: "No" },
+  { label: "Recording survives bad Wi-Fi", vartacast: "Yes", videoCall: "No" },
+  { label: "Guests need an account", vartacast: "No", videoCall: "Yes" },
+  { label: "Built-in trim editor", vartacast: "Yes", videoCall: "No" },
+  { label: "Transcript and show notes", vartacast: "Yes", videoCall: "No" },
+  { label: "MP3 export", vartacast: "Yes", videoCall: "No" },
+  { label: "Price", vartacast: "Free", videoCall: "Varies" },
+];
+
 const FAQ_ITEMS = [
   {
     question: "What can I download?",
@@ -74,7 +108,29 @@ const FAQ_ITEMS = [
   },
   {
     question: "How long do share links last?",
-    answer: "7 days — you can turn a link off any time.",
+    answer: "Publish links last 7 days, and you can turn a link off any time.",
+  },
+  {
+    question: "Do guests need an account?",
+    answer: "No. Guests open the invite link, pick a display name, and join.",
+  },
+  {
+    question: "Where are recordings stored?",
+    answer:
+      "Finished episodes save to your Recordings Library on the server. Kept until you delete them.",
+  },
+  {
+    question: "What quality does it record?",
+    answer:
+      "Each person records locally in 1080p video with their own microphone audio, in a separate track.",
+  },
+  {
+    question: "How many people can join?",
+    answer: "Up to 10 people per studio.",
+  },
+  {
+    question: "Does it cost anything?",
+    answer: "No. There are no paid plans and no card is ever asked for.",
   },
 ];
 
@@ -142,7 +198,6 @@ export function HeroProductStill() {
           <span>03:00</span>
         </div>
 
-        {/* Playhead marker at 01:30 */}
         <div className="relative space-y-2 pt-0.5">
           <div
             aria-hidden="true"
@@ -181,7 +236,283 @@ export function HeroProductStill() {
   );
 }
 
-export function LandingContentSections({ onSelectPath }) {
+function DualTracksWaveformVisual() {
+  return (
+    <div
+      aria-hidden="true"
+      className="bg-gray-900/90 border border-white/15 rounded-2xl p-5 space-y-3 shadow-xl"
+    >
+      <div className="flex items-center justify-between text-xs font-mono text-gray-300 border-b border-white/10 pb-2">
+        <span>00:00</span>
+        <span className="text-orange-300 font-semibold">01:30</span>
+        <span>03:00</span>
+      </div>
+      <div className="relative space-y-3 py-1">
+        <div className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-orange-400 pointer-events-none z-10" />
+        <div className="bg-gray-950/90 border border-white/10 rounded-xl px-3 py-2.5 space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-mono">
+            <span className="text-orange-300 font-semibold">Track 1 — Host</span>
+            <span className="text-gray-300">1080p</span>
+          </div>
+          <svg viewBox="0 0 224 24" className="w-full h-6" preserveAspectRatio="none">
+            <path d={YOU_WAVE_SOLID} fill="#fb923c" fillOpacity="0.88" />
+          </svg>
+        </div>
+        <div className="bg-gray-950/90 border border-white/10 rounded-xl px-3 py-2.5 space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-mono">
+            <span className="text-indigo-300 font-semibold">Track 2 — Guest</span>
+            <span className="text-gray-300">1080p</span>
+          </div>
+          <svg viewBox="0 0 224 24" className="w-full h-6" preserveAspectRatio="none">
+            <path d={GUEST_WAVE_SOLID} fill="#818cf8" fillOpacity="0.88" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LocalChunkPipelineVisual() {
+  const waveBars = [34, 62, 86, 48, 92, 68, 42, 78, 54, 36, 72, 88, 50, 38];
+
+  return (
+    <div
+      aria-hidden="true"
+      className="bg-gray-900/90 border border-white/15 rounded-2xl p-5 space-y-4 shadow-xl"
+    >
+      <div className="flex items-center justify-between text-xs font-semibold text-gray-200">
+        <span>On-Device Capture Pipeline</span>
+        <span className="font-mono text-orange-400">1080p</span>
+      </div>
+
+      <div className="bg-gray-950/90 border border-white/10 rounded-xl px-3 py-2.5 flex items-center justify-between gap-3">
+        <span className="text-xs text-gray-200 font-medium shrink-0">Input Track</span>
+        <div className="flex items-end gap-1 h-5 flex-1 justify-center">
+          {waveBars.map((h, idx) => (
+            <span
+              key={idx}
+              className="w-1.5 rounded-full bg-orange-400/80"
+              style={{ height: `${h}%` }}
+            />
+          ))}
+        </div>
+        <span className="text-[11px] font-mono text-gray-300 shrink-0">WebM</span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 items-center text-center">
+        <div className="bg-gray-950/90 border border-white/10 rounded-xl px-2 py-2.5">
+          <div className="text-xs font-mono font-bold text-orange-400">01</div>
+          <div className="text-xs text-gray-200 mt-0.5">Chunk 1</div>
+        </div>
+        <div className="bg-gray-950/90 border border-white/10 rounded-xl px-2 py-2.5">
+          <div className="text-xs font-mono font-bold text-orange-400">02</div>
+          <div className="text-xs text-gray-200 mt-0.5">Chunk 2</div>
+        </div>
+        <div className="bg-gray-950/90 border border-white/10 rounded-xl px-2 py-2.5">
+          <div className="text-xs font-mono font-bold text-orange-400">03</div>
+          <div className="text-xs text-gray-200 mt-0.5 flex items-center justify-center gap-1">
+            <span>Merge</span>
+            <ArrowRight className="w-3 h-3 text-gray-300" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GuestInviteMockVisual() {
+  return (
+    <div
+      aria-hidden="true"
+      className="bg-gray-900/90 border border-white/15 rounded-2xl p-5 space-y-4 shadow-xl"
+    >
+      <div className="flex items-center justify-between text-xs text-gray-300">
+        <span className="font-semibold text-orange-300 uppercase tracking-wider">Guest Invite</span>
+        <span className="font-mono text-gray-300">Expires in 7 days</span>
+      </div>
+      <div className="rounded-xl bg-gray-950/90 border border-white/10 px-3 py-2 text-xs font-mono text-gray-200 truncate">
+        /room/room-8f3k2?invite=signed-token
+      </div>
+      <div className="space-y-2.5">
+        <div className="rounded-xl bg-gray-950/90 border border-white/15 px-3 py-2.5 text-sm text-gray-300">
+          Your display name
+        </div>
+        <div className="w-full rounded-xl bg-orange-500/90 text-white text-center text-sm font-semibold py-2.5">
+          Join studio
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TranscriptVisual() {
+  const rows = [
+    {
+      time: "00:00",
+      line: "Local audio and video capture begins on each speaker device.",
+      active: false,
+    },
+    {
+      time: "01:30",
+      line: "Click any timestamped line to jump directly to that point.",
+      active: true,
+    },
+    {
+      time: "04:30",
+      line: "Formatted show notes sit alongside the full searchable transcript.",
+      active: false,
+    },
+  ];
+
+  return (
+    <div
+      aria-hidden="true"
+      className="bg-gray-900/90 border border-white/15 rounded-2xl p-5 space-y-2.5 shadow-xl"
+    >
+      {rows.map((row) => (
+        <div
+          key={row.time}
+          className={`rounded-xl px-3.5 py-2.5 border flex items-start gap-3 ${
+            row.active
+              ? "bg-orange-500/15 border-orange-400/50"
+              : "bg-gray-950/85 border-white/10"
+          }`}
+        >
+          <span
+            className={`text-xs font-mono font-semibold shrink-0 mt-0.5 ${
+              row.active ? "text-orange-300" : "text-gray-300"
+            }`}
+          >
+            {row.time}
+          </span>
+          <span className="text-sm text-gray-100 leading-snug">{row.line}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TrimEditorVisual() {
+  return (
+    <div
+      aria-hidden="true"
+      className="bg-gray-900/90 border border-white/15 rounded-2xl p-5 space-y-3 shadow-xl"
+    >
+      <div className="flex items-center justify-between text-xs text-gray-300 font-mono">
+        <span>Start 00:18</span>
+        <span className="text-orange-300 font-semibold">Trimmed copy export</span>
+        <span>End 04:12</span>
+      </div>
+
+      <div className="relative rounded-xl bg-gray-950/90 border border-white/10 p-4 overflow-hidden">
+        <svg viewBox="0 0 224 24" className="w-full h-7 opacity-35" preserveAspectRatio="none">
+          <path d={YOU_WAVE_SOLID} fill="#9ca3af" />
+        </svg>
+
+        {/* Highlighted kept region between start/end handles */}
+        <div className="absolute inset-y-2 left-[18%] right-[16%] bg-orange-500/15 border-y-2 border-orange-400 flex items-center">
+          <span className="absolute -left-1.5 top-0 bottom-0 w-3 rounded bg-orange-400 flex items-center justify-center">
+            <span className="w-0.5 h-3 bg-gray-950 rounded" />
+          </span>
+          <span className="absolute -right-1.5 top-0 bottom-0 w-3 rounded bg-orange-400 flex items-center justify-center">
+            <span className="w-0.5 h-3 bg-gray-950 rounded" />
+          </span>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-gray-200">
+        <span>Original recording untouched</span>
+        <span className="font-mono text-gray-300">Non-destructive</span>
+      </div>
+    </div>
+  );
+}
+
+function LibraryRowsVisual() {
+  const rows = [
+    { title: "Studio Session — Opening", duration: "24:10" },
+    { title: "Remote Interview Take 1", duration: "18:45" },
+    { title: "Course Project Recording", duration: "12:05" },
+  ];
+
+  return (
+    <div
+      aria-hidden="true"
+      className="bg-gray-900/90 border border-white/15 rounded-2xl p-5 space-y-2.5 shadow-xl"
+    >
+      {rows.map((row) => (
+        <div
+          key={row.title}
+          className="rounded-xl bg-gray-950/90 border border-white/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-sm font-medium text-white truncate">{row.title}</span>
+            <span className="px-2 py-0.5 rounded bg-gray-800 border border-white/10 text-[11px] font-mono text-gray-200 shrink-0">
+              {row.duration}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-gray-200">
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-800 border border-white/10">
+              <Play className="w-3 h-3 text-orange-300" /> Play
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-800 border border-white/10">
+              <Download className="w-3 h-3 text-gray-300" /> Download
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-800 border border-white/10">
+              <Share2 className="w-3 h-3 text-gray-300" /> Share
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const DEEP_DIVES = [
+  {
+    id: "separate-tracks",
+    title: "Each person, recorded separately",
+    copy: "One bad mic doesn't ruin the episode. Every guest gets their own 1080p video and audio track.",
+    visual: <DualTracksWaveformVisual />,
+  },
+  {
+    id: "why-local",
+    title: "Bad Wi-Fi never ruins the take",
+    copy: "Everyone's audio and video save on their own device while you talk, then merge on the server. A dropped call costs you nothing.",
+    visual: <LocalChunkPipelineVisual />,
+  },
+  {
+    id: "guest-link",
+    title: "Guests join with one link",
+    copy: "Signed invite links last 7 days and you can turn one off any time. Guests open the link, pick a display name, and join — no account.",
+    visual: <GuestInviteMockVisual />,
+  },
+  {
+    id: "transcript-notes",
+    title: "Transcript and show notes, ready to read",
+    copy: "Every finished episode gets timestamped speech segments and formatted notes. Click a line to jump to that moment.",
+    visual: <TranscriptVisual />,
+  },
+  {
+    id: "trim-editor",
+    title: "Trim mistakes, keep the original",
+    copy: "Set start and end points on the waveform and export a trimmed copy. Your original recording is never touched.",
+    visual: <TrimEditorVisual />,
+  },
+  {
+    id: "library",
+    title: "Every episode in one library",
+    copy: "Finished episodes land in your Recordings Library automatically, with the room title still on them even after the room is gone. Play, rename, download, share, or delete.",
+    visual: <LibraryRowsVisual />,
+  },
+];
+
+export function LandingContentSections({
+  onSelectPath,
+  isLoggedIn,
+  isCtaBusy,
+  onCreateStudioCta,
+}) {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
 
   const handleFooterPathSelect = (mode) => {
@@ -195,46 +526,121 @@ export function LandingContentSections({ onSelectPath }) {
   };
 
   return (
-    <div className="relative z-10 w-full max-w-6xl mx-auto px-6 space-y-12 pb-12">
-      {/* 1. How It Works */}
-      <section id="how-it-works" aria-labelledby="how-heading">
-        <div className="bg-gray-900/90 backdrop-blur-md border border-white/15 rounded-3xl p-6 md:p-8 shadow-xl space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/10 pb-5">
-            <div>
-              <span className="text-sm font-bold uppercase tracking-wider text-orange-400">
-                HOW IT WORKS
-              </span>
-              <h2 id="how-heading" className="text-2xl md:text-3xl font-bold text-white mt-1">
-                Bad Wi-Fi never ruins the take
-              </h2>
-            </div>
-            <p className="text-base text-gray-100 max-w-xl leading-relaxed">
-              Each device saves on its own while you talk, so choppy calls never ruin the finished episode.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-            {HOW_IT_WORKS_STEPS.map((item) => (
-              <div
-                key={item.number}
-                className="h-full bg-gray-950/85 border border-white/10 rounded-2xl p-5 flex items-start gap-3.5"
-              >
-                <span className="text-sm font-mono font-bold text-orange-400 shrink-0 mt-1">
-                  {item.number}
-                </span>
-                <div>
-                  <h3 className="text-lg font-semibold text-white">{item.title}</h3>
-                  <p className="text-base text-gray-100 mt-1.5 leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
+    <div className="relative z-10 w-full max-w-6xl mx-auto px-6 space-y-14 pb-12">
+      {/* 1. Use-Case Chips (plain non-clickable labels) */}
+      <section id="use-cases" aria-label="Built for">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
+          {USE_CASE_CHIPS.map((chip) => (
+            <span
+              key={chip}
+              className="px-4 py-2 rounded-full bg-gray-900/90 border border-white/15 text-sm font-medium text-gray-100 text-center"
+            >
+              {chip}
+            </span>
+          ))}
         </div>
       </section>
 
-      {/* 2. Storage & Pricing Trust Cards */}
+      {/* 2. Five-Step Flow */}
+      <section id="five-step-flow" aria-labelledby="five-step-heading">
+        <div className="max-w-3xl mb-6">
+          <span className="text-sm font-bold uppercase tracking-wider text-orange-400">
+            WORKFLOW
+          </span>
+          <h2 id="five-step-heading" className="text-2xl md:text-3xl font-bold text-white mt-1">
+            From record to published in five steps
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-stretch">
+          {FIVE_STEP_FLOW.map((step) => (
+            <div
+              key={step.number}
+              className="h-full bg-gray-900/90 border border-white/15 rounded-2xl p-5 flex flex-col justify-start"
+            >
+              <span className="text-sm font-mono font-bold text-orange-400">
+                {step.number}
+              </span>
+              <h3 className="text-lg font-semibold text-white mt-2">{step.title}</h3>
+              <p className="text-base text-gray-100 mt-1.5 leading-relaxed">
+                {step.description}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Six Deep-Dive Sections (alternating visual left/right on desktop) */}
+      <section id="deep-dives" aria-label="Feature walkthroughs" className="space-y-12">
+        {DEEP_DIVES.map((dive, idx) => {
+          const visualFirstOnDesktop = idx % 2 === 0;
+          return (
+            <div
+              key={dive.id}
+              id={dive.id}
+              className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center"
+            >
+              <div className={visualFirstOnDesktop ? "md:order-2" : "md:order-1"}>
+                <h2 className="text-2xl md:text-3xl font-bold text-white">{dive.title}</h2>
+                <p className="text-base text-gray-100 mt-3 leading-relaxed">{dive.copy}</p>
+              </div>
+              <div className={visualFirstOnDesktop ? "md:order-1" : "md:order-2"}>
+                {dive.visual}
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* 4. Why VartaCast Comparison Table */}
+      <section id="comparison" aria-labelledby="comparison-heading">
+        <div className="max-w-2xl mb-6">
+          <h2 id="comparison-heading" className="text-2xl md:text-3xl font-bold text-white">
+            Why VartaCast, not a video call
+          </h2>
+        </div>
+
+        <div className="bg-gray-900/90 border border-white/15 rounded-2xl overflow-hidden">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-white/15 bg-gray-950/75">
+                <th scope="col" className="py-3.5 px-4 sm:px-6 text-sm font-semibold text-gray-200">
+                  Capability
+                </th>
+                <th scope="col" className="py-3.5 px-4 sm:px-6 text-sm font-bold text-orange-400">
+                  VartaCast
+                </th>
+                <th scope="col" className="py-3.5 px-4 sm:px-6 text-sm font-semibold text-gray-300">
+                  A video call
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARISON_ROWS.map((row) => (
+                <tr key={row.label} className="border-b border-white/10 last:border-b-0">
+                  <td className="py-3.5 px-4 sm:px-6 text-base text-gray-100">
+                    {row.label}
+                  </td>
+                  <td className="py-3.5 px-4 sm:px-6 text-base font-semibold text-white">
+                    <span className="inline-flex items-center gap-1.5">
+                      {row.vartacast === "Yes" && <Check className="w-4 h-4 text-orange-400 shrink-0" aria-hidden="true" />}
+                      {row.vartacast}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4 sm:px-6 text-base text-gray-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      {row.videoCall === "No" && <Minus className="w-4 h-4 text-gray-400 shrink-0" aria-hidden="true" />}
+                      {row.videoCall}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 5. Storage & Pricing Trust Cards (kept where they are) */}
       <section id="trust" aria-labelledby="trust-heading">
         <h2 id="trust-heading" className="sr-only">
           Storage and access details
@@ -266,7 +672,7 @@ export function LandingContentSections({ onSelectPath }) {
         </div>
       </section>
 
-      {/* 3. What You Get */}
+      {/* 6. What You Get Grid (kept) */}
       <section id="features" aria-labelledby="features-heading">
         <div className="max-w-2xl mb-5">
           <span className="text-sm font-bold uppercase tracking-wider text-orange-400">
@@ -279,7 +685,7 @@ export function LandingContentSections({ onSelectPath }) {
         <HoverEffect items={FEATURE_ITEMS} layoutId="featuresHover" className="md:grid-cols-2" />
       </section>
 
-      {/* 4. Good to Know FAQ */}
+      {/* 7. Bigger FAQ ("Good to know", exact 7 questions) */}
       <section id="faq" aria-labelledby="faq-heading">
         <div className="max-w-2xl mb-5">
           <h2 id="faq-heading" className="text-2xl md:text-3xl font-bold text-white">
@@ -319,7 +725,31 @@ export function LandingContentSections({ onSelectPath }) {
         </div>
       </section>
 
-      {/* 5. Focused Footer: logo + one line + three links */}
+      {/* 8. Final CTA above footer */}
+      <section id="final-cta" aria-labelledby="final-cta-heading">
+        <div className="bg-gray-900/90 border border-white/15 rounded-3xl p-8 md:p-10 text-center space-y-4">
+          <h2 id="final-cta-heading" className="text-3xl md:text-4xl font-bold text-white">
+            Start your first episode
+          </h2>
+          <p className="text-base text-gray-100">
+            Free. No paid plans. Guests need no account.
+          </p>
+          <div className="pt-1 flex justify-center">
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              disabled={isCtaBusy}
+              onClick={onCreateStudioCta}
+              className="min-h-[44px] px-8 font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
+            >
+              {!isLoggedIn ? "Create Studio → sign in with Google" : "Create Studio"}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* 9. Focused Footer (unchanged: logo + one line + three links) */}
       <footer className="border-t border-white/15 pt-8 pb-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>

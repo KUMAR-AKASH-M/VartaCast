@@ -298,6 +298,22 @@ export default function Home() {
     }
   };
 
+  const handleFinalCtaClick = () => {
+    if (!isLoggedIn) {
+      triggerSignedOutGooglePrompt();
+      return;
+    }
+    if (!name) {
+      setError("Please sign in to continue");
+      return;
+    }
+    setIsLoading(true);
+    const finalRoomId = `room-${Math.random().toString(36).substring(2, 7)}`;
+    localStorage.setItem("userName", name);
+    recordRecentStudio(finalRoomId, "Host");
+    router.push(`/room/${finalRoomId}`);
+  };
+
   useEffect(() => {
     const onHeaderSignIn = () => triggerSignedOutGooglePrompt();
     window.addEventListener("vartacast-trigger-google-signin", onHeaderSignIn);
@@ -623,7 +639,12 @@ export default function Home() {
       </section>
 
       {/* Landing Content Sections & Footer */}
-      <LandingContentSections onSelectPath={(mode) => setPathMode(mode)} />
+      <LandingContentSections
+        onSelectPath={(mode) => setPathMode(mode)}
+        isLoggedIn={isLoggedIn}
+        isCtaBusy={isLoggingIn || isRestoring || isLoading}
+        onCreateStudioCta={handleFinalCtaClick}
+      />
     </div>
   );
 }
