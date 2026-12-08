@@ -288,15 +288,21 @@ export default function Home() {
 
   const triggerSignedOutGooglePrompt = () => {
     setAuthError("");
+    setPathMode("host");
     if (typeof window !== "undefined" && window.google?.accounts?.id?.prompt) {
       window.google.accounts.id.prompt();
-      return;
     }
     const gisTarget = document.getElementById("google-signin-container");
     if (gisTarget) {
       gisTarget.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   };
+
+  useEffect(() => {
+    const onHeaderSignIn = () => triggerSignedOutGooglePrompt();
+    window.addEventListener("vartacast-trigger-google-signin", onHeaderSignIn);
+    return () => window.removeEventListener("vartacast-trigger-google-signin", onHeaderSignIn);
+  }, []);
 
   return (
     <div className="relative flex-1 flex flex-col justify-between overflow-x-hidden">

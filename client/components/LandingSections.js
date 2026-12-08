@@ -105,7 +105,7 @@ export function HeroProductStill() {
   return (
     <div
       aria-label="Studio workspace illustration showing two isolated video tracks and shared timeline"
-      className="w-full -mt-4 pt-7 pb-4 px-4 sm:px-5 rounded-3xl bg-gray-900/80 border border-white/15 backdrop-blur-md shadow-[0_18px_50px_rgba(0,0,0,0.45)] space-y-3"
+      className="w-full mt-4 pt-4 pb-4 px-4 sm:px-5 rounded-3xl bg-gray-900/80 border border-white/15 backdrop-blur-md shadow-[0_18px_50px_rgba(0,0,0,0.45)] space-y-3"
     >
       {/* Two labelled video tiles */}
       <div className="grid grid-cols-2 gap-3">
