@@ -48,7 +48,7 @@ const FEATURE_ITEMS = [
     step: "Links",
     title: "Guest & episode share links",
     description:
-      "Invite guests by name with no account. Publish finished episodes on revocable 7-day links.",
+      "Invite guests by name with no account. Publish finished episodes on links that expire in 7 days — turn one off any time.",
     icon: <Link2 className="w-4 h-4" />,
   },
   {
@@ -62,7 +62,7 @@ const FEATURE_ITEMS = [
     step: "Transcripts",
     title: "Timestamped transcripts & notes",
     description:
-      "Read searchable, time-synced transcripts for every recording. Review clean episode notes alongside playback.",
+      "Search time-synced transcripts for every recording. Review clean episode notes alongside playback.",
     icon: <FileText className="w-4 h-4" />,
   },
 ];
@@ -78,15 +78,28 @@ const FAQ_ITEMS = [
   },
 ];
 
-const YOU_WAVE_BARS = [
-  8, 16, 12, 22, 14, 19, 9, 24, 17, 11, 20, 15, 7, 21, 18, 12, 23, 14, 10, 18,
-  22, 13, 16, 9, 20, 14, 19, 11,
+const YOU_AMPLITUDES = [
+  3, 7, 5, 10, 6, 9, 4, 11, 8, 5, 9, 7, 3, 10, 8, 5, 11, 6, 4, 8, 10, 6, 7, 4, 9, 6, 8, 5,
 ];
 
-const GUEST_WAVE_BARS = [
-  14, 9, 19, 11, 23, 15, 18, 8, 21, 16, 10, 24, 13, 17, 9, 20, 15, 22, 12, 14,
-  8, 19, 13, 21, 10, 16, 12, 18,
+const GUEST_AMPLITUDES = [
+  6, 4, 9, 5, 11, 7, 8, 3, 10, 7, 4, 11, 6, 8, 4, 9, 7, 10, 5, 6, 3, 9, 6, 10, 4, 7, 5, 8,
 ];
+
+function buildSolidWaveformPath(amps, midY = 12, step = 8) {
+  const top = amps.map((a, idx) => `L${idx * step},${midY - a}`).join(" ");
+  const bottom = [...amps]
+    .reverse()
+    .map((a, revIdx) => {
+      const idx = amps.length - 1 - revIdx;
+      return `L${idx * step},${midY + a}`;
+    })
+    .join(" ");
+  return `M0,${midY} ${top} L${(amps.length - 1) * step},${midY} ${bottom} Z`;
+}
+
+const YOU_WAVE_SOLID = buildSolidWaveformPath(YOU_AMPLITUDES);
+const GUEST_WAVE_SOLID = buildSolidWaveformPath(GUEST_AMPLITUDES);
 
 export function HeroProductStill() {
   return (
@@ -121,20 +134,23 @@ export function HeroProductStill() {
         </div>
       </div>
 
-      {/* One shared timeline with two separate waveform tracks */}
+      {/* One shared timeline with two solid waveform tracks and playhead at ~01:30 */}
       <div className="relative rounded-xl bg-gray-950/95 border border-white/10 px-3 py-2.5 space-y-2">
         <div className="flex items-center justify-between text-[11px] font-mono text-gray-300 border-b border-white/10 pb-1">
           <span>00:00</span>
-          <span>02:15</span>
-          <span>04:30</span>
+          <span className="text-orange-300 font-semibold">01:30</span>
+          <span>03:00</span>
         </div>
 
-        {/* Playhead marker */}
-        <div className="relative space-y-1.5">
+        {/* Playhead marker at 01:30 */}
+        <div className="relative space-y-2 pt-0.5">
           <div
             aria-hidden="true"
-            className="absolute top-0 bottom-0 left-[58%] w-px bg-orange-400/70 pointer-events-none"
-          />
+            data-testid="still-playhead"
+            className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.8)] pointer-events-none z-10"
+          >
+            <span className="block w-2 h-2 -ml-[3px] -mt-1 rounded-full bg-orange-400" />
+          </div>
 
           <div className="flex items-center gap-2.5">
             <span className="w-11 shrink-0 text-[11px] font-mono text-orange-300">You</span>
@@ -144,18 +160,7 @@ export function HeroProductStill() {
               preserveAspectRatio="none"
               aria-hidden="true"
             >
-              {YOU_WAVE_BARS.map((height, idx) => (
-                <rect
-                  key={idx}
-                  x={idx * 8}
-                  y={(24 - height) / 2}
-                  width="4.5"
-                  height={height}
-                  rx="2"
-                  fill="#fb923c"
-                  fillOpacity="0.85"
-                />
-              ))}
+              <path d={YOU_WAVE_SOLID} fill="#fb923c" fillOpacity="0.85" />
             </svg>
           </div>
 
@@ -167,18 +172,7 @@ export function HeroProductStill() {
               preserveAspectRatio="none"
               aria-hidden="true"
             >
-              {GUEST_WAVE_BARS.map((height, idx) => (
-                <rect
-                  key={idx}
-                  x={idx * 8}
-                  y={(24 - height) / 2}
-                  width="4.5"
-                  height={height}
-                  rx="2"
-                  fill="#818cf8"
-                  fillOpacity="0.85"
-                />
-              ))}
+              <path d={GUEST_WAVE_SOLID} fill="#818cf8" fillOpacity="0.85" />
             </svg>
           </div>
         </div>
@@ -325,9 +319,9 @@ export function LandingContentSections({ onSelectPath }) {
         </div>
       </section>
 
-      {/* 5. Focused Footer */}
-      <footer className="border-t border-white/15 pt-8 pb-2">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+      {/* 5. Focused Footer: logo + one line + three links */}
+      <footer className="border-t border-white/15 pt-8 pb-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <h3 className="font-bold text-white text-base">VartaCast Studio</h3>
             <p className="text-base text-gray-100 mt-1.5 leading-relaxed">
@@ -363,11 +357,6 @@ export function LandingContentSections({ onSelectPath }) {
               Recordings Library
             </Link>
           </nav>
-        </div>
-
-        <div className="border-t border-white/10 pt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-200">
-          <span>Remote podcast recording, editing, transcripts, and MP3 download.</span>
-          <span>Up to 10 people per studio · Share links expire after 7 days.</span>
         </div>
       </footer>
     </div>

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import GoogleSignInButton from "../components/GoogleSignInButton";
-import { API_URL, apiFetch, getSessionUser, saveSession, clearSession } from "../utils/auth";
+import { API_URL, apiFetch, getSessionUser, getSessionToken, saveSession, clearSession } from "../utils/auth";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Spotlight } from "@/components/aceternity/spotlight";
@@ -21,10 +21,10 @@ export default function Home() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  const [guestInviteInput, setGuestInviteInput] = useState("");
   const [guestName, setGuestName] = useState("");
   const [guestError, setGuestError] = useState("");
   const [isGuestJoining, setIsGuestJoining] = useState(false);
-  const [inviteContext, setInviteContext] = useState(null);
 
   const [sessionUser, setSessionUser] = useState(null);
   const [isRestoring, setIsRestoring] = useState(true);
@@ -33,21 +33,18 @@ export default function Home() {
   const isLoggedIn = !!sessionUser;
 
   useEffect(() => {
-    // Parse invite link params safely on client without opting static / out of prerender
+    // Parse invite link params safely on client without opting static / out of prerender.
+    // Never pre-fill guestName from host session or localStorage.userName.
     try {
       const params = new URLSearchParams(window.location.search);
       const token = (params.get("invite") || params.get("token") || "").trim();
       const targetRoom = (params.get("roomId") || params.get("room") || "").trim();
       if (token && targetRoom) {
-        setInviteContext({ roomId: targetRoom, token });
+        setGuestInviteInput(`/room/${targetRoom}?invite=${token}`);
         setPathMode("guest");
       }
-      const savedName = localStorage.getItem("userName");
-      if (savedName) {
-        setGuestName(savedName);
-      }
     } catch (e) {
-      /* ignore URL/storage access errors */
+      /* ignore URL access errors */
     }
   }, []);
 
@@ -175,48 +172,116 @@ export default function Home() {
     router.push(`/room/${finalRoomId}`);
   };
 
+  const parseGuestTarget = (raw) => {
+    const trimmed = (raw || "").trim();
+    if (!trimmed) return { kind: "empty" };
+
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("/") || trimmed.includes("?") || trimmed.includes("invite=")) {
+      try {
+        const normalized = trimmed.startsWith("invite=") ? `?${trimmed}` : trimmed;
+        const url = new URL(normalized, typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
+        const token = (url.searchParams.get("invite") || url.searchParams.get("token") || "").trim();
+        const pathMatch = url.pathname.match(/\/room\/([^/?#]+)/i);
+        const roomFromQuery = (url.searchParams.get("roomId") || url.searchParams.get("room") || "").trim();
+        const targetRoomId = pathMatch ? decodeURIComponent(pathMatch[1]) : roomFromQuery;
+
+        if (token && targetRoomId) {
+          return { kind: "invite", roomId: targetRoomId, token };
+        }
+        if (token && !targetRoomId) {
+          return {
+            kind: "error",
+            message: "That invite link is missing a studio ID. Paste the full link from your host.",
+          };
+        }
+        if (targetRoomId) {
+          return { kind: "room", roomId: targetRoomId };
+        }
+      } catch (err) {
+        return {
+          kind: "error",
+          message: "Could not read that invite link. Check the URL or enter a Studio ID like room-8f3k2.",
+        };
+      }
+    }
+
+    return { kind: "room", roomId: trimmed };
+  };
+
   const handleGuestSubmit = async (e) => {
     e.preventDefault();
     setGuestError("");
 
-    const trimmedDisplayName = guestName.trim();
-    if (!trimmedDisplayName) {
-      setGuestError("Please pick a display name to continue.");
+    const parsed = parseGuestTarget(guestInviteInput);
+    if (parsed.kind === "empty") {
+      setGuestError("Paste an invite link or Studio ID from your host.");
+      return;
+    }
+    if (parsed.kind === "error") {
+      setGuestError(parsed.message);
       return;
     }
 
-    if (!inviteContext?.roomId || !inviteContext?.token) {
-      setGuestError(
-        "Open the invite link your host sent you to enter their studio."
-      );
+    const trimmedDisplayName = guestName.trim();
+    if (!trimmedDisplayName) {
+      setGuestError("Please enter your display name.");
       return;
     }
 
     setIsGuestJoining(true);
     try {
+      if (parsed.kind === "invite") {
+        const response = await fetch(
+          `${API_URL}/api/guest-invite/validate?roomId=${encodeURIComponent(
+            parsed.roomId
+          )}&token=${encodeURIComponent(parsed.token)}`
+        );
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.valid) {
+          setGuestError(
+            data.message || "Invite link is invalid or expired. Ask your host to resend it."
+          );
+          setIsGuestJoining(false);
+          return;
+        }
+
+        localStorage.setItem("userName", trimmedDisplayName);
+        router.push(
+          `/room/${encodeURIComponent(parsed.roomId)}?invite=${encodeURIComponent(parsed.token)}`
+        );
+        return;
+      }
+
+      // Bare Studio ID: validate through the existing /api/room/validate path
+      const sessionToken = getSessionToken();
       const response = await fetch(
-        `${API_URL}/api/guest-invite/validate?roomId=${encodeURIComponent(
-          inviteContext.roomId
-        )}&token=${encodeURIComponent(inviteContext.token)}`
+        `${API_URL}/api/room/validate/${encodeURIComponent(parsed.roomId)}`,
+        {
+          headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+        }
       );
-      const data = await response.json();
-      if (!response.ok || !data.valid) {
+
+      if (response.status === 401) {
         setGuestError(
-          data.message || "Invite link is invalid or expired. Ask your host to resend it."
+          "A Studio ID alone requires signing in with Google — guests need the full invite link from their host."
         );
         setIsGuestJoining(false);
         return;
       }
 
-      localStorage.setItem("userName", trimmedDisplayName);
-      router.push(
-        `/room/${inviteContext.roomId}?invite=${encodeURIComponent(
-          inviteContext.token
-        )}`
-      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.valid) {
+        setGuestError(
+          data.message || "Studio not found or expired — check the invite link or ID with your host."
+        );
+        setIsGuestJoining(false);
+        return;
+      }
+
+      router.push(`/room/${encodeURIComponent(parsed.roomId)}`);
     } catch (err) {
-      console.error("Error validating guest invite:", err);
-      setGuestError("Could not validate invite link right now. Try opening your invite URL directly.");
+      console.error("Error validating guest invite or room:", err);
+      setGuestError("Could not validate that invite link or Studio ID right now. Check your connection and try again.");
       setIsGuestJoining(false);
     }
   };
@@ -255,46 +320,6 @@ export default function Home() {
           transition={{ duration: 0.25, ease: "easeOut" }}
           className="text-center md:text-left w-full md:w-[52%]"
         >
-          {/* Two-path segmented control above the H1 eyebrow */}
-          <div
-            role="tablist"
-            aria-label="Choose how you are entering"
-            className="inline-flex items-center p-1 mb-5 rounded-xl bg-gray-900/90 border border-white/15"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={pathMode === "host"}
-              onClick={() => {
-                setPathMode("host");
-                setGuestError("");
-              }}
-              className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
-                pathMode === "host"
-                  ? "bg-orange-500 text-white shadow-sm"
-                  : "text-gray-200 hover:text-white"
-              }`}
-            >
-              I&apos;m hosting
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={pathMode === "guest"}
-              onClick={() => {
-                setPathMode("guest");
-                setError("");
-              }}
-              className={`min-h-[44px] px-4 py-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
-                pathMode === "guest"
-                  ? "bg-orange-500 text-white shadow-sm"
-                  : "text-gray-200 hover:text-white"
-              }`}
-            >
-              I&apos;m a guest
-            </button>
-          </div>
-
           <div className="mb-4 flex justify-center md:justify-start">
             <motion.div
               initial={{ opacity: 0, y: 6 }}
@@ -333,16 +358,73 @@ export default function Home() {
             <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-indigo-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
 
             <div className="relative z-10">
+              {/* Two-path segmented control inside the card header */}
+              <div
+                role="tablist"
+                aria-label="Choose how you are entering"
+                className="grid grid-cols-2 p-1 mb-5 rounded-xl bg-gray-950/85 border border-white/15"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pathMode === "host"}
+                  onClick={() => {
+                    setPathMode("host");
+                    setGuestError("");
+                  }}
+                  className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
+                    pathMode === "host"
+                      ? "bg-orange-500 text-white shadow-sm"
+                      : "text-gray-200 hover:text-white"
+                  }`}
+                >
+                  I&apos;m hosting
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pathMode === "guest"}
+                  onClick={() => {
+                    setPathMode("guest");
+                    setError("");
+                  }}
+                  className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
+                    pathMode === "guest"
+                      ? "bg-orange-500 text-white shadow-sm"
+                      : "text-gray-200 hover:text-white"
+                  }`}
+                >
+                  I&apos;m a guest
+                </button>
+              </div>
+
               {pathMode === "guest" ? (
                 <div className="space-y-4">
                   <div>
                     <h2 className="text-xl font-bold text-white">Join your episode</h2>
                     <p className="text-sm text-gray-100 mt-1 leading-relaxed">
-                      Open the invite link your host sent you. No account — just pick a display name.
+                      Paste the invite link or ID your host sent you. No account — just pick a display name.
                     </p>
                   </div>
 
                   <form onSubmit={handleGuestSubmit} className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor="guest-invite-input"
+                        className="block text-xs font-semibold text-gray-200 uppercase tracking-wider mb-2"
+                      >
+                        Invite link or ID
+                      </label>
+                      <input
+                        type="text"
+                        id="guest-invite-input"
+                        value={guestInviteInput}
+                        onChange={(e) => setGuestInviteInput(e.target.value)}
+                        className="w-full min-h-[44px] bg-gray-950/85 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
+                        placeholder="Paste invite link or ID (e.g. room-8f3k2)"
+                      />
+                    </div>
+
                     <div>
                       <label
                         htmlFor="guest-display-name"
@@ -356,7 +438,7 @@ export default function Home() {
                         value={guestName}
                         onChange={(e) => setGuestName(e.target.value)}
                         className="w-full min-h-[44px] bg-gray-950/85 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
-                        placeholder="Enter your display name"
+                        placeholder="Your display name"
                       />
                     </div>
 
@@ -475,7 +557,7 @@ export default function Home() {
                   >
                     {isCreating
                       ? "New room, new link to share."
-                      : "Paste the ID from your invite, e.g. room-xxxxx."}
+                      : "Paste the ID from your invite, e.g. room-8f3k2."}
                   </p>
 
                   <form onSubmit={handleSubmit} className="space-y-4">
@@ -494,7 +576,7 @@ export default function Home() {
                           value={roomId}
                           onChange={(e) => setRoomId(e.target.value)}
                           className="w-full min-h-[44px] bg-gray-950/85 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
-                          placeholder="e.g. room-xxxxx"
+                          placeholder="e.g. room-8f3k2"
                           required
                         />
                       </div>
@@ -519,21 +601,6 @@ export default function Home() {
                         ? "Create Studio"
                         : "Join Studio"}
                     </Button>
-
-                    {isCreating && (
-                      <div className="text-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsCreating(false);
-                            setError("");
-                          }}
-                          className="min-h-[44px] px-2 text-sm font-medium text-orange-300 hover:text-orange-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded transition-colors"
-                        >
-                          Returning? Join by ID
-                        </button>
-                      </div>
-                    )}
 
                     <p className="text-xs text-gray-200 text-center">
                       Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.
