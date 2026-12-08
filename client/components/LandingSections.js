@@ -396,9 +396,8 @@ const DEEP_DIVES = [
   },
   {
     id: "why-local",
-    title:
-      "A dropped connection doesn't lose the take — audio and video save on each device, then merge on the server.",
-    copy: "Each participant captures media locally while you talk, uploading segments in the background so live call hiccups don't spoil your recording.",
+    title: "A dropped connection doesn't lose the take",
+    copy: "Audio and video save on each device, then merge on the server. Each participant captures media locally while you talk so live call hiccups don't spoil your recording.",
     visual: <LocalChunkPipelineVisual />,
   },
   {
@@ -659,6 +658,12 @@ export function LandingContentSections({
               className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
             >
               Terms
+            </Link>
+            <Link
+              href="/support"
+              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
+            >
+              Support
             </Link>
           </nav>
         </div>

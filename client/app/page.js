@@ -333,7 +333,7 @@ export default function Home() {
       <section
         id="hero"
         aria-labelledby="hero-heading"
-        className="relative -mt-16 pt-20 sm:pt-24 pb-8 min-h-screen flex flex-col items-center justify-start overflow-hidden"
+        className="relative -mt-16 pt-[72px] sm:pt-24 pb-8 min-h-screen flex flex-col items-center justify-start overflow-hidden"
       >
         {/* Full-bleed Studio Photograph Backdrop cropped down/left so ON AIR clears headline */}
         <Image
@@ -360,10 +360,10 @@ export default function Home() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
-          className="relative z-10 w-full max-w-4xl mx-auto px-6 flex flex-col items-center text-center"
+          className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 flex flex-col items-center text-center"
         >
-          {/* Localized centred dark scrim behind headline + subhead only */}
-          <div className="px-6 py-4 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(3,7,18,0.78)_0%,rgba(3,7,18,0.45)_62%,transparent_100%)]">
+          {/* Localized centred dark scrim behind headline, subhead, and flat use-case tags */}
+          <div className="px-5 sm:px-8 py-3 sm:py-4 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(3,7,18,0.82)_0%,rgba(3,7,18,0.55)_68%,transparent_100%)]">
             <h1
               id="hero-heading"
               className="text-3xl sm:text-5xl lg:text-[56px] font-semibold tracking-tight leading-[1.06] text-white text-center drop-shadow-sm"
@@ -373,34 +373,34 @@ export default function Home() {
               <span className="text-orange-400">separately, in 1080p</span>
             </h1>
 
-            <p className="text-base sm:text-lg font-normal text-white max-w-xl mx-auto mt-3 leading-relaxed text-center">
-              Host conversations where each person is recorded separately, guests join with one link, and mistakes trim cleanly.
+            <p className="text-sm sm:text-lg font-normal text-white max-w-xl mx-auto mt-2.5 sm:mt-3 leading-relaxed text-center">
+              Guests join with one link, mistakes trim cleanly, and every episode exports as MP3 with a transcript.
             </p>
-          </div>
 
-          {/* Two centred rows of flat text use-case tags (labels only) */}
-          <div id="use-cases" className="mt-3 flex flex-col items-center gap-1.5">
-            <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
-              <span className="text-sm font-medium text-white/95">
-                Podcasts
-              </span>
-              <span className="text-sm font-medium text-white/95">
-                Interviews
-              </span>
-            </div>
-            <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
-              <span className="text-sm font-medium text-white/95">
-                Remote recordings
-              </span>
-              <span className="text-sm font-medium text-white/95">
-                Class projects
-              </span>
+            {/* Two centred rows of flat text use-case tags on the dark scrim (labels only) */}
+            <div id="use-cases" className="mt-2.5 sm:mt-3 flex flex-col items-center gap-1">
+              <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
+                <span className="text-sm font-medium text-white">
+                  Podcasts
+                </span>
+                <span className="text-sm font-medium text-white">
+                  Interviews
+                </span>
+              </div>
+              <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
+                <span className="text-sm font-medium text-white">
+                  Remote recordings
+                </span>
+                <span className="text-sm font-medium text-white">
+                  Class projects
+                </span>
+              </div>
             </div>
           </div>
 
           {/* Centred Hero Action Card */}
-          <div className="w-full max-w-[640px] mx-auto mt-4 text-left">
-            <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-5 sm:p-6 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
+          <div className="w-full max-w-[640px] mx-auto mt-3 sm:mt-4 text-left">
+            <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-4 sm:p-6 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
             <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
             <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-indigo-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
 
