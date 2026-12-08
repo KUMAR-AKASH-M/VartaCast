@@ -2,16 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { HoverEffect } from "@/components/aceternity/card-hover-effect";
 import { Button } from "@/components/ui/button";
 import {
-  Video,
-  Link2,
-  Scissors,
-  FileText,
   ChevronDown,
-  Database,
-  UserCheck,
   ArrowRight,
   Play,
   Download,
@@ -43,7 +36,7 @@ const FIVE_STEP_FLOW = [
     number: "04",
     title: "MP3 export",
     description:
-      "Download an audio-only mixdown from the library or the share page.",
+      "Download an audio-only MP3 file from the library or the share page.",
   },
   {
     number: "05",
@@ -53,41 +46,10 @@ const FIVE_STEP_FLOW = [
   },
 ];
 
-const FEATURE_ITEMS = [
-  {
-    step: "Quality",
-    title: "Separate recordings per person",
-    description:
-      "Each person is recorded separately, so one bad mic doesn't ruin the episode.",
-    icon: <Video className="w-4 h-4" />,
-  },
-  {
-    step: "Links",
-    title: "Guest & episode share links",
-    description:
-      "Invite guests by name with no account. Publish finished episodes on links that expire in 7 days — turn one off any time.",
-    icon: <Link2 className="w-4 h-4" />,
-  },
-  {
-    step: "Editing",
-    title: "Keep your original safe",
-    description:
-      "Trim mistakes out of any finished episode without changing your original.",
-    icon: <Scissors className="w-4 h-4" />,
-  },
-  {
-    step: "Transcripts",
-    title: "Timestamped transcripts & notes",
-    description:
-      "Search time-synced transcripts for every recording. Review clean episode notes alongside playback.",
-    icon: <FileText className="w-4 h-4" />,
-  },
-];
-
 const COMPARISON_ROWS = [
   { label: "Separate track per person", vartacast: "Yes", videoCall: "No" },
   { label: "Recording survives bad Wi-Fi", vartacast: "Yes", videoCall: "No" },
-  { label: "Guests need an account", vartacast: "No", videoCall: "Yes" },
+  { label: "Guests can join without an account", vartacast: "Yes", videoCall: "No" },
   { label: "Built-in trim editor", vartacast: "Yes", videoCall: "No" },
   { label: "Transcript and show notes", vartacast: "Yes", videoCall: "No" },
   { label: "MP3 export", vartacast: "Yes", videoCall: "No" },
@@ -288,7 +250,7 @@ function GuestInviteMockVisual() {
         <span className="font-mono text-gray-300">Expires in 7 days</span>
       </div>
       <div className="rounded-xl bg-gray-950/90 border border-white/10 px-3 py-2 text-xs font-mono text-gray-200 truncate">
-        /room/room-8f3k2?invite=signed-token
+        vartacast…/join/••••••••
       </div>
       <div className="space-y-2.5">
         <div className="rounded-xl bg-gray-950/90 border border-white/15 px-3 py-2.5 text-sm text-gray-300">
@@ -336,13 +298,13 @@ function TranscriptVisual() {
           }`}
         >
           <span
-            className={`text-xs font-mono font-semibold shrink-0 mt-0.5 ${
-              row.active ? "text-orange-300" : "text-gray-300"
+            className={`text-sm font-mono font-semibold shrink-0 mt-0.5 ${
+              row.active ? "text-orange-300" : "text-gray-200"
             }`}
           >
             {row.time}
           </span>
-          <span className="text-sm text-gray-100 leading-snug">{row.line}</span>
+          <span className="text-[17px] text-white leading-snug">{row.line}</span>
         </div>
       ))}
     </div>
@@ -434,8 +396,9 @@ const DEEP_DIVES = [
   },
   {
     id: "why-local",
-    title: "Bad Wi-Fi never ruins the take",
-    copy: "Everyone's audio and video save on their own device while you talk, then merge on the server. A dropped call costs you nothing.",
+    title:
+      "A dropped connection doesn't lose the take — audio and video save on each device, then merge on the server.",
+    copy: "Each participant captures media locally while you talk, uploading segments in the background so live call hiccups don't spoil your recording.",
     visual: <LocalChunkPipelineVisual />,
   },
   {
@@ -453,7 +416,7 @@ const DEEP_DIVES = [
   {
     id: "trim-editor",
     title: "Trim mistakes, keep the original",
-    copy: "Set start and end points on the waveform and export a trimmed copy. Your original recording is never touched.",
+    copy: "Set start and end points on the waveform and export a trimmed copy. Your original recording stays separate and untouched.",
     visual: <TrimEditorVisual />,
   },
   {
@@ -514,8 +477,8 @@ export function LandingContentSections({
         </div>
       </section>
 
-      {/* 3. Six Deep-Dive Sections (alternating visual left/right on desktop) */}
-      <section id="deep-dives" aria-label="Feature walkthroughs" className="space-y-12">
+      {/* 2. Six Deep-Dive Feature Sections (#features, alternating visual left/right on desktop) */}
+      <section id="features" aria-label="Feature walkthroughs" className="scroll-mt-20 space-y-12">
         {DEEP_DIVES.map((dive, idx) => {
           const visualFirstOnDesktop = idx % 2 === 0;
           return (
@@ -584,56 +547,11 @@ export function LandingContentSections({
         </div>
       </section>
 
-      {/* 5. Storage & Pricing Trust Cards (kept where they are) */}
-      <section id="trust" aria-labelledby="trust-heading">
-        <h2 id="trust-heading" className="sr-only">
-          Storage and access details
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-          <div className="h-full bg-gray-900/90 border border-white/15 rounded-2xl p-6 flex items-start gap-4">
-            <Database className="w-5 h-5 text-orange-400 mt-1 shrink-0" />
-            <div>
-              <h3 className="text-lg font-semibold text-white">
-                Your recordings, in your library
-              </h3>
-              <p className="text-base text-gray-100 mt-2 leading-relaxed">
-                Finished episodes save to your Recordings Library automatically. Only people you share a link with can open them. Kept until you delete them.
-              </p>
-            </div>
-          </div>
-
-          <div className="h-full bg-gray-900/90 border border-white/15 rounded-2xl p-6 flex items-start gap-4">
-            <UserCheck className="w-5 h-5 text-orange-400 mt-1 shrink-0" />
-            <div>
-              <h3 className="text-lg font-semibold text-white">
-                Free — host account only
-              </h3>
-              <p className="text-base text-gray-100 mt-2 leading-relaxed">
-                Free. No paid plans, no card. Hosts sign in with Google; guests never need an account.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 6. What You Get Grid (kept) */}
-      <section id="features" aria-labelledby="features-heading" className="scroll-mt-20">
-        <div className="max-w-2xl mb-5">
-          <span className="text-sm font-bold uppercase tracking-wider text-orange-400">
-            WHAT YOU GET
-          </span>
-          <h2 id="features-heading" className="text-2xl md:text-3xl font-bold text-white mt-1">
-            Built for clean remote episodes
-          </h2>
-        </div>
-        <HoverEffect items={FEATURE_ITEMS} layoutId="featuresHover" className="md:grid-cols-2" />
-      </section>
-
-      {/* 7. Bigger FAQ ("Good to know", exact 7 questions) */}
+      {/* 4. FAQ ("Frequently asked questions", exact 7 questions) */}
       <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20">
         <div className="max-w-2xl mb-5">
           <h2 id="faq-heading" className="text-2xl md:text-3xl font-bold text-white">
-            Good to know
+            Frequently asked questions
           </h2>
         </div>
 
@@ -703,7 +621,7 @@ export function LandingContentSections({
             </p>
           </div>
 
-          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-6">
+          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-5 sm:gap-6">
             <a
               href="#hero"
               onClick={(e) => {
@@ -729,6 +647,18 @@ export function LandingContentSections({
               className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
             >
               Recordings Library
+            </Link>
+            <Link
+              href="/privacy"
+              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
+            >
+              Privacy
+            </Link>
+            <Link
+              href="/terms"
+              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
+            >
+              Terms
             </Link>
           </nav>
         </div>

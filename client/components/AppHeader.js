@@ -139,35 +139,49 @@ export default function AppHeader() {
             {isLandingRoute ? (
               <>
                 {sessionUser ? (
-                  <HeaderProfile lightSurface={useLightScrolledSurface} />
+                  <>
+                    <HeaderProfile lightSurface={useLightScrolledSurface} />
+                    <Link
+                      href="/recordings"
+                      className={`min-h-[40px] sm:min-h-[44px] inline-flex items-center px-3.5 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all ${
+                        useLightScrolledSurface
+                          ? "bg-orange-500 hover:bg-orange-600 text-white border border-orange-500 shadow-sm"
+                          : "bg-transparent hover:bg-white/15 text-white border border-white/85"
+                      }`}
+                    >
+                      Open Library
+                    </Link>
+                  </>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      window.dispatchEvent(new Event("vartacast-trigger-google-signin"));
-                    }}
-                    className={`min-h-[44px] px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
-                      useLightScrolledSurface
-                        ? "text-gray-900 hover:text-orange-600"
-                        : "text-white hover:text-orange-200"
-                    }`}
-                  >
-                    Login
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.dispatchEvent(new Event("vartacast-trigger-google-signin"));
+                      }}
+                      className={`min-h-[44px] px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
+                        useLightScrolledSurface
+                          ? "text-gray-900 hover:text-orange-600"
+                          : "text-white hover:text-orange-200"
+                      }`}
+                    >
+                      Login
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.dispatchEvent(new Event("vartacast-header-start-cta"));
+                      }}
+                      className={`min-h-[40px] sm:min-h-[44px] px-3.5 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all ${
+                        useLightScrolledSurface
+                          ? "bg-orange-500 hover:bg-orange-600 text-white border border-orange-500 shadow-sm"
+                          : "bg-transparent hover:bg-white/15 text-white border border-white/85"
+                      }`}
+                    >
+                      Start for Free
+                    </button>
+                  </>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.dispatchEvent(new Event("vartacast-header-start-cta"));
-                  }}
-                  className={`min-h-[40px] sm:min-h-[44px] px-3.5 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all ${
-                    useLightScrolledSurface
-                      ? "bg-orange-500 hover:bg-orange-600 text-white border border-orange-500 shadow-sm"
-                      : "bg-transparent hover:bg-white/15 text-white border border-white/85"
-                  }`}
-                >
-                  Start for Free
-                </button>
               </>
             ) : (
               <HeaderProfile />

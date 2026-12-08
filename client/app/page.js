@@ -333,9 +333,9 @@ export default function Home() {
       <section
         id="hero"
         aria-labelledby="hero-heading"
-        className="relative -mt-16 pt-28 sm:pt-32 pb-16 min-h-[110vh] flex flex-col items-center justify-center overflow-hidden"
+        className="relative -mt-16 pt-20 sm:pt-24 pb-8 min-h-screen flex flex-col items-center justify-start overflow-hidden"
       >
-        {/* Full-bleed Studio Photograph Backdrop */}
+        {/* Full-bleed Studio Photograph Backdrop cropped down/left so ON AIR clears headline */}
         <Image
           src="/hero-bg.jpg"
           alt="Podcast studio hosts at boom microphones beneath an orange light arch"
@@ -343,9 +343,9 @@ export default function Home() {
           priority
           unoptimized
           sizes="100vw"
-          className="object-cover object-[center_42%]"
+          className="object-cover object-[20%_82%]"
         />
-        {/* Subtle top hint + bottom edge fade into bg-gray-950 so photo reads clearly */}
+        {/* Subtle top edge hint + smooth bottom fade into bg-gray-950 */}
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
@@ -362,42 +362,45 @@ export default function Home() {
           transition={{ duration: 0.25, ease: "easeOut" }}
           className="relative z-10 w-full max-w-4xl mx-auto px-6 flex flex-col items-center text-center"
         >
-          <h1
-            id="hero-heading"
-            className="text-4xl sm:text-5xl lg:text-[64px] font-semibold tracking-tight leading-[1.06] text-white text-center drop-shadow-sm"
-          >
-            Capture cinematic quality
-            <br />
-            <span className="text-orange-400">remote podcasts</span>
-          </h1>
+          {/* Localized centred dark scrim behind headline + subhead only */}
+          <div className="px-6 py-4 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(3,7,18,0.78)_0%,rgba(3,7,18,0.45)_62%,transparent_100%)]">
+            <h1
+              id="hero-heading"
+              className="text-3xl sm:text-5xl lg:text-[56px] font-semibold tracking-tight leading-[1.06] text-white text-center drop-shadow-sm"
+            >
+              Record each person
+              <br />
+              <span className="text-orange-400">separately, in 1080p</span>
+            </h1>
 
-          <p className="text-lg sm:text-xl font-normal text-white max-w-xl mx-auto mt-5 leading-relaxed text-center">
-            Host conversations where each person is recorded separately, guests join with one link, and mistakes trim cleanly.
-          </p>
+            <p className="text-base sm:text-lg font-normal text-white max-w-xl mx-auto mt-3 leading-relaxed text-center">
+              Host conversations where each person is recorded separately, guests join with one link, and mistakes trim cleanly.
+            </p>
+          </div>
 
-          {/* Two centred rows of charcoal semi-transparent chips (labels only) */}
-          <div id="use-cases" className="mt-6 flex flex-col items-center gap-2.5">
-            <div className="flex flex-wrap justify-center gap-2.5">
-              <span className="px-4 py-1.5 rounded-full bg-gray-900/75 backdrop-blur-md border border-white/20 text-sm font-medium text-white">
+          {/* Two centred rows of flat text use-case tags (labels only) */}
+          <div id="use-cases" className="mt-3 flex flex-col items-center gap-1.5">
+            <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
+              <span className="text-sm font-medium text-white/95">
                 Podcasts
               </span>
-              <span className="px-4 py-1.5 rounded-full bg-gray-900/75 backdrop-blur-md border border-white/20 text-sm font-medium text-white">
+              <span className="text-sm font-medium text-white/95">
                 Interviews
               </span>
             </div>
-            <div className="flex flex-wrap justify-center gap-2.5">
-              <span className="px-4 py-1.5 rounded-full bg-gray-900/75 backdrop-blur-md border border-white/20 text-sm font-medium text-white">
+            <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
+              <span className="text-sm font-medium text-white/95">
                 Remote recordings
               </span>
-              <span className="px-4 py-1.5 rounded-full bg-gray-900/75 backdrop-blur-md border border-white/20 text-sm font-medium text-white">
+              <span className="text-sm font-medium text-white/95">
                 Class projects
               </span>
             </div>
           </div>
 
           {/* Centred Hero Action Card */}
-          <div className="w-full max-w-[640px] mx-auto mt-8 text-left">
-            <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-6 sm:p-8 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
+          <div className="w-full max-w-[640px] mx-auto mt-4 text-left">
+            <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-5 sm:p-6 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
             <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
             <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-indigo-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
 
@@ -406,7 +409,7 @@ export default function Home() {
               <div
                 role="tablist"
                 aria-label="Choose how you are entering"
-                className="grid grid-cols-2 p-1 mb-5 rounded-xl bg-gray-950/85 border border-white/15"
+                className="grid grid-cols-2 p-1 mb-4 rounded-xl bg-gray-950/85 border border-white/15"
               >
                 <button
                   type="button"
@@ -503,15 +506,15 @@ export default function Home() {
                     </Button>
 
                     <p className="text-xs text-gray-200 leading-relaxed">
-                      No invite link? Ask your host to resend it — Join by ID is for hosts returning to a room.
+                      No invite link? Ask your host to resend it — Join by ID (host) is for hosts returning to a room.
                     </p>
                   </form>
                 </div>
               ) : !isLoggedIn ? (
-                <div className="flex flex-col items-center justify-center py-2 space-y-4">
+                <div className="flex flex-col items-center justify-center py-1 space-y-3">
                   <div className="text-center">
-                    <h2 className="text-xl font-bold text-white">Welcome to VartaCast</h2>
-                    <p className="text-gray-200 text-sm mt-1">
+                    <h2 className="text-lg font-bold text-white">Welcome to VartaCast</h2>
+                    <p className="text-gray-200 text-sm mt-0.5">
                       Sign in to start recording your next remote podcast.
                     </p>
                   </div>
@@ -556,7 +559,7 @@ export default function Home() {
                 </div>
               ) : (
                 <div>
-                  <h2 className="text-xl font-bold text-white mb-4">
+                  <h2 className="text-lg font-bold text-white mb-3">
                     Start a Recording Session
                   </h2>
 
@@ -565,7 +568,7 @@ export default function Home() {
                       type="button"
                       role="tab"
                       aria-selected={isCreating}
-                      className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${
+                      className={`flex-1 min-h-[44px] py-2 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${
                         isCreating
                           ? "border-b-2 border-orange-500 text-white"
                           : "text-gray-300 hover:text-white"
@@ -581,7 +584,7 @@ export default function Home() {
                       type="button"
                       role="tab"
                       aria-selected={!isCreating}
-                      className={`flex-1 min-h-[44px] py-2.5 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${
+                      className={`flex-1 min-h-[44px] py-2 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${
                         !isCreating
                           ? "border-b-2 border-orange-500 text-white"
                           : "text-gray-300 hover:text-white"
@@ -591,20 +594,20 @@ export default function Home() {
                         setError("");
                       }}
                     >
-                      Join by ID
+                      Join by ID (host)
                     </button>
                   </div>
 
                   <p
                     id="studio-tab-helper"
-                    className="text-sm text-gray-200 mt-3 mb-5"
+                    className="text-sm text-gray-200 mt-2.5 mb-3.5"
                   >
                     {isCreating
                       ? "New room, new link to share."
                       : "Paste the ID from your invite, e.g. room-8f3k2."}
                   </p>
 
-                  <form onSubmit={handleSubmit} className="space-y-4">
+                  <form onSubmit={handleSubmit} className="space-y-3">
                     {!isCreating && (
                       <div>
                         <label
