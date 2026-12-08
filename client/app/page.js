@@ -1,14 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import GoogleSignInButton from "../components/GoogleSignInButton";
 import { API_URL, apiFetch, getSessionUser, getSessionToken, saveSession, clearSession } from "../utils/auth";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Spotlight } from "@/components/aceternity/spotlight";
-import { TextGenerateEffect } from "@/components/aceternity/text-generate-effect";
-import { HeroProductStill, LandingContentSections } from "../components/LandingSections";
+import { LandingContentSections } from "../components/LandingSections";
 
 const RECENT_STUDIOS_KEY = "vartacast_recent_studios";
 
@@ -314,68 +313,91 @@ export default function Home() {
     router.push(`/room/${finalRoomId}`);
   };
 
+  const headerStartHandlerRef = useRef(null);
+  headerStartHandlerRef.current = handleFinalCtaClick;
+
   useEffect(() => {
     const onHeaderSignIn = () => triggerSignedOutGooglePrompt();
+    const onHeaderStartCta = () => headerStartHandlerRef.current?.();
     window.addEventListener("vartacast-trigger-google-signin", onHeaderSignIn);
-    return () => window.removeEventListener("vartacast-trigger-google-signin", onHeaderSignIn);
+    window.addEventListener("vartacast-header-start-cta", onHeaderStartCta);
+    return () => {
+      window.removeEventListener("vartacast-trigger-google-signin", onHeaderSignIn);
+      window.removeEventListener("vartacast-header-start-cta", onHeaderStartCta);
+    };
   }, []);
 
   return (
-    <div className="relative flex-1 flex flex-col justify-between overflow-x-hidden">
-      {/* Studio Backdrop + Aceternity Spotlights */}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-gray-950">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(249,115,22,0.14),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(99,102,241,0.14),_transparent_55%)]" />
-        <Spotlight className="-top-40 left-0 md:left-40 md:-top-24" fill="#f97316" />
-        <Spotlight className="top-12 left-1/2 hidden md:block" fill="#6366f1" />
-      </div>
-
-      {/* Main Content Container */}
+    <div className="relative flex-1 flex flex-col justify-between bg-gray-950 overflow-x-hidden">
+      {/* Full-bleed Riverside-style Hero overlapping the fixed transparent header */}
       <section
         id="hero"
         aria-labelledby="hero-heading"
-        className="relative z-10 w-full max-w-6xl mx-auto px-6 py-8 md:py-12 flex flex-col md:flex-row items-center justify-between gap-10"
+        className="relative -mt-16 pt-28 sm:pt-32 pb-16 min-h-[110vh] flex flex-col items-center justify-center overflow-hidden"
       >
-        {/* Left Side: Hero Branding */}
+        {/* Full-bleed Studio Photograph Backdrop */}
+        <Image
+          src="/hero-bg.jpg"
+          alt="Podcast studio hosts at boom microphones beneath an orange light arch"
+          fill
+          priority
+          unoptimized
+          sizes="100vw"
+          className="object-cover object-[center_42%]"
+        />
+        {/* Subtle top hint + bottom edge fade into bg-gray-950 so photo reads clearly */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              "linear-gradient(to bottom, rgba(3,7,18,0.28) 0%, rgba(3,7,18,0.06) 45%, rgba(3,7,18,0.5) 82%, #030712 100%)",
+          }}
+        />
+
+        {/* Centred Single Column Hero Content */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
-          className="text-center md:text-left w-full md:w-[52%]"
+          className="relative z-10 w-full max-w-4xl mx-auto px-6 flex flex-col items-center text-center"
         >
-          <div className="mb-4 flex justify-center md:justify-start">
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-sm font-semibold tracking-wide text-gray-100"
-            >
-              <span className="w-2 h-2 rounded-full bg-orange-400" />
-              VartaCast Studio
-            </motion.div>
-          </div>
-
           <h1
             id="hero-heading"
-            className="text-[clamp(38px,4.4vw,60px)] font-extrabold mb-5 tracking-tight leading-[1.08] text-white"
+            className="text-4xl sm:text-5xl lg:text-[64px] font-semibold tracking-tight leading-[1.06] text-white text-center drop-shadow-sm"
           >
-            Capture cinematic quality{" "}
+            Capture cinematic quality
+            <br />
             <span className="text-orange-400">remote podcasts</span>
           </h1>
 
-          <TextGenerateEffect
-            words="Host conversations where each person is recorded separately, guests join with one link, and mistakes trim cleanly."
-            className="text-lg md:text-xl text-gray-100 max-w-xl mx-auto md:mx-0 leading-relaxed"
-          />
-        </motion.div>
+          <p className="text-lg sm:text-xl font-normal text-white max-w-xl mx-auto mt-5 leading-relaxed text-center">
+            Host conversations where each person is recorded separately, guests join with one link, and mistakes trim cleanly.
+          </p>
 
-        {/* Right Side: Action Card + Product Still under/behind it */}
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.06, ease: "easeOut" }}
-          className="w-full md:w-[45%] flex flex-col items-center md:items-stretch"
-        >
-          <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-6 sm:p-7 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
+          {/* Two centred rows of charcoal semi-transparent chips (labels only) */}
+          <div id="use-cases" className="mt-6 flex flex-col items-center gap-2.5">
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <span className="px-4 py-1.5 rounded-full bg-gray-900/75 backdrop-blur-md border border-white/20 text-sm font-medium text-white">
+                Podcasts
+              </span>
+              <span className="px-4 py-1.5 rounded-full bg-gray-900/75 backdrop-blur-md border border-white/20 text-sm font-medium text-white">
+                Interviews
+              </span>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <span className="px-4 py-1.5 rounded-full bg-gray-900/75 backdrop-blur-md border border-white/20 text-sm font-medium text-white">
+                Remote recordings
+              </span>
+              <span className="px-4 py-1.5 rounded-full bg-gray-900/75 backdrop-blur-md border border-white/20 text-sm font-medium text-white">
+                Class projects
+              </span>
+            </div>
+          </div>
+
+          {/* Centred Hero Action Card */}
+          <div className="w-full max-w-[640px] mx-auto mt-8 text-left">
+            <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-6 sm:p-8 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
             <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
             <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-indigo-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
 
@@ -631,10 +653,8 @@ export default function Home() {
                 </div>
               )}
             </div>
+            </div>
           </div>
-
-          {/* Product still sitting directly under/behind the hero card */}
-          <HeroProductStill />
         </motion.div>
       </section>
 

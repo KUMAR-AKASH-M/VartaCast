@@ -20,13 +20,6 @@ import {
   Minus,
 } from "lucide-react";
 
-const USE_CASE_CHIPS = [
-  "Podcasts",
-  "Interviews",
-  "Remote recordings",
-  "Class projects",
-];
-
 const FIVE_STEP_FLOW = [
   {
     number: "01",
@@ -161,7 +154,7 @@ export function HeroProductStill() {
   return (
     <div
       aria-label="Studio workspace illustration showing two isolated video tracks and shared timeline"
-      className="w-full mt-4 pt-4 pb-4 px-4 sm:px-5 rounded-3xl bg-gray-900/80 border border-white/15 backdrop-blur-md shadow-[0_18px_50px_rgba(0,0,0,0.45)] space-y-3"
+      className="w-full p-4 sm:p-5 rounded-3xl bg-gray-900/90 border border-white/15 backdrop-blur-md shadow-[0_18px_50px_rgba(0,0,0,0.45)] space-y-3"
     >
       {/* Two labelled video tiles */}
       <div className="grid grid-cols-2 gap-3">
@@ -230,42 +223,6 @@ export function HeroProductStill() {
               <path d={GUEST_WAVE_SOLID} fill="#818cf8" fillOpacity="0.85" />
             </svg>
           </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function DualTracksWaveformVisual() {
-  return (
-    <div
-      aria-hidden="true"
-      className="bg-gray-900/90 border border-white/15 rounded-2xl p-5 space-y-3 shadow-xl"
-    >
-      <div className="flex items-center justify-between text-xs font-mono text-gray-300 border-b border-white/10 pb-2">
-        <span>00:00</span>
-        <span className="text-orange-300 font-semibold">01:30</span>
-        <span>03:00</span>
-      </div>
-      <div className="relative space-y-3 py-1">
-        <div className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-orange-400 pointer-events-none z-10" />
-        <div className="bg-gray-950/90 border border-white/10 rounded-xl px-3 py-2.5 space-y-1.5">
-          <div className="flex items-center justify-between text-xs font-mono">
-            <span className="text-orange-300 font-semibold">Track 1 — Host</span>
-            <span className="text-gray-300">1080p</span>
-          </div>
-          <svg viewBox="0 0 224 24" className="w-full h-6" preserveAspectRatio="none">
-            <path d={YOU_WAVE_SOLID} fill="#fb923c" fillOpacity="0.88" />
-          </svg>
-        </div>
-        <div className="bg-gray-950/90 border border-white/10 rounded-xl px-3 py-2.5 space-y-1.5">
-          <div className="flex items-center justify-between text-xs font-mono">
-            <span className="text-indigo-300 font-semibold">Track 2 — Guest</span>
-            <span className="text-gray-300">1080p</span>
-          </div>
-          <svg viewBox="0 0 224 24" className="w-full h-6" preserveAspectRatio="none">
-            <path d={GUEST_WAVE_SOLID} fill="#818cf8" fillOpacity="0.88" />
-          </svg>
         </div>
       </div>
     </div>
@@ -473,7 +430,7 @@ const DEEP_DIVES = [
     id: "separate-tracks",
     title: "Each person, recorded separately",
     copy: "One bad mic doesn't ruin the episode. Every guest gets their own 1080p video and audio track.",
-    visual: <DualTracksWaveformVisual />,
+    visual: <HeroProductStill />,
   },
   {
     id: "why-local",
@@ -526,23 +483,10 @@ export function LandingContentSections({
   };
 
   return (
-    <div className="relative z-10 w-full max-w-6xl mx-auto px-6 space-y-14 pb-12">
-      {/* 1. Use-Case Chips (plain non-clickable labels) */}
-      <section id="use-cases" aria-label="Built for">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
-          {USE_CASE_CHIPS.map((chip) => (
-            <span
-              key={chip}
-              className="px-4 py-2 rounded-full bg-gray-900/90 border border-white/15 text-sm font-medium text-gray-100 text-center"
-            >
-              {chip}
-            </span>
-          ))}
-        </div>
-      </section>
-
-      {/* 2. Five-Step Flow */}
-      <section id="five-step-flow" aria-labelledby="five-step-heading">
+    <div className="w-full bg-gray-950">
+      <div className="relative z-10 w-full max-w-6xl mx-auto px-6 pt-12 space-y-14 pb-12">
+        {/* 1. Five-Step Flow (#how-it-works) */}
+        <section id="how-it-works" aria-labelledby="five-step-heading" className="scroll-mt-20">
         <div className="max-w-3xl mb-6">
           <span className="text-sm font-bold uppercase tracking-wider text-orange-400">
             WORKFLOW
@@ -592,8 +536,8 @@ export function LandingContentSections({
         })}
       </section>
 
-      {/* 4. Why VartaCast Comparison Table */}
-      <section id="comparison" aria-labelledby="comparison-heading">
+      {/* 3. Why VartaCast Comparison Table (#why-vartacast) */}
+      <section id="why-vartacast" aria-labelledby="comparison-heading" className="scroll-mt-20">
         <div className="max-w-2xl mb-6">
           <h2 id="comparison-heading" className="text-2xl md:text-3xl font-bold text-white">
             Why VartaCast, not a video call
@@ -673,7 +617,7 @@ export function LandingContentSections({
       </section>
 
       {/* 6. What You Get Grid (kept) */}
-      <section id="features" aria-labelledby="features-heading">
+      <section id="features" aria-labelledby="features-heading" className="scroll-mt-20">
         <div className="max-w-2xl mb-5">
           <span className="text-sm font-bold uppercase tracking-wider text-orange-400">
             WHAT YOU GET
@@ -686,7 +630,7 @@ export function LandingContentSections({
       </section>
 
       {/* 7. Bigger FAQ ("Good to know", exact 7 questions) */}
-      <section id="faq" aria-labelledby="faq-heading">
+      <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20">
         <div className="max-w-2xl mb-5">
           <h2 id="faq-heading" className="text-2xl md:text-3xl font-bold text-white">
             Good to know
@@ -789,6 +733,7 @@ export function LandingContentSections({
           </nav>
         </div>
       </footer>
+      </div>
     </div>
   );
 }

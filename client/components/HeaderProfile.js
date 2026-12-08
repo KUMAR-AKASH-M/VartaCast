@@ -17,7 +17,7 @@ import {
 /**
  * Single account menu in the top header built on shadcn DropdownMenu + Avatar.
  */
-export default function HeaderProfile() {
+export default function HeaderProfile({ lightSurface = false }) {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState(null);
@@ -47,7 +47,11 @@ export default function HeaderProfile() {
         <button
           type="button"
           aria-label="Account menu"
-          className="flex items-center space-x-2.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500"
+          className={`flex items-center space-x-2.5 px-2.5 py-1.5 rounded-xl border transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 ${
+            lightSurface
+              ? "bg-gray-100 hover:bg-gray-200 border-gray-300"
+              : "bg-white/10 hover:bg-white/15 border-white/20"
+          }`}
         >
           <Avatar className="h-7 w-7 border-2 border-orange-500">
             {user.picture && (
@@ -57,8 +61,19 @@ export default function HeaderProfile() {
               {(user.name || '?')[0].toUpperCase()}
             </AvatarFallback>
           </Avatar>
-          <span className="hidden sm:block text-sm font-medium text-gray-200 max-w-[160px] truncate">{user.name}</span>
-          <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <span
+            className={`hidden sm:block text-sm font-medium max-w-[160px] truncate ${
+              lightSurface ? "text-gray-900" : "text-white"
+            }`}
+          >
+            {user.name}
+          </span>
+          <svg
+            className={`w-4 h-4 ${lightSurface ? "text-gray-600" : "text-gray-200"}`}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
           </svg>
         </button>
