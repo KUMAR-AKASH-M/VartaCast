@@ -167,6 +167,33 @@ async function verifyGoogleIdToken(idToken) {
   };
 }
 
+async function verifyGoogleAccessToken(accessToken) {
+  const client = getGoogleClient();
+  if (!client) {
+    throw new Error('Google sign-in is not configured');
+  }
+  const tokenInfo = await client.getTokenInfo(accessToken);
+  if (!tokenInfo || !tokenInfo.sub || tokenInfo.aud !== process.env.GOOGLE_CLIENT_ID) {
+    throw new Error('Invalid Google access token');
+  }
+  const userinfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  if (!userinfoRes.ok) {
+    throw new Error('Failed to fetch Google user profile');
+  }
+  const payload = await userinfoRes.json();
+  if (!payload || payload.sub !== tokenInfo.sub) {
+    throw new Error('Google profile subject mismatch');
+  }
+  return {
+    id: payload.sub,
+    email: payload.email || tokenInfo.email || '',
+    name: payload.name || payload.email || tokenInfo.email || 'Anonymous',
+    picture: payload.picture || ''
+  };
+}
+
 // Share links and guest invite links expire SHARE_LINK_TTL_DAYS after minting
 // (7 days, matching the session JWT). One constant controls both lifetimes.
 const SHARE_LINK_TTL_DAYS = 7;
@@ -300,9 +327,9 @@ function requireAuth(req, res, next) {
 // Public. Upserts the user by Google id and returns { token, user }.
 async function handleGoogleAuth(req, res) {
   try {
-    const { idToken } = req.body || {};
-    if (!idToken || typeof idToken !== 'string') {
-      return res.status(400).json({ success: false, message: 'Google ID token is required' });
+    const { idToken, accessToken } = req.body || {};
+    if ((!idToken || typeof idToken !== 'string') && (!accessToken || typeof accessToken !== 'string')) {
+      return res.status(400).json({ success: false, message: 'Google token is required' });
     }
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.JWT_SECRET) {
       return authNotConfigured(res);
@@ -315,9 +342,11 @@ async function handleGoogleAuth(req, res) {
     }
     let profile;
     try {
-      profile = await verifyGoogleIdToken(idToken);
+      profile = idToken
+        ? await verifyGoogleIdToken(idToken)
+        : await verifyGoogleAccessToken(accessToken);
     } catch (err) {
-      console.error('Google ID token verification failed:', err.message);
+      console.error('Google token verification failed:', err.message);
       return res.status(401).json({ success: false, message: 'Google sign-in failed — invalid token' });
     }
     const user = await User.findOneAndUpdate(

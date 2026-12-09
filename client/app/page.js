@@ -31,6 +31,7 @@ export default function Home() {
   const isLoggedIn = !!sessionUser;
   const createStudioAfterSignInRef = useRef(false);
   const credentialHandlerRef = useRef(null);
+  const tokenClientRef = useRef(null);
 
   useEffect(() => {
     // Parse invite link params safely on client without opting static / out of prerender.
@@ -99,14 +100,16 @@ export default function Home() {
     }
   };
 
-  const handleGoogleCredential = async (idToken) => {
+  const handleGoogleCredential = async (authPayload) => {
     setIsLoggingIn(true);
     setAuthError("");
+    const bodyPayload =
+      typeof authPayload === "string" ? { idToken: authPayload } : authPayload;
     try {
       const response = await fetch(`${API_URL}/api/auth/google`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await response.json();
       if (!response.ok || !data.success) {
@@ -295,30 +298,44 @@ export default function Home() {
 
   credentialHandlerRef.current = handleGoogleCredential;
 
+  const initGoogleTokenClient = () => {
+    if (typeof window === "undefined" || !window.google?.accounts?.oauth2?.initTokenClient) {
+      return null;
+    }
+    return window.google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: "openid email profile",
+      callback: (response) => {
+        if (response?.access_token) {
+          credentialHandlerRef.current?.({ accessToken: response.access_token });
+        } else if (response?.error) {
+          setAuthError("Google sign-in failed. Please try again.");
+        }
+      },
+      error_callback: (err) => {
+        if (err?.type === "popup_failed_to_open") {
+          setAuthError("Google sign-in popup was blocked. Allow popups for this site and try again.");
+        }
+      },
+    });
+  };
+
   useEffect(() => {
     if (isLoggedIn || !GOOGLE_CLIENT_ID || typeof window === "undefined") return;
     let cancelled = false;
 
     const initGis = () => {
-      if (cancelled || !window.google?.accounts?.id) return;
+      if (cancelled) return;
       try {
-        window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          callback: (response) => {
-            if (response?.credential) {
-              credentialHandlerRef.current?.(response.credential);
-            } else {
-              setAuthError("Google sign-in returned no credential.");
-            }
-          },
-          auto_select: false,
-        });
+        if (window.google?.accounts?.oauth2?.initTokenClient) {
+          tokenClientRef.current = initGoogleTokenClient();
+        }
       } catch (err) {
         setAuthError("Google sign-in failed to start. Try again.");
       }
     };
 
-    if (window.google?.accounts?.id) {
+    if (window.google?.accounts?.oauth2) {
       initGis();
       return () => { cancelled = true; };
     }
@@ -352,12 +369,12 @@ export default function Home() {
       setAuthError("Google sign-in is not configured yet.");
       return;
     }
-    if (typeof window !== "undefined" && window.google?.accounts?.id?.prompt) {
-      window.google.accounts.id.prompt((notification) => {
-        if (notification?.isNotDisplayed?.()) {
-          setAuthError("Google sign-in popup was blocked or suppressed by the browser.");
-        }
-      });
+    if (!tokenClientRef.current) {
+      tokenClientRef.current = initGoogleTokenClient();
+    }
+    if (tokenClientRef.current?.requestAccessToken) {
+      // Called synchronously inside the user click handler so Chrome allows the popup
+      tokenClientRef.current.requestAccessToken({ prompt: "select_account" });
       return;
     }
     setAuthError("Google sign-in is still loading. Try again in a moment.");
@@ -467,51 +484,47 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Centred Hero Action Card */}
-          <div className="w-full max-w-[640px] mx-auto mt-3 sm:mt-4 text-left">
+          {/* Centred Hero Action Card (~768px max-width) */}
+          <div className="w-full max-w-3xl mx-auto mt-3 sm:mt-4 text-left">
             <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-4 sm:p-6 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
             <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
             <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-indigo-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
 
             <div className="relative z-10">
-              {/* Two-path segmented control inside the card header */}
+              {/* Two-path segmented control inside the card header using shadcn/ui Button */}
               <div
                 role="tablist"
                 aria-label="Choose how you are entering"
-                className="grid grid-cols-2 p-1 mb-4 rounded-xl bg-gray-950/85 border border-white/15"
+                className="grid grid-cols-2 gap-1 p-1 mb-4 rounded-xl bg-gray-950/85 border border-white/15"
               >
-                <button
+                <Button
                   type="button"
                   role="tab"
+                  size="lg"
+                  variant={pathMode === "host" ? "primary" : "ghost"}
                   aria-selected={pathMode === "host"}
                   onClick={() => {
                     setPathMode("host");
                     setGuestError("");
                   }}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
-                    pathMode === "host"
-                      ? "bg-orange-500 text-white shadow-sm"
-                      : "text-gray-200 hover:text-white"
-                  }`}
+                  className="w-full min-h-[44px] font-semibold"
                 >
                   I&apos;m hosting
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   role="tab"
+                  size="lg"
+                  variant={pathMode === "guest" ? "primary" : "ghost"}
                   aria-selected={pathMode === "guest"}
                   onClick={() => {
                     setPathMode("guest");
                     setError("");
                   }}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors ${
-                    pathMode === "guest"
-                      ? "bg-orange-500 text-white shadow-sm"
-                      : "text-gray-200 hover:text-white"
-                  }`}
+                  className="w-full min-h-[44px] font-semibold"
                 >
                   I&apos;m a guest
-                </button>
+                </Button>
               </div>
 
               {pathMode === "guest" ? (
@@ -594,7 +607,7 @@ export default function Home() {
                     size="lg"
                     onClick={() => triggerSignedOutGooglePrompt(true)}
                     disabled={isLoggingIn || isRestoring}
-                    className="w-full min-h-[44px] font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
+                    className="w-full min-h-[44px] font-bold"
                   >
                     {isRestoring
                       ? "Checking sign-in…"
