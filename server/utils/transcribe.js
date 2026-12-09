@@ -54,11 +54,8 @@ async function generateTranscript(audioPath, totalDuration = 60000) {
       response_format: 'verbose_json', // Gets timestamps
       timestamp_granularities: ['segment']
     });
-    
-    // Clean up the audio file to save space
-    if (fs.existsSync(audioPath)) {
-      fs.unlinkSync(audioPath);
-    }
+
+    // Source/mixdown audio is cached and kept on disk; never delete it after transcription.
 
     // Map whisper segments to our transcript format
     if (response.segments) {

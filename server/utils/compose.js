@@ -1,195 +1,291 @@
-const ffmpeg = require('fluent-ffmpeg');
 const path = require('path');
 const fs = require('fs');
+const { execFile } = require('child_process');
+const util = require('util');
+const execFilePromise = util.promisify(execFile);
 const Recording = require('../models/Recording');
 const Room = require('../models/Room');
 
 const uploadsDir = path.join(__dirname, '..', 'uploads');
+const MAX_COMPOSE_PARTICIPANTS = 10;
+
+function sanitizePathSegment(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+function isInsideUploads(targetPath) {
+  const resolvedBase = path.resolve(uploadsDir);
+  const resolvedTarget = path.resolve(targetPath);
+  return resolvedTarget.startsWith(resolvedBase + path.sep) || resolvedTarget === resolvedBase;
+}
 
 /**
- * Concatenates individual chunks of a single recording into one file
+ * Inspect a media file for video/audio streams and duration via ffprobe (execFile array).
+ * @param {string} filePath
+ * @returns {Promise<{hasVideo: boolean, hasAudio: boolean, durationSec: number}>}
+ */
+async function probeMediaStreams(filePath) {
+  const { stdout } = await execFilePromise('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'stream=codec_type:format=duration',
+    '-of', 'json',
+    filePath
+  ]);
+  const parsed = JSON.parse(stdout || '{}');
+  const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
+  const hasVideo = streams.some(s => s && s.codec_type === 'video');
+  const hasAudio = streams.some(s => s && s.codec_type === 'audio');
+  const rawDur = parseFloat(parsed?.format?.duration);
+  const durationSec = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 1;
+  return { hasVideo, hasAudio, durationSec };
+}
+
+/**
+ * Concatenates individual chunks of a single recording into one file using ffmpeg execFile.
+ * Never falls back to raw byte concatenation: on failure, isMerged remains false and an error is thrown.
  * @param {string} roomId
  * @param {string} recordingId
  * @returns {Promise<string>} Path to the merged file
  */
 async function mergeChunks(roomId, recordingId) {
+  const safeRoomId = sanitizePathSegment(roomId) || 'default';
+  const safeRecordingId = sanitizePathSegment(recordingId);
+  if (!safeRecordingId) {
+    throw new Error('Invalid recording ID for merge');
+  }
+
+  const recording = await Recording.findOne({ _id: recordingId, roomId });
+  if (!recording) {
+    throw new Error('Recording not found');
+  }
+  if (!recording.chunks || recording.chunks.length === 0) {
+    throw new Error('No chunks found for recording');
+  }
+
+  const sortedChunks = [...recording.chunks].sort((a, b) => a.chunkIndex - b.chunkIndex);
+  const roomDir = path.join(uploadsDir, safeRoomId);
+  if (!isInsideUploads(roomDir)) {
+    throw new Error('Invalid room upload directory');
+  }
+  if (!fs.existsSync(roomDir)) {
+    fs.mkdirSync(roomDir, { recursive: true });
+  }
+
+  const concatFilePath = path.join(roomDir, `${safeRecordingId}_concat.txt`);
+  const outputFilePath = path.join(roomDir, `${safeRecordingId}_merged.webm`);
+  if (!isInsideUploads(concatFilePath) || !isInsideUploads(outputFilePath)) {
+    throw new Error('Invalid merge output path');
+  }
+
+  const missingChunks = [];
+  const concatLines = [];
+  for (const chunk of sortedChunks) {
+    const safeChunkName = path.basename(String(chunk.fileName || '')).replace(/[^a-zA-Z0-9_.-]/g, '');
+    if (!safeChunkName) {
+      missingChunks.push(`chunk-${chunk.chunkIndex}`);
+      continue;
+    }
+    const chunkDiskPath = path.join(roomDir, safeChunkName);
+    if (!isInsideUploads(chunkDiskPath) || !fs.existsSync(chunkDiskPath)) {
+      missingChunks.push(safeChunkName);
+      continue;
+    }
+    const escapedName = safeChunkName.replace(/'/g, "'\\''");
+    concatLines.push(`file '${escapedName}'`);
+  }
+
+  if (concatLines.length === 0 || missingChunks.length > 0) {
+    recording.isMerged = false;
+    recording.mergedFilePath = undefined;
+    await recording.save();
+    throw new Error(`Missing recording chunk files for merge: ${missingChunks.join(', ') || 'none found'}`);
+  }
+
+  fs.writeFileSync(concatFilePath, `${concatLines.join('\n')}\n`);
+
+  console.log(`Starting merge for recording ${recordingId}...`);
   try {
-    const recording = await Recording.findOne({ _id: recordingId, roomId });
-    
-    if (!recording) throw new Error('Recording not found');
-    if (!recording.chunks || recording.chunks.length === 0) {
-      throw new Error('No chunks found for recording');
+    await execFilePromise('ffmpeg', [
+      '-y',
+      '-f', 'concat',
+      '-safe', '0',
+      '-i', concatFilePath,
+      '-c', 'copy',
+      outputFilePath
+    ]);
+
+    if (!fs.existsSync(outputFilePath) || fs.statSync(outputFilePath).size === 0) {
+      throw new Error('FFmpeg produced no merged output file');
     }
 
-    // Sort chunks by index
-    const sortedChunks = recording.chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
-    
-    const roomDir = path.join(uploadsDir, roomId);
-    if (!fs.existsSync(roomDir)) {
-      fs.mkdirSync(roomDir, { recursive: true });
+    recording.mergedFilePath = outputFilePath;
+    recording.isMerged = true;
+    await recording.save();
+    console.log(`Successfully merged recording ${recordingId}`);
+    return outputFilePath;
+  } catch (err) {
+    console.error(`Error merging with ffmpeg for ${recordingId}:`, err);
+    if (fs.existsSync(outputFilePath)) {
+      try { fs.unlinkSync(outputFilePath); } catch (_) {}
     }
-    const concatFilePath = path.join(roomDir, `${recordingId}_concat.txt`);
-    const outputFilePath = path.join(roomDir, `${recordingId}_merged.webm`);
-    
-    // Create concat file for FFmpeg
-    let concatList = '';
-    for (const chunk of sortedChunks) {
-      const safeChunkName = path.basename(chunk.fileName).replace(/'/g, "'\\''");
-      concatList += `file '${safeChunkName}'\n`;
+    recording.isMerged = false;
+    recording.mergedFilePath = undefined;
+    await recording.save();
+    throw err;
+  } finally {
+    if (fs.existsSync(concatFilePath)) {
+      try { fs.unlinkSync(concatFilePath); } catch (_) {}
     }
-    
-    fs.writeFileSync(concatFilePath, concatList);
-
-    return new Promise((resolve, reject) => {
-      console.log(`Starting merge for recording ${recordingId}...`);
-      
-      ffmpeg()
-        .input(concatFilePath)
-        .inputOptions(['-f', 'concat', '-safe', '0'])
-        .outputOptions(['-c', 'copy'])
-        .save(outputFilePath)
-        .on('end', async () => {
-          console.log(`Successfully merged recording ${recordingId}`);
-          // Update DB
-          recording.mergedFilePath = outputFilePath;
-          recording.isMerged = true;
-          await recording.save();
-          resolve(outputFilePath);
-        })
-        .on('error', async (err) => {
-          console.error(`Error merging with ffmpeg for ${recordingId}:`, err);
-          console.log(`Falling back to binary concatenation for ${recordingId}...`);
-          
-          try {
-            // Fallback: binary concatenation of webm chunks
-            const writeStream = fs.createWriteStream(outputFilePath);
-            
-            for (const chunk of sortedChunks) {
-              const chunkPath = path.join(roomDir, chunk.fileName);
-              if (fs.existsSync(chunkPath)) {
-                const data = fs.readFileSync(chunkPath);
-                writeStream.write(data);
-              }
-            }
-            
-            writeStream.end();
-            
-            // Wait for stream to finish
-            await new Promise((res, rej) => {
-              writeStream.on('finish', res);
-              writeStream.on('error', rej);
-            });
-            
-            console.log(`Successfully merged recording ${recordingId} via fallback`);
-            recording.mergedFilePath = outputFilePath;
-            recording.isMerged = true;
-            await recording.save();
-            resolve(outputFilePath);
-          } catch (fallbackErr) {
-            console.error(`Fallback merge failed for ${recordingId}:`, fallbackErr);
-            reject(fallbackErr);
-          }
-        });
-    });
-  } catch (error) {
-    console.error('Merge error:', error);
-    throw error;
   }
 }
 
+function computeGridDimensions(count) {
+  if (count <= 1) return { cols: 1, rows: 1 };
+  if (count === 2) return { cols: 2, rows: 1 };
+  if (count <= 4) return { cols: 2, rows: 2 };
+  if (count <= 6) return { cols: 3, rows: 2 };
+  if (count <= 9) return { cols: 3, rows: 3 };
+  const cols = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / cols);
+  return { cols, rows };
+}
+
 /**
- * Composes multiple user recordings from a room into a single side-by-side video
+ * Composes multiple user recordings from a room into a single grid video (up to maxParticipants = 10).
+ * Handles mixed audio-only, video-only, and audio+video tracks without failing.
+ * Uses ffmpeg via execFile argument arrays only.
  * @param {string} roomId
  * @returns {Promise<string>} Path to the composed file
  */
 async function composeRoom(roomId) {
-  try {
-    const recordings = await Recording.find({ roomId, isMerged: true });
-    
-    if (recordings.length === 0) {
-      throw new Error('No merged recordings found in this room to compose');
-    }
+  const safeRoomId = sanitizePathSegment(roomId) || 'default';
+  const mergedCandidates = await Recording.find({ roomId, isMerged: true }).sort({ startedAt: 1 });
+  const recordings = mergedCandidates
+    .filter(rec => rec.mergedFilePath && fs.existsSync(rec.mergedFilePath))
+    .slice(0, MAX_COMPOSE_PARTICIPANTS);
 
-    const roomDir = path.join(uploadsDir, roomId);
-    if (!fs.existsSync(roomDir)) {
-      fs.mkdirSync(roomDir, { recursive: true });
-    }
-    const outputFilePath = path.join(roomDir, `composed_${roomId}_${Date.now()}.mp4`);
-    
-    const command = ffmpeg();
-    
-    // Add all merged inputs
-    recordings.forEach(rec => {
-      command.input(rec.mergedFilePath);
-    });
+  if (recordings.length === 0) {
+    throw new Error('No merged recordings found in this room to compose');
+  }
 
-    let complexFilter = [];
-    
-    if (recordings.length === 1) {
-      // Just one recording, just convert to MP4
-      complexFilter = null;
-    } else if (recordings.length === 2) {
-      // Side-by-side (assuming 1920x1080 each, scale to 960x1080 and stack horizontally)
-      complexFilter = [
-        '[0:v]scale=960:1080:force_original_aspect_ratio=decrease,pad=960:1080:(ow-iw)/2:(oh-ih)/2[v0]',
-        '[1:v]scale=960:1080:force_original_aspect_ratio=decrease,pad=960:1080:(ow-iw)/2:(oh-ih)/2[v1]',
-        '[v0][v1]hstack=inputs=2[v]',
-        '[0:a][1:a]amix=inputs=2:duration=longest[a]'
-      ];
+  const roomDir = path.join(uploadsDir, safeRoomId);
+  if (!isInsideUploads(roomDir)) {
+    throw new Error('Invalid room directory for composition');
+  }
+  if (!fs.existsSync(roomDir)) {
+    fs.mkdirSync(roomDir, { recursive: true });
+  }
+  const outputFilePath = path.join(roomDir, `composed_${safeRoomId}_${Date.now()}.mp4`);
+  if (!isInsideUploads(outputFilePath)) {
+    throw new Error('Invalid composition output path');
+  }
+
+  const probes = await Promise.all(recordings.map(rec => probeMediaStreams(rec.mergedFilePath)));
+  const hasAnyVideo = probes.some(p => p.hasVideo);
+  const audioIndices = probes
+    .map((p, idx) => (p.hasAudio ? idx : -1))
+    .filter(idx => idx >= 0);
+
+  if (!hasAnyVideo && audioIndices.length === 0) {
+    throw new Error('No usable audio or video streams found in merged recordings');
+  }
+
+  const args = ['-y'];
+  for (const rec of recordings) {
+    args.push('-i', rec.mergedFilePath);
+  }
+
+  if (recordings.length === 1) {
+    const only = probes[0];
+    if (only.hasVideo) {
+      args.push('-map', '0:v:0');
+      args.push('-c:v', 'libx264', '-preset', 'fast', '-crf', '22', '-pix_fmt', 'yuv420p');
     } else {
-      // 3 or 4 users: 2x2 grid
-      complexFilter = [
-        // Scale each to 960x540
-        '[0:v]scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2[v0]',
-        ...(recordings.length > 1 ? ['[1:v]scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2[v1]'] : []),
-        ...(recordings.length > 2 ? ['[2:v]scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2[v2]'] : []),
-        ...(recordings.length > 3 ? ['[3:v]scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2[v3]'] : []),
-        
-        // Stack top row
-        (recordings.length >= 2 ? '[v0][v1]hstack=inputs=2[top]' : '[v0]pad=1920:540[top]'),
-        
-        // Stack bottom row
-        (recordings.length === 3 ? '[v2]pad=1920:540:(ow-iw)/2:0[bottom]' : 
-         recordings.length >= 4 ? '[v2][v3]hstack=inputs=2[bottom]' : null),
-         
-        // Stack top and bottom vertically
-        (recordings.length > 2 ? '[top][bottom]vstack=inputs=2[v]' : '[top]pad=1920:1080:0:(oh-ih)/2[v]'),
-        
-        // Mix all audio
-        `[0:a]${recordings.length > 1 ? '[1:a]' : ''}${recordings.length > 2 ? '[2:a]' : ''}${recordings.length > 3 ? '[3:a]' : ''}amix=inputs=${recordings.length}:duration=longest[a]`
-      ].filter(Boolean); // Remove nulls
+      args.push('-vn');
+    }
+    if (only.hasAudio) {
+      args.push('-map', '0:a:0', '-c:a', 'aac');
+    } else {
+      args.push('-an');
+    }
+    args.push(outputFilePath);
+  } else if (!hasAnyVideo) {
+    // All participants recorded audio-only: mix audio streams cleanly into an MP4 audio master.
+    const filterParts = [];
+    if (audioIndices.length === 1) {
+      filterParts.push(`[${audioIndices[0]}:a]anull[a]`);
+    } else {
+      const inputs = audioIndices.map(idx => `[${idx}:a]`).join('');
+      filterParts.push(`${inputs}amix=inputs=${audioIndices.length}:duration=longest:normalize=0[a]`);
+    }
+    args.push('-filter_complex', filterParts.join(';'));
+    args.push('-map', '[a]', '-vn', '-c:a', 'aac');
+    args.push(outputFilePath);
+  } else {
+    const n = recordings.length;
+    const { cols, rows } = computeGridDimensions(n);
+    const cellW = Math.floor(1920 / cols / 2) * 2;
+    const cellH = Math.floor(1080 / rows / 2) * 2;
+    const maxDuration = Math.max(...probes.map(p => p.durationSec), 1);
+    const durStr = maxDuration.toFixed(3);
+
+    const filterParts = [];
+    const tileLabels = [];
+    const layoutCoords = [];
+
+    for (let i = 0; i < n; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      layoutCoords.push(`${col * cellW}_${row * cellH}`);
+
+      if (probes[i].hasVideo) {
+        filterParts.push(
+          `[${i}:v]fps=25,scale=${cellW}:${cellH}:force_original_aspect_ratio=decrease,pad=${cellW}:${cellH}:(ow-iw)/2:(oh-ih)/2,setsar=1[v${i}]`
+        );
+      } else {
+        // Audio-only track gets a dark studio placeholder tile so video composition never fails.
+        filterParts.push(
+          `color=c=0x111827:s=${cellW}x${cellH}:r=25:d=${durStr}[v${i}]`
+        );
+      }
+      tileLabels.push(`[v${i}]`);
     }
 
-    return new Promise((resolve, reject) => {
-      console.log(`Starting composition for room ${roomId}...`);
-      
-      if (complexFilter && complexFilter.length > 0) {
-        command.complexFilter(complexFilter, ['v', 'a']);
-      }
-      
-      command
-        .outputOptions(['-c:v', 'libx264', '-c:a', 'aac', '-preset', 'fast', '-crf', '22'])
-        .save(outputFilePath)
-        .on('end', async () => {
-          console.log(`Successfully composed room ${roomId}`);
-          
-          // Save room composition record (Optional: Update Room model if needed)
-          await Room.updateOne(
-            { roomId },
-            { $set: { composedVideoPath: outputFilePath, isComposed: true } }
-          );
-          
-          resolve(outputFilePath);
-        })
-        .on('error', (err) => {
-          console.error(`Error composing room ${roomId}:`, err);
-          reject(err);
-        });
-    });
+    filterParts.push(`${tileLabels.join('')}xstack=inputs=${n}:layout=${layoutCoords.join('|')}:fill=black[v]`);
 
-  } catch (error) {
-    console.error('Composition error:', error);
-    throw error;
+    if (audioIndices.length === 1) {
+      filterParts.push(`[${audioIndices[0]}:a]anull[a]`);
+    } else if (audioIndices.length > 1) {
+      const audioInputs = audioIndices.map(idx => `[${idx}:a]`).join('');
+      filterParts.push(`${audioInputs}amix=inputs=${audioIndices.length}:duration=longest:normalize=0[a]`);
+    }
+
+    args.push('-filter_complex', filterParts.join(';'));
+    args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'fast', '-crf', '22', '-pix_fmt', 'yuv420p');
+    if (audioIndices.length > 0) {
+      args.push('-map', '[a]', '-c:a', 'aac');
+    } else {
+      args.push('-an');
+    }
+    args.push(outputFilePath);
+  }
+
+  console.log(`Starting composition for room ${roomId} (${recordings.length} track(s))...`);
+  try {
+    await execFilePromise('ffmpeg', args);
+    await Room.updateOne(
+      { roomId },
+      { $set: { composedVideoPath: outputFilePath, isComposed: true } }
+    );
+    console.log(`Successfully composed room ${roomId}: ${outputFilePath}`);
+    return outputFilePath;
+  } catch (err) {
+    console.error(`Error composing room ${roomId}:`, err);
+    if (fs.existsSync(outputFilePath)) {
+      try { fs.unlinkSync(outputFilePath); } catch (_) {}
+    }
+    throw err;
   }
 }
 

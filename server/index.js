@@ -25,7 +25,8 @@ require('dotenv').config();
 const Room = require('./models/Room');
 const Recording = require('./models/Recording');
 const User = require('./models/User');
-const { extractAudio, generateTranscript, generateShowNotes } = require('./utils/transcribe');
+const RevokedToken = require('./models/RevokedToken');
+const { generateTranscript, generateShowNotes } = require('./utils/transcribe');
 const { mergeChunks, composeRoom } = require('./utils/compose');
 
 const app = express();
@@ -98,6 +99,21 @@ function getAudioMixdownPath(roomId, recordingId) {
     throw new Error('Invalid path traversal detected');
   }
   return mixdownPath;
+}
+
+// Mixed WAV master path: uploads/<roomId>/<recordingId>_audio.wav
+function getAudioWavPath(roomId, recordingId) {
+  const safeRoomId = sanitizeId(roomId) || 'default';
+  const safeRecordingId = sanitizeId(recordingId);
+  const roomDir = path.join(uploadsDir, safeRoomId);
+  if (!fs.existsSync(roomDir)) {
+    fs.mkdirSync(roomDir, { recursive: true });
+  }
+  const wavPath = path.join(roomDir, `${safeRecordingId}_audio.wav`);
+  if (!isSafePath(uploadsDir, wavPath)) {
+    throw new Error('Invalid path traversal detected');
+  }
+  return wavPath;
 }
 
 // Real auth (Phase 3): Google sign-in. The old optionalAuthGuard
@@ -222,12 +238,22 @@ function verifySessionToken(token) {
   if (!decoded || !decoded.sub || decoded.type) {
     throw new Error('Invalid session');
   }
+  const expiresAt = typeof decoded.exp === 'number'
+    ? new Date(decoded.exp * 1000)
+    : new Date(Date.now() + SHARE_LINK_TTL_DAYS * 24 * 60 * 60 * 1000);
   return {
     id: decoded.sub,
     name: decoded.name || 'Anonymous',
     email: decoded.email || '',
-    picture: decoded.picture || ''
+    picture: decoded.picture || '',
+    expiresAt
   };
+}
+
+async function isTokenRevoked(token) {
+  if (typeof token !== 'string' || !token) return false;
+  const hit = await RevokedToken.exists({ token });
+  return Boolean(hit);
 }
 
 function normalizeGuestName(raw) {
@@ -304,7 +330,7 @@ function isRoomHostUser(room, userId) {
 // <video> and <a download> elements cannot send an Authorization
 // header. The token is a 7-day JWT — treat a URL carrying it like a
 // password: anyone holding it can use the session until it expires.
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
   let token = header && header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token && req.method === 'GET' && typeof req.query?.token === 'string') {
@@ -319,7 +345,17 @@ function requireAuth(req, res, next) {
   } catch (err) {
     return res.status(401).json({ success: false, message: 'Invalid or expired session — sign in again' });
   }
-  req.user = user;
+  try {
+    if (await isTokenRevoked(token)) {
+      return res.status(401).json({ success: false, message: 'Session has been revoked — sign in again' });
+    }
+  } catch (err) {
+    console.error('Error checking revoked token:', err);
+    return res.status(500).json({ success: false, message: 'Failed to validate session' });
+  }
+  req.user = { id: user.id, name: user.name, email: user.email, picture: user.picture };
+  req.authToken = token;
+  req.authExpiresAt = user.expiresAt;
   next();
 }
 
@@ -379,6 +415,21 @@ function handleAuthMe(req, res) {
 
 app.post('/api/auth/google', handleGoogleAuth);
 app.get('/api/auth/me', requireAuth, handleAuthMe);
+
+// POST /api/auth/logout — revoke the caller's current JWT immediately.
+app.post('/api/auth/logout', requireAuth, async (req, res) => {
+  try {
+    await RevokedToken.updateOne(
+      { token: req.authToken },
+      { $set: { expiresAt: req.authExpiresAt || new Date(Date.now() + SHARE_LINK_TTL_DAYS * 24 * 60 * 60 * 1000), revokedAt: new Date() } },
+      { upsert: true }
+    );
+    return res.status(200).json({ success: true, message: 'Logged out' });
+  } catch (err) {
+    console.error('Error logging out:', err);
+    return res.status(500).json({ success: false, message: 'Failed to log out' });
+  }
+});
 
 // Public guest invite validation (used before entering the lobby without a Google session)
 app.get('/api/guest-invite/validate', async (req, res) => {
@@ -445,6 +496,72 @@ app.get('/api/health', (req, res) => {
 
 // Shared activeRooms Map at module level
 const activeRooms = new Map();
+const roomAutoRecordingActive = new Set();
+
+function sanitizeRoomSettingsInput(rawSettings, existingSettings = {}) {
+  const base = {
+    maxParticipants: Number.isFinite(existingSettings?.maxParticipants) ? existingSettings.maxParticipants : 10,
+    autoRecording: Boolean(existingSettings?.autoRecording),
+    allowGuestRecording: existingSettings?.allowGuestRecording !== undefined ? Boolean(existingSettings.allowGuestRecording) : true,
+    hostOnlyChat: Boolean(existingSettings?.hostOnlyChat)
+  };
+  if (!rawSettings || typeof rawSettings !== 'object') {
+    return base;
+  }
+  if (rawSettings.maxParticipants !== undefined) {
+    const parsedMax = Number(rawSettings.maxParticipants);
+    if (Number.isFinite(parsedMax)) {
+      base.maxParticipants = Math.max(1, Math.min(10, Math.floor(parsedMax)));
+    }
+  }
+  if (typeof rawSettings.autoRecording === 'boolean') {
+    base.autoRecording = rawSettings.autoRecording;
+  }
+  if (typeof rawSettings.allowGuestRecording === 'boolean') {
+    base.allowGuestRecording = rawSettings.allowGuestRecording;
+  }
+  if (typeof rawSettings.hostOnlyChat === 'boolean') {
+    base.hostOnlyChat = rawSettings.hostOnlyChat;
+  }
+  return base;
+}
+
+// Reject connections at the Socket.IO handshake if they supply an invalid or revoked JWT.
+// Connections without a token remain allowed so invite-link guests can join with inviteToken.
+io.use(async (socket, next) => {
+  try {
+    const headerAuth = socket.handshake?.headers?.authorization;
+    const bearer = typeof headerAuth === 'string' && headerAuth.startsWith('Bearer ')
+      ? headerAuth.slice(7).trim()
+      : null;
+    const handshakeToken =
+      (typeof socket.handshake?.auth?.token === 'string' && socket.handshake.auth.token.trim()) ||
+      (typeof socket.handshake?.query?.token === 'string' && socket.handshake.query.token.trim()) ||
+      bearer ||
+      null;
+
+    if (!handshakeToken) {
+      return next();
+    }
+
+    let user;
+    try {
+      user = verifySessionToken(handshakeToken);
+    } catch (err) {
+      return next(new Error('Invalid or expired session'));
+    }
+
+    if (await isTokenRevoked(handshakeToken)) {
+      return next(new Error('Session has been revoked'));
+    }
+
+    socket.data.user = { id: user.id, name: user.name, email: user.email, picture: user.picture };
+    socket.data.authToken = handshakeToken;
+    return next();
+  } catch (err) {
+    return next(new Error('Authentication check failed'));
+  }
+});
 
 // WebSocket Handling with payload guards and try/catch in every handler (S-B1)
 io.on('connection', (socket) => {
@@ -456,10 +573,19 @@ io.on('connection', (socket) => {
     const { roomId, token, inviteToken, userName: claimedName } = payload;
 
     let authedUser = null;
-    if (token) {
+    let tokenExplicitlyRejected = false;
+    const effectiveToken = token || socket.data.authToken || null;
+    if (effectiveToken) {
       try {
-        authedUser = verifySessionToken(token);
+        const verified = verifySessionToken(effectiveToken);
+        if (await isTokenRevoked(effectiveToken)) {
+          tokenExplicitlyRejected = true;
+          authedUser = null;
+        } else {
+          authedUser = verified;
+        }
       } catch (err) {
+        if (token) tokenExplicitlyRejected = true;
         authedUser = null;
       }
     }
@@ -471,6 +597,10 @@ io.on('connection', (socket) => {
         userName: authedUser.name,
         user: authedUser
       };
+    }
+
+    if (tokenExplicitlyRejected && !inviteToken) {
+      return { ok: false, message: 'Session is invalid or has been logged out. Please sign in again.' };
     }
 
     if (inviteToken) {
@@ -536,16 +666,33 @@ io.on('connection', (socket) => {
         return;
       }
 
-      socket.join(roomId);
-      console.log(`${userName}${isGuest ? ' [guest]' : ''} (${socket.id}) joined room ${roomId}`);
-      
-      // Store user's current room for reconnection handling
-      activeRooms.set(socket.id, { roomId, userName, userId, isGuest, deviceId });
+      const checkRoomBeforeJoin = (targetRoom) => {
+        const isExpired = new Date(targetRoom.createdAt).getTime() + (24 * 60 * 60 * 1000) < Date.now();
+        if (isExpired || !targetRoom.active) {
+          return { ok: false, message: 'This room has expired' };
+        }
+        const alreadyListed = targetRoom.participants.some(p => p.socketId === socket.id);
+        const cap = Math.max(1, Math.min(10, Number(targetRoom.settings?.maxParticipants) || 10));
+        if (!alreadyListed && targetRoom.participants.length >= cap) {
+          return { ok: false, message: `Room is full (maximum ${cap} participants allowed)` };
+        }
+        return { ok: true };
+      };
+
+      if (room) {
+        const gate = checkRoomBeforeJoin(room);
+        if (!gate.ok) {
+          socket.emit('room-error', { message: gate.message });
+          return;
+        }
+      }
 
       let isHost = false;
       let created = false;
+      let prevParticipantCount = room ? room.participants.length : 0;
 
       if (!room) {
+        const initialSettings = sanitizeRoomSettingsInput(payload.settings);
         // Atomic create-or-get: two concurrent join-room emits (a client
         // double-join, or a retry) must not both try to insert the same
         // roomId — the second insert used to die with E11000 and the
@@ -557,6 +704,7 @@ io.on('connection', (socket) => {
             hostId: socket.id,
             hostUserId: userId,
             hostDeviceId: deviceId,
+            settings: initialSettings,
             participants: [{
               socketId: socket.id,
               name: userName,
@@ -573,17 +721,16 @@ io.on('connection', (socket) => {
         created = room.participants.some(p => p.socketId === socket.id);
         if (created) {
           isHost = true;
+          prevParticipantCount = 0;
+        } else {
+          prevParticipantCount = room.participants.length;
         }
       }
 
       if (!created) {
-        // Check if room is expired
-        const isExpired = new Date(room.createdAt).getTime() + (24 * 60 * 60 * 1000) < Date.now();
-
-        if (isExpired || !room.active) {
-          socket.leave(roomId);
-          activeRooms.delete(socket.id);
-          socket.emit('room-error', { message: 'This room has expired' });
+        const gate = checkRoomBeforeJoin(room);
+        if (!gate.ok) {
+          socket.emit('room-error', { message: gate.message });
           return;
         }
 
@@ -609,7 +756,23 @@ io.on('connection', (socket) => {
       }
 
       await room.save();
-      
+
+      // Join socket room only AFTER passing expiry, active, and maxParticipants checks
+      socket.join(roomId);
+      console.log(`${userName}${isGuest ? ' [guest]' : ''} (${socket.id}) joined room ${roomId}`);
+      activeRooms.set(socket.id, { roomId, userName, userId, isGuest, deviceId });
+
+      const becameFirstParticipant = (created || prevParticipantCount === 0) && room.participants.length === 1;
+      const canTriggerAutoRecording =
+        Boolean(room.settings?.autoRecording) &&
+        becameFirstParticipant &&
+        (isHost || room.settings?.allowGuestRecording !== false) &&
+        !roomAutoRecordingActive.has(roomId);
+
+      if (canTriggerAutoRecording) {
+        roomAutoRecordingActive.add(roomId);
+      }
+
       // Notify other participants that someone joined
       socket.to(roomId).emit('user-joined', { 
         id: socket.id,
@@ -632,8 +795,22 @@ io.on('connection', (socket) => {
         isGuest,
         hasGuestInvite: isHost ? Boolean(room.guestInviteId) : false,
         settings: room.settings,
-        hostId: room.hostId
+        hostId: room.hostId,
+        isRecording: roomAutoRecordingActive.has(roomId)
       });
+
+      if (canTriggerAutoRecording) {
+        socket.emit('host-command', {
+          command: 'start-recording',
+          auto: true,
+          message: 'Auto-recording started automatically'
+        });
+        io.to(roomId).emit('recording-started', {
+          roomId,
+          auto: true,
+          startedBy: socket.id
+        });
+      }
     } catch (err) {
       console.error('Error in join-room handler:', err);
       socket.emit('room-error', { message: 'Error joining room' });
@@ -728,6 +905,19 @@ io.on('connection', (socket) => {
       let room = await Room.findOne({ roomId });
       if (!room) return;
 
+      const isExpired = new Date(room.createdAt).getTime() + (24 * 60 * 60 * 1000) < Date.now();
+      if (isExpired || !room.active) {
+        socket.emit('room-error', { message: 'This room has expired' });
+        return;
+      }
+
+      const alreadyListed = room.participants.some(p => p.socketId === socket.id);
+      const cap = Math.max(1, Math.min(10, Number(room.settings?.maxParticipants) || 10));
+      if (!alreadyListed && room.participants.length >= cap) {
+        socket.emit('room-error', { message: `Room is full (maximum ${cap} participants allowed)` });
+        return;
+      }
+
       socket.join(roomId);
       console.log(`${userName}${isGuest ? ' [guest]' : ''} (${socket.id}) reconnected to room ${roomId}`);
       
@@ -787,6 +977,7 @@ io.on('connection', (socket) => {
       );
 
       if (room.participants.length === 0) {
+        roomAutoRecordingActive.delete(room.roomId);
         await Room.deleteOne({ _id: room._id });
       } else {
         // Host left: hand the room to the earliest-joined signed-in participant
@@ -853,6 +1044,11 @@ io.on('connection', (socket) => {
       
       const participant = room.participants.find(p => p.socketId === socket.id);
       if (!participant) return;
+
+      if (room.settings?.hostOnlyChat && (room.hostId !== socket.id || socket.data.isGuest)) {
+        socket.emit('room-error', { message: 'Host-only chat is enabled for this room' });
+        return;
+      }
       
       const senderName = participant.name || 'Anonymous';
       
@@ -883,20 +1079,33 @@ io.on('connection', (socket) => {
       console.log(`Host action: ${action} on ${targetId}`);
       
       switch (action) {
-        case 'kick':
+        case 'kick': {
           if (!targetId) return;
+          const targetSocket = io.sockets.sockets.get(targetId);
           io.to(targetId).emit('host-command', { 
             command: 'kicked',
             message: 'You have been removed from the room by the host'
           });
-          
+
           room.participants = room.participants.filter(
             p => p.socketId !== targetId
           );
-          
+
           await room.save();
+          activeRooms.delete(targetId);
+
+          if (targetSocket) {
+            targetSocket.leave(roomId);
+            setImmediate(() => {
+              if (targetSocket.connected) {
+                targetSocket.disconnect(true);
+              }
+            });
+          }
+
           io.to(roomId).emit('participant-kicked', { id: targetId });
           break;
+        }
           
         case 'mute':
           if (!targetId) return;
@@ -943,13 +1152,22 @@ io.on('connection', (socket) => {
           break;
           
         case 'start-recording-all':
-          io.to(roomId).emit('host-command', { 
-            command: 'start-recording',
-            message: 'The host has started recording for everyone'
-          });
+          roomAutoRecordingActive.add(roomId);
+          if (room.settings?.allowGuestRecording === false) {
+            io.to(socket.id).emit('host-command', {
+              command: 'start-recording',
+              message: 'The host has started recording'
+            });
+          } else {
+            io.to(roomId).emit('host-command', { 
+              command: 'start-recording',
+              message: 'The host has started recording for everyone'
+            });
+          }
           break;
           
         case 'stop-recording-all':
+          roomAutoRecordingActive.delete(roomId);
           io.to(roomId).emit('host-command', { 
             command: 'stop-recording',
             message: 'The host has stopped recording for everyone'
@@ -958,6 +1176,25 @@ io.on('connection', (socket) => {
       }
     } catch (err) {
       console.error('Error in host-action handler:', err);
+    }
+  });
+
+  // Guard socket-based recording start requests when allowGuestRecording is disabled
+  socket.on('recording-start', async (payload) => {
+    try {
+      const roomId = payload && typeof payload === 'object' ? payload.roomId : activeRooms.get(socket.id)?.roomId;
+      if (!roomId) return;
+      const room = await Room.findOne({ roomId });
+      if (!room) return;
+      const isHostSocket = room.hostId === socket.id && !socket.data.isGuest;
+      if (room.settings?.allowGuestRecording === false && !isHostSocket) {
+        socket.emit('room-error', { message: 'Guest recording is disabled by the host in Room Settings' });
+        return;
+      }
+      roomAutoRecordingActive.add(roomId);
+      io.to(roomId).emit('recording-started', { roomId, auto: false, startedBy: socket.id });
+    } catch (err) {
+      console.error('Error in recording-start handler:', err);
     }
   });
 
@@ -974,10 +1211,7 @@ io.on('connection', (socket) => {
         return;
       }
       
-      room.settings = {
-        ...room.settings,
-        ...settings
-      };
+      room.settings = sanitizeRoomSettingsInput(settings, room.settings);
       
       await room.save();
       io.to(roomId).emit('room-settings-updated', { settings: room.settings });
@@ -1017,6 +1251,19 @@ io.on('connection', (socket) => {
   });
 });
 
+async function checkUserAllowedToRecordInRoom(roomId, userId) {
+  if (!roomId) return { allowed: true };
+  const room = await Room.findOne({ roomId }).select('hostUserId participants hostId settings');
+  if (!room) return { allowed: true };
+  if (room.settings && room.settings.allowGuestRecording === false && !isRoomHostUser(room, userId)) {
+    return {
+      allowed: false,
+      message: 'Guest recording is disabled by the host for this room'
+    };
+  }
+  return { allowed: true, room };
+}
+
 // API endpoint for chunked recording uploads
 app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
   try {
@@ -1024,6 +1271,19 @@ app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
     
     if (!file) {
       return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+
+    const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim() : '';
+    if (roomId) {
+      const gate = await checkUserAllowedToRecordInRoom(roomId, req.user.id);
+      if (!gate.allowed) {
+        try {
+          if (file.path && fs.existsSync(file.path)) {
+            fs.unlinkSync(file.path);
+          }
+        } catch (_) {}
+        return res.status(403).json({ success: false, message: gate.message });
+      }
     }
     
     res.status(200).json({
@@ -1044,6 +1304,10 @@ app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
 // API endpoint for recording metadata
 app.post('/api/recordings/metadata', async (req, res) => {
   try {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ success: false, message: 'Invalid metadata payload' });
+    }
+
     const {
       roomId,
       recordingId,
@@ -1057,72 +1321,126 @@ app.post('/api/recordings/metadata', async (req, res) => {
     } = req.body;
 
     // Identity comes from the verified session (requireAuth), never the
-    // request body — the client used to send its own userId/userName
-    // (mock auth) and anyone could claim any name.
+    // request body.
     const userId = req.user.id;
     const userName = req.user.name;
-    
-    if (!roomId || !userId || !recordingId) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Missing required parameters'
+
+    if (
+      typeof roomId !== 'string' || !roomId.trim() ||
+      typeof recordingId !== 'string' || !recordingId.trim() ||
+      typeof fileName !== 'string' || !fileName.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'roomId, recordingId, and fileName must be non-empty strings'
       });
     }
-    
+
+    if (
+      !Number.isInteger(chunkIndex) || chunkIndex < 0 ||
+      typeof startTime !== 'number' || !Number.isFinite(startTime) || startTime < 0 ||
+      typeof endTime !== 'number' || !Number.isFinite(endTime) || endTime < startTime ||
+      typeof size !== 'number' || !Number.isFinite(size) || size < 0 ||
+      (duration !== undefined && (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0)) ||
+      (mimeType !== undefined && (typeof mimeType !== 'string' || !mimeType.trim()))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid chunkIndex, timestamps, size, duration, or mimeType'
+      });
+    }
+
+    const gate = await checkUserAllowedToRecordInRoom(roomId, userId);
+    if (!gate.allowed) {
+      return res.status(403).json({ success: false, message: gate.message });
+    }
+
+    const safeRoomId = sanitizeId(roomId);
+    const safeRecordingId = sanitizeId(recordingId);
+    const safeFileName = sanitizeFileName(fileName);
+    if (!safeRoomId || !safeRecordingId || !safeFileName) {
+      return res.status(400).json({ success: false, message: 'Invalid roomId, recordingId, or fileName' });
+    }
+
+    const filePath = path.join(uploadsDir, safeRoomId, safeFileName);
+    if (!isSafePath(uploadsDir, filePath) || !fs.existsSync(filePath)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Uploaded chunk file does not exist on disk'
+      });
+    }
+
     let recording = await Recording.findOne({
       roomId,
       userId,
       _id: recordingId
     });
-    
-    const safeRoomId = sanitizeId(roomId);
-    const safeFileName = sanitizeFileName(fileName);
-    const filePath = path.join(uploadsDir, safeRoomId, safeFileName);
-    
+
     if (!recording) {
       const liveRoom = await Room.findOne({ roomId }).select('title');
       const snapshotTitle = normalizeRoomTitle(liveRoom?.title) || normalizeRoomTitle(req.body?.roomTitle);
+      const startedDate = new Date(startTime);
+      const defaultTitle = formatDefaultRecordingTitle(snapshotTitle, startedDate, roomId);
 
       recording = new Recording({
         _id: recordingId,
         roomId,
         roomTitle: snapshotTitle,
+        title: normalizeRoomTitle(req.body?.title) || defaultTitle,
         userId,
         userName: userName || 'Anonymous',
-        startedAt: new Date(startTime),
+        startedAt: Number.isFinite(startedDate.getTime()) ? startedDate : new Date(),
         mimeType: mimeType || 'video/webm',
         chunks: []
       });
     }
-    
+
+    // Deduplicate by chunkIndex: never append or count size twice
+    const existingChunk = recording.chunks.find(c => c.chunkIndex === chunkIndex);
+    if (existingChunk) {
+      return res.status(200).json({
+        success: true,
+        duplicate: true,
+        message: 'Chunk metadata already registered',
+        recordingId: recording._id,
+        chunkIndex
+      });
+    }
+
     recording.chunks.push({
       chunkIndex,
       startTime,
       endTime,
-      fileName,
+      fileName: safeFileName,
       filePath,
       fileSize: size,
-      mimeType,
+      mimeType: mimeType || 'video/webm',
       uploaded: true,
       uploadedAt: new Date()
     });
-    
-    recording.totalSize = (recording.totalSize || 0) + size;
-    recording.totalDuration = endTime - recording.startedAt.getTime();
-    
+
+    recording.totalSize = (Number.isFinite(recording.totalSize) ? recording.totalSize : 0) + size;
+    const startedMs = recording.startedAt && Number.isFinite(recording.startedAt.getTime())
+      ? recording.startedAt.getTime()
+      : startTime;
+    const computedDuration = endTime - startedMs;
+    recording.totalDuration = Number.isFinite(computedDuration) && computedDuration >= 0
+      ? computedDuration
+      : 0;
+
     await recording.save();
-    
+
     res.status(200).json({
       success: true,
       message: 'Chunk metadata saved successfully',
       recordingId: recording._id,
       chunkIndex
     });
-    
+
   } catch (error) {
     console.error('Error saving chunk metadata:', error);
-    res.status(500).json({ 
-      success: false, 
+    res.status(500).json({
+      success: false,
       message: 'Failed to save chunk metadata',
       error: error.message
     });
@@ -1172,17 +1490,45 @@ app.post('/api/recordings/complete', async (req, res) => {
       }
     }
 
+    if (!recording.title || !recording.title.trim()) {
+      recording.title = formatDefaultRecordingTitle(recording.roomTitle, recording.startedAt, recording.roomId);
+    }
+
     recording.finishedAt = new Date(finishedAt || Date.now());
     recording.isComplete = true;
-    recording.totalDuration = totalDuration || recording.totalDuration;
-    recording.totalSize = totalSize || recording.totalSize;
+    if (typeof totalDuration === 'number' && Number.isFinite(totalDuration) && totalDuration >= 0) {
+      recording.totalDuration = totalDuration;
+    } else if (!Number.isFinite(recording.totalDuration)) {
+      recording.totalDuration = 0;
+    }
+    if (typeof totalSize === 'number' && Number.isFinite(totalSize) && totalSize >= 0) {
+      recording.totalSize = totalSize;
+    } else if (!Number.isFinite(recording.totalSize)) {
+      recording.totalSize = 0;
+    }
     
     await recording.save();
     
-    // Trigger merging of chunks in the background
+    // Trigger merging of chunks, eager MP3 mixdown, and background room composition
     mergeChunks(roomId, recordingId)
       .then(async (mergedPath) => {
         console.log(`Finished merging chunks for ${recordingId}: ${mergedPath}`);
+        const mixdownPath = getAudioMixdownPath(roomId, recordingId);
+        try {
+          await ensureAudioMixdown(mergedPath, mixdownPath);
+          console.log(`Built eager MP3 mixdown for ${recordingId}: ${mixdownPath}`);
+        } catch (mixErr) {
+          if (!(mixErr instanceof NoAudioStreamError)) {
+            console.error(`Failed eager MP3 mixdown for ${recordingId}:`, mixErr);
+          }
+        }
+        composeRoom(roomId)
+          .then((composedPath) => {
+            console.log(`Background room composition finished for ${roomId}: ${composedPath}`);
+          })
+          .catch((composeErr) => {
+            console.error(`Background room composition error for ${roomId}:`, composeErr);
+          });
       })
       .catch(err => {
         console.error(`Failed to merge chunks for ${recordingId}:`, err);
@@ -1385,15 +1731,25 @@ function normalizeRoomTitle(value) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-// Display title for a recording: the stored episode title when the owner
-// set one, otherwise "<userName>'s Recording" — the label the UI showed
-// before titles existed, so older recordings need no migration.
+function formatDefaultRecordingTitle(roomTitle, startedAt, roomId) {
+  const baseLabel = normalizeRoomTitle(roomTitle) || normalizeRoomTitle(roomId) || 'Studio Session';
+  const d = startedAt ? new Date(startedAt) : new Date();
+  const safeDate = Number.isFinite(d.getTime()) ? d : new Date();
+  const dateLabel = safeDate.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+  return `${baseLabel} — ${dateLabel}`.slice(0, 200);
+}
+
+// Display title for a recording: the stored episode title when set,
+// otherwise "<Room title> — <date>".
 function displayTitle(recording) {
   if (recording && typeof recording.title === 'string' && recording.title.trim().length > 0) {
     return recording.title.trim();
   }
-  const name = (recording && recording.userName) || 'Anonymous';
-  return `${name}'s Recording`;
+  return formatDefaultRecordingTitle(recording?.roomTitle, recording?.startedAt, recording?.roomId);
 }
 
 // Library row shape, shared by the global list and the room-scoped list.
@@ -1529,9 +1885,10 @@ function collectRecordingFiles(recording) {
     files.push(recording.mergedFilePath);
   }
 
-  // Cached audio MP3 (item 15) + the ffmpeg concat list mergeChunks wrote.
+  // Cached audio MP3 and WAV masters + the ffmpeg concat list mergeChunks wrote.
   try {
     files.push(getAudioMixdownPath(recording.roomId, recording._id));
+    files.push(getAudioWavPath(recording.roomId, recording._id));
   } catch (err) {
     console.error('Error resolving audio mixdown path for delete:', err);
   }
@@ -1701,22 +2058,9 @@ async function probeMediaDurationMs(filePath, execFn = execFilePromise) {
   }
 }
 
-// Build (or reuse) the audio-only MP3 mixdown for a merged recording.
-// Returns the mixdown path. `execFn` is execFilePromise by default and is
-// a parameter only so tests can count/observe the ffmpeg invocations.
-async function ensureAudioMixdown(mergedFilePath, mixdownPath, execFn = execFilePromise) {
-  // Cache hit: the MP3 is fresh as long as the merged file has not
-  // changed since the MP3 was written.
-  if (fs.existsSync(mixdownPath)) {
-    const mergedStat = fs.statSync(mergedFilePath);
-    const mixdownStat = fs.statSync(mixdownPath);
-    if (mixdownStat.mtimeMs >= mergedStat.mtimeMs) {
-      return mixdownPath;
-    }
-  }
+const NOISE_REDUCTION_FILTER = 'afftdn';
 
-  // Does the merged file carry audio at all? ffprobe answers without
-  // decoding. A video-only recording has no audio stream to mix down.
+async function assertHasAudioStream(mergedFilePath, execFn = execFilePromise) {
   const { stdout } = await execFn('ffprobe', [
     '-v', 'error',
     '-select_streams', 'a',
@@ -1727,15 +2071,25 @@ async function ensureAudioMixdown(mergedFilePath, mixdownPath, execFn = execFile
   if (!stdout || !stdout.trim()) {
     throw new NoAudioStreamError('This recording has no audio track');
   }
+}
 
-  // Extract the audio stream down to a single MP3. -map 0:a:0 takes the
-  // first audio stream (there is one per recording); -vn drops any video
-  // track, so audio-only and video+audio inputs behave identically.
-  // -q:a 0 is the same highest-quality VBR the transcribe path already
-  // uses. execFile with an argument array — never a shell string (S-B7).
+// Build (or reuse) the noise-reduced audio-only MP3 mixdown for a merged recording.
+// Leaves the original merged file untouched.
+async function ensureAudioMixdown(mergedFilePath, mixdownPath, execFn = execFilePromise) {
+  if (fs.existsSync(mixdownPath)) {
+    const mergedStat = fs.statSync(mergedFilePath);
+    const mixdownStat = fs.statSync(mixdownPath);
+    if (mixdownStat.mtimeMs >= mergedStat.mtimeMs) {
+      return mixdownPath;
+    }
+  }
+
+  await assertHasAudioStream(mergedFilePath, execFn);
+
   await execFn('ffmpeg', [
     '-y', '-i', mergedFilePath,
     '-vn', '-map', '0:a:0',
+    '-af', NOISE_REDUCTION_FILTER,
     '-c:a', 'libmp3lame', '-q:a', '0',
     mixdownPath
   ]);
@@ -1746,7 +2100,33 @@ async function ensureAudioMixdown(mergedFilePath, mixdownPath, execFn = execFile
   return mixdownPath;
 }
 
-// Download the audio-only MP3 mixdown for a recording.
+// Build (or reuse) the noise-reduced mixed WAV master for a merged recording.
+async function ensureAudioWav(mergedFilePath, wavPath, execFn = execFilePromise) {
+  if (fs.existsSync(wavPath)) {
+    const mergedStat = fs.statSync(mergedFilePath);
+    const wavStat = fs.statSync(wavPath);
+    if (wavStat.mtimeMs >= mergedStat.mtimeMs) {
+      return wavPath;
+    }
+  }
+
+  await assertHasAudioStream(mergedFilePath, execFn);
+
+  await execFn('ffmpeg', [
+    '-y', '-i', mergedFilePath,
+    '-vn', '-map', '0:a:0',
+    '-af', NOISE_REDUCTION_FILTER,
+    '-c:a', 'pcm_s16le',
+    wavPath
+  ]);
+
+  if (!fs.existsSync(wavPath)) {
+    throw new Error('WAV export failed: no output file was produced');
+  }
+  return wavPath;
+}
+
+// Download the audio-only MP3 mixdown for a recording (owner-only).
 async function handleDownloadAudio(req, res) {
   try {
     const { recordingId } = req.params;
@@ -1758,6 +2138,10 @@ async function handleDownloadAudio(req, res) {
     const recording = await Recording.findById(recordingId);
     if (!recording) {
       return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can download audio for this recording' });
     }
 
     // Unified merged file path (S-B4)
@@ -1795,6 +2179,59 @@ async function handleDownloadAudio(req, res) {
   }
 }
 app.get('/api/recordings/download-audio/:recordingId', handleDownloadAudio);
+
+// Download the mixed WAV master for a recording (owner-only).
+async function handleDownloadAudioWav(req, res) {
+  try {
+    const { recordingId } = req.params;
+
+    if (!recordingId) {
+      return res.status(400).json({ success: false, message: 'Recording ID is required' });
+    }
+
+    const recording = await Recording.findById(recordingId);
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can download audio for this recording' });
+    }
+
+    const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
+
+    if (!fs.existsSync(mergedFilePath)) {
+      return res.status(404).json({
+        success: false,
+        message: 'This recording is still being rendered. Please try again in a bit.'
+      });
+    }
+
+    const wavPath = getAudioWavPath(recording.roomId, recording._id);
+    try {
+      await ensureAudioWav(mergedFilePath, wavPath);
+    } catch (wavErr) {
+      if (wavErr instanceof NoAudioStreamError) {
+        return res.status(404).json({ success: false, message: wavErr.message });
+      }
+      throw wavErr;
+    }
+
+    res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.wav"`);
+    res.setHeader('Content-Type', 'audio/wav');
+
+    const fileStream = fs.createReadStream(wavPath);
+    return fileStream.pipe(res);
+  } catch (error) {
+    console.error('Error exporting WAV audio:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to export WAV audio',
+      error: error.message
+    });
+  }
+}
+app.get('/api/recordings/download-wav/:recordingId', handleDownloadAudioWav);
 
 // API endpoint to merge and download a complete recording (S-B2, S-B4)
 app.get('/api/recordings/download/:recordingId', async (req, res) => {
@@ -1881,6 +2318,8 @@ app.get('/api/recordings/download/:recordingId', async (req, res) => {
       recording.mergedFilePath = mergedFilePath;
       recording.isMerged = true;
       await recording.save();
+
+      ensureAudioMixdown(mergedFilePath, getAudioMixdownPath(recording.roomId, recording._id)).catch(() => {});
 
       res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.webm"`);
       res.setHeader('Content-Type', 'video/webm');
@@ -2148,8 +2587,16 @@ app.post('/api/recordings/transcribe/:recordingId', async (req, res) => {
       });
     }
 
-    const audioPath = await extractAudio(mergedFilePath);
-    const transcript = await generateTranscript(audioPath, recording.totalDuration);
+    const mixdownPath = getAudioMixdownPath(recording.roomId, recording._id);
+    try {
+      await ensureAudioMixdown(mergedFilePath, mixdownPath);
+    } catch (mixdownErr) {
+      if (mixdownErr instanceof NoAudioStreamError) {
+        return res.status(400).json({ success: false, message: mixdownErr.message });
+      }
+      throw mixdownErr;
+    }
+    const transcript = await generateTranscript(mixdownPath, recording.totalDuration);
 
     recording.transcript = transcript;
     await recording.save();
@@ -2627,6 +3074,53 @@ async function handleSharedAudioMp3(req, res) {
 }
 app.get('/api/shared/:token/audio.mp3', handleSharedAudioMp3);
 
+// Download the mixed WAV master for a share link. Same WAV builder as
+// /api/recordings/download-wav, resolved by token instead of id (public).
+async function handleSharedAudioWav(req, res) {
+  try {
+    const recording = await findRecordingByShareToken(req.params.token);
+
+    if (!recording) {
+      return res.status(404).json({
+        success: false,
+        message: 'This share link is invalid or has been removed'
+      });
+    }
+
+    const mergedFilePath = getSharedMergedFilePath(recording);
+
+    if (!mergedFilePath) {
+      return res.status(404).json({
+        success: false,
+        message: 'This recording is still being rendered. Please try again in a bit.'
+      });
+    }
+
+    const wavPath = getAudioWavPath(recording.roomId, recording._id);
+    try {
+      await ensureAudioWav(mergedFilePath, wavPath);
+    } catch (wavErr) {
+      if (wavErr instanceof NoAudioStreamError) {
+        return res.status(404).json({ success: false, message: wavErr.message });
+      }
+      throw wavErr;
+    }
+
+    res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.wav"`);
+    res.setHeader('Content-Type', 'audio/wav');
+
+    return fs.createReadStream(wavPath).pipe(res);
+  } catch (error) {
+    console.error('Error downloading shared WAV audio:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to download WAV audio',
+      error: error.message
+    });
+  }
+}
+app.get('/api/shared/:token/audio.wav', handleSharedAudioWav);
+
 // API to get recordings for a specific room (includes isMerged in response - C-B4)
 app.get('/api/recordings/:roomId', async (req, res) => {
   try {
@@ -2744,6 +3238,103 @@ app.get('/api/recordings/:roomId/:recordingId', async (req, res) => {
   }
 });
 
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+let cleanupTimer = null;
+
+/**
+ * Scheduled maintenance job:
+ * - clears expired share links (preserving Recording documents)
+ * - clears expired guest invite tokens
+ * - deletes expired or empty rooms older than 24h
+ * - deletes orphan chunk files with no matching Recording document
+ * - prunes expired RevokedToken denylist entries
+ */
+async function runCleanupJob(now = new Date()) {
+  const cutoff24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+  const expiredShareResult = await Recording.updateMany(
+    { shareExpiresAt: { $lte: now }, shareToken: { $exists: true } },
+    { $unset: { shareToken: 1, shareExpiresAt: 1 } }
+  );
+
+  const expiredInviteResult = await Room.updateMany(
+    { guestInviteExpiresAt: { $lte: now }, guestInviteId: { $ne: null } },
+    { $set: { guestInviteId: null, guestInviteExpiresAt: null } }
+  );
+
+  const staleRooms = await Room.find({
+    $or: [
+      { createdAt: { $lt: cutoff24h } },
+      { active: false, createdAt: { $lt: cutoff24h } },
+      { 'participants.0': { $exists: false }, createdAt: { $lt: cutoff24h } }
+    ]
+  }).select('roomId');
+  const deletedRoomIds = staleRooms.map(r => r.roomId);
+  for (const rid of deletedRoomIds) {
+    roomAutoRecordingActive.delete(rid);
+  }
+  const deletedRoomsResult = deletedRoomIds.length > 0
+    ? await Room.deleteMany({ _id: { $in: staleRooms.map(r => r._id) } })
+    : { deletedCount: 0 };
+
+  // Orphan chunk files: files in uploads/<roomId>/ whose filename indicates
+  // a chunk (or unreferenced file) not referenced by any live Recording.
+  const recordings = await Recording.find({}).select('roomId chunks');
+  const referencedChunkPaths = new Set();
+  for (const rec of recordings) {
+    const roomDir = path.resolve(uploadsDir, sanitizeId(rec.roomId) || 'default');
+    for (const chunk of (rec.chunks || [])) {
+      const safeName = sanitizeFileName(chunk.fileName);
+      if (safeName) {
+        referencedChunkPaths.add(path.resolve(roomDir, safeName));
+      }
+      if (typeof chunk.filePath === 'string' && chunk.filePath) {
+        referencedChunkPaths.add(path.resolve(chunk.filePath));
+      }
+    }
+  }
+
+  let deletedOrphanChunks = 0;
+  if (fs.existsSync(uploadsDir)) {
+    const entries = fs.readdirSync(uploadsDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === 'merged') continue;
+      const roomDir = path.resolve(uploadsDir, entry.name);
+      if (!isSafePath(uploadsDir, roomDir)) continue;
+      const files = fs.readdirSync(roomDir, { withFileTypes: true });
+      for (const fileEntry of files) {
+        if (!fileEntry.isFile()) continue;
+        const name = fileEntry.name;
+        // Never touch merged masters, mixdowns, composed room outputs, or non-chunk files
+        const isChunkFile = /-chunk-\d+\./i.test(name);
+        if (!isChunkFile) continue;
+        const fullPath = path.resolve(roomDir, name);
+        if (!isSafePath(uploadsDir, fullPath)) continue;
+        if (!referencedChunkPaths.has(fullPath)) {
+          try {
+            fs.rmSync(fullPath, { force: true });
+            deletedOrphanChunks += 1;
+          } catch (err) {
+            console.error(`Cleanup: failed to remove orphan chunk ${fullPath}:`, err);
+          }
+        }
+      }
+    }
+  }
+
+  const prunedTokensResult = await RevokedToken.deleteMany({ expiresAt: { $lte: now } });
+
+  const summary = {
+    clearedShareLinks: expiredShareResult.modifiedCount || 0,
+    clearedGuestInvites: expiredInviteResult.modifiedCount || 0,
+    deletedRooms: deletedRoomsResult.deletedCount || 0,
+    deletedOrphanChunks,
+    prunedRevokedTokens: prunedTokensResult.deletedCount || 0
+  };
+  console.log('[CleanupJob] Completed:', summary);
+  return summary;
+}
+
 // Startup sequence: verify env, ffmpeg, mongo before serving (S-B1)
 async function startServer() {
   try {
@@ -2770,7 +3361,13 @@ async function startServer() {
     // index skips unshared recordings rather than colliding on null.
     await Recording.updateMany({ shareToken: { $type: 'null' } }, { $unset: { shareToken: 1 } });
 
-    // 4. Start HTTP & Socket server
+    // 4. Start scheduled hourly cleanup job
+    if (cleanupTimer) clearInterval(cleanupTimer);
+    cleanupTimer = setInterval(() => {
+      runCleanupJob().catch(err => console.error('Cleanup job error:', err));
+    }, CLEANUP_INTERVAL_MS);
+
+    // 5. Start HTTP & Socket server
     const PORT = process.env.PORT || 5000;
     server.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);
@@ -2781,5 +3378,19 @@ async function startServer() {
   }
 }
 
-startServer();
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = {
+  app,
+  server,
+  io,
+  startServer,
+  runCleanupJob,
+  ensureAudioMixdown,
+  ensureAudioWav,
+  formatDefaultRecordingTitle,
+  displayTitle
+};
 

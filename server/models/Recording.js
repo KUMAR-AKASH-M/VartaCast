@@ -118,9 +118,8 @@ const RecordingSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
-  // Episode title (item 14). Null until the owner renames the recording;
-  // readers fall back to "<userName>'s Recording" (displayTitle in
-  // server/index.js), so older recordings need no migration. The rename
+  // Episode title. When unset at metadata creation, defaults to
+  // "<Room title> — <date>" (displayTitle in server/index.js). The rename
   // endpoint also caps titles at 200 chars; maxlength here is defence
   // in depth for any other write path.
   title: {
