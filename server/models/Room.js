@@ -97,6 +97,18 @@ const RoomSchema = new mongoose.Schema({
   },
   composedVideoPath: {
     type: String
+  },
+  isRecording: {
+    type: Boolean,
+    default: false
+  },
+  kickedUserIds: {
+    type: [String],
+    default: []
+  },
+  kickedDeviceIds: {
+    type: [String],
+    default: []
   }
 }, { timestamps: true });
 
