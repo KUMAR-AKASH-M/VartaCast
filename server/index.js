@@ -2506,48 +2506,17 @@ app.get('/api/recordings/download/:recordingId', async (req, res) => {
       });
     }
     
-    const safeRoomId = sanitizeId(recording.roomId);
-    const roomDir = path.join(uploadsDir, safeRoomId);
-    if (!fs.existsSync(roomDir)) {
-      fs.mkdirSync(roomDir, { recursive: true });
-    }
-
-    const chunkListPath = path.join(roomDir, `${sanitizeId(recordingId)}-chunks.txt`);
-    const chunkList = recording.chunks
-      .sort((a, b) => a.chunkIndex - b.chunkIndex)
-      .map(chunk => {
-        const safeName = sanitizeFileName(chunk.fileName);
-        return `file '${safeName}'`;
-      })
-      .join('\n');
-    
-    fs.writeFileSync(chunkListPath, chunkList);
-    
     try {
-      // Use execFile to avoid shell command injection (S-B7)
-      await execFilePromise('ffmpeg', ['-f', 'concat', '-safe', '0', '-i', chunkListPath, '-c', 'copy', '-y', mergedFilePath]);
-      
-      if (fs.existsSync(chunkListPath)) {
-        fs.unlinkSync(chunkListPath);
-      }
-      
-      // Update recording with unified merged file path and isMerged flag (S-B4)
-      recording.mergedFilePath = mergedFilePath;
-      recording.isMerged = true;
-      await recording.save();
-
-      ensureAudioMixdown(mergedFilePath, getAudioMixdownPath(recording.roomId, recording._id)).catch(() => {});
+      const mergedPath = await mergeChunks(recording.roomId, recording._id);
+      ensureAudioMixdown(mergedPath, getAudioMixdownPath(recording.roomId, recording._id)).catch(() => {});
 
       res.setHeader('Content-Disposition', `attachment; filename="${recording.userName || 'recording'}-${new Date(recording.startedAt).toISOString().slice(0, 10)}.webm"`);
       res.setHeader('Content-Type', 'video/webm');
       
-      const fileStream = fs.createReadStream(mergedFilePath);
+      const fileStream = fs.createReadStream(mergedPath);
       return fileStream.pipe(res);
     } catch (ffmpegErr) {
       console.error('Error merging chunks with ffmpeg:', ffmpegErr);
-      if (fs.existsSync(chunkListPath)) {
-        fs.unlinkSync(chunkListPath);
-      }
       return res.status(500).json({ 
         success: false, 
         message: 'Failed to merge recording chunks',
@@ -3460,7 +3429,7 @@ app.get('/api/recordings/:roomId/:recordingId', async (req, res) => {
         mergedFilePath: recording.mergedFilePath,
         transcript: recording.transcript || null,
         showNotes: recording.showNotes || null,
-        chunks: recording.chunks ? recording.chunks.map(chunk => ({
+        chunks: recording.chunks ? [...recording.chunks].sort((a, b) => a.chunkIndex - b.chunkIndex).map(chunk => ({
           index: chunk.chunkIndex,
           startTime: chunk.startTime,
           endTime: chunk.endTime,

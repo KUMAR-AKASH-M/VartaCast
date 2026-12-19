@@ -8,6 +8,39 @@ const Room = require('../models/Room');
 
 const uploadsDir = path.join(__dirname, '..', 'uploads');
 const MAX_COMPOSE_PARTICIPANTS = 10;
+const EBML_MAGIC = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
+
+function hasEbmlHeader(filePath) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const header = Buffer.alloc(4);
+    const bytesRead = fs.readSync(fd, header, 0, 4, 0);
+    return bytesRead === 4 && header.equals(EBML_MAGIC);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function joinFilesSequentially(inputPaths, outputPath) {
+  return new Promise((resolve, reject) => {
+    const out = fs.createWriteStream(outputPath);
+    out.on('error', reject);
+    out.on('finish', resolve);
+
+    let idx = 0;
+    const pipeNext = () => {
+      if (idx >= inputPaths.length) {
+        out.end();
+        return;
+      }
+      const rs = fs.createReadStream(inputPaths[idx++]);
+      rs.on('error', (err) => out.destroy(err));
+      rs.on('end', pipeNext);
+      rs.pipe(out, { end: false });
+    };
+    pipeNext();
+  });
+}
 
 function sanitizePathSegment(value) {
   if (typeof value !== 'string') return '';
@@ -73,13 +106,15 @@ async function mergeChunks(roomId, recordingId) {
   }
 
   const concatFilePath = path.join(roomDir, `${safeRecordingId}_concat.txt`);
+  const tempJoinedPath = path.join(roomDir, `${safeRecordingId}_joined.webm`);
   const outputFilePath = path.join(roomDir, `${safeRecordingId}_merged.webm`);
-  if (!isInsideUploads(concatFilePath) || !isInsideUploads(outputFilePath)) {
+  if (!isInsideUploads(concatFilePath) || !isInsideUploads(tempJoinedPath) || !isInsideUploads(outputFilePath)) {
     throw new Error('Invalid merge output path');
   }
 
   const missingChunks = [];
   const concatLines = [];
+  const chunkDiskPaths = [];
   for (const chunk of sortedChunks) {
     const safeChunkName = path.basename(String(chunk.fileName || '')).replace(/[^a-zA-Z0-9_.-]/g, '');
     if (!safeChunkName) {
@@ -93,6 +128,7 @@ async function mergeChunks(roomId, recordingId) {
     }
     const escapedName = safeChunkName.replace(/'/g, "'\\''");
     concatLines.push(`file '${escapedName}'`);
+    chunkDiskPaths.push(chunkDiskPath);
   }
 
   if (concatLines.length === 0 || missingChunks.length > 0) {
@@ -102,18 +138,33 @@ async function mergeChunks(roomId, recordingId) {
     throw new Error(`Missing recording chunk files for merge: ${missingChunks.join(', ') || 'none found'}`);
   }
 
-  fs.writeFileSync(concatFilePath, `${concatLines.join('\n')}\n`);
+  // A single MediaRecorder.start(timeslice) produces one WebM byte stream where only
+  // chunk 0 has the EBML header (1A 45 DF A3) and subsequent chunks are continuation bytes.
+  // ffmpeg's concat demuxer drops continuation chunks after chunk 0, so join them sequentially
+  // and remux via ffmpeg to rebuild duration/cues metadata. Standalone WebM chunks use concat.
+  const isTimeslicedStream = chunkDiskPaths.length > 1 && !chunkDiskPaths.every(hasEbmlHeader);
 
-  console.log(`Starting merge for recording ${recordingId}...`);
+  console.log(`Starting merge for recording ${recordingId} (${chunkDiskPaths.length} chunk(s), mode=${isTimeslicedStream ? 'timeslice-remux' : 'concat'})...`);
   try {
-    await execFilePromise('ffmpeg', [
-      '-y',
-      '-f', 'concat',
-      '-safe', '0',
-      '-i', concatFilePath,
-      '-c', 'copy',
-      outputFilePath
-    ]);
+    if (isTimeslicedStream) {
+      await joinFilesSequentially(chunkDiskPaths, tempJoinedPath);
+      await execFilePromise('ffmpeg', [
+        '-y',
+        '-i', tempJoinedPath,
+        '-c', 'copy',
+        outputFilePath
+      ]);
+    } else {
+      fs.writeFileSync(concatFilePath, `${concatLines.join('\n')}\n`);
+      await execFilePromise('ffmpeg', [
+        '-y',
+        '-f', 'concat',
+        '-safe', '0',
+        '-i', concatFilePath,
+        '-c', 'copy',
+        outputFilePath
+      ]);
+    }
 
     if (!fs.existsSync(outputFilePath) || fs.statSync(outputFilePath).size === 0) {
       throw new Error('FFmpeg produced no merged output file');
@@ -136,6 +187,9 @@ async function mergeChunks(roomId, recordingId) {
   } finally {
     if (fs.existsSync(concatFilePath)) {
       try { fs.unlinkSync(concatFilePath); } catch (_) {}
+    }
+    if (fs.existsSync(tempJoinedPath)) {
+      try { fs.unlinkSync(tempJoinedPath); } catch (_) {}
     }
   }
 }
