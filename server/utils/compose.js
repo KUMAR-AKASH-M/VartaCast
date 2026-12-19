@@ -133,9 +133,11 @@ async function mergeChunks(roomId, recordingId) {
 
   if (concatLines.length === 0 || missingChunks.length > 0) {
     recording.isMerged = false;
+    recording.mergeStatus = 'failed';
+    recording.mergeError = `Missing recording chunk files for merge: ${missingChunks.join(', ') || 'none found'}`.slice(0, 300);
     recording.mergedFilePath = undefined;
     await recording.save();
-    throw new Error(`Missing recording chunk files for merge: ${missingChunks.join(', ') || 'none found'}`);
+    throw new Error(recording.mergeError);
   }
 
   // A single MediaRecorder.start(timeslice) produces one WebM byte stream where only
@@ -172,6 +174,8 @@ async function mergeChunks(roomId, recordingId) {
 
     recording.mergedFilePath = outputFilePath;
     recording.isMerged = true;
+    recording.mergeStatus = 'merged';
+    recording.mergeError = null;
     await recording.save();
     console.log(`Successfully merged recording ${recordingId}`);
     return outputFilePath;
@@ -181,6 +185,8 @@ async function mergeChunks(roomId, recordingId) {
       try { fs.unlinkSync(outputFilePath); } catch (_) {}
     }
     recording.isMerged = false;
+    recording.mergeStatus = 'failed';
+    recording.mergeError = String(err?.message || 'Merge failed').slice(0, 300);
     recording.mergedFilePath = undefined;
     await recording.save();
     throw err;

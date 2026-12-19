@@ -1841,6 +1841,49 @@ app.post('/api/recordings/complete', async (req, res) => {
   }
 });
 
+// POST /api/recordings/:recordingId/retry-merge — owner-only retry when a merge failed or stalled.
+app.post('/api/recordings/:recordingId/retry-merge', async (req, res) => {
+  try {
+    const { recordingId } = req.params;
+    const recording = await Recording.findById(recordingId);
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can retry merge' });
+    }
+    if (!recording.chunks || recording.chunks.length === 0) {
+      return res.status(400).json({ success: false, message: 'No uploaded chunks found to merge' });
+    }
+
+    recording.mergeStatus = 'pending';
+    recording.mergeError = null;
+    await recording.save();
+
+    mergeChunks(recording.roomId, recording._id)
+      .then(async (mergedPath) => {
+        try {
+          await ensureAudioMixdown(mergedPath, getAudioMixdownPath(recording.roomId, recording._id));
+        } catch (mixErr) {
+          if (!(mixErr instanceof NoAudioStreamError)) {
+            console.error(`Retry eager MP3 failed for ${recording._id}:`, mixErr);
+          }
+        }
+      })
+      .catch((err) => {
+        console.error(`Retry merge failed for ${recording._id}:`, err);
+      });
+
+    return res.status(202).json({
+      success: true,
+      recording: formatLibraryRecording(recording)
+    });
+  } catch (error) {
+    console.error('Error retrying merge:', error);
+    return res.status(500).json({ success: false, message: 'Failed to retry merge', error: error.message });
+  }
+});
+
 // API endpoint to trigger room composition
 app.post('/api/recordings/compose/:roomId', async (req, res) => {
   try {
@@ -2051,7 +2094,9 @@ function formatLibraryRecording(recording) {
     duration: recording.totalDuration,
     size: recording.totalSize,
     chunkCount: recording.chunks ? recording.chunks.length : 0,
-    isMerged: !!recording.isMerged
+    isMerged: !!recording.isMerged,
+    mergeStatus: recording.isMerged ? 'merged' : (recording.mergeStatus || 'pending'),
+    mergeError: recording.isMerged ? null : (recording.mergeError || null)
   };
 }
 

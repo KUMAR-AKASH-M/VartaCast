@@ -114,15 +114,15 @@ export default function SharedRecordingPage({ params }) {
         <h1 className="text-3xl font-bold text-white mb-2">{recording.title || `${recording.userName}'s Recording`}</h1>
         <div className="flex items-center gap-4 text-sm text-gray-400">
           <span>{formatDate(recording.startedAt)}</span>
-          <span>{formatDuration(recording.totalDuration)}</span>
+          <span className="tabular-nums">{formatDuration(recording.totalDuration)}</span>
           <span className="bg-gray-800 px-3 py-1 rounded-full text-indigo-300">
             Shared with you
           </span>
         </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
-        <div className="aspect-video bg-black rounded-lg overflow-hidden border border-white/10">
+      <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-3 mb-6">
+        <div className="aspect-video bg-black rounded-xl overflow-hidden border border-white/10">
           <video
             controls
             className="w-full h-full"

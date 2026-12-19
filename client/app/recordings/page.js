@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
 const ROOM_TITLES_KEY = 'vartacast_room_titles';
+const PROCESSING_TIMEOUT_MS = 5 * 60 * 1000;
 
 export default function RecordingsPage() {
   const [recordings, setRecordings] = useState([]);
@@ -27,6 +28,7 @@ export default function RecordingsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [deleteError, setDeleteError] = useState(null);
+  const [retryingId, setRetryingId] = useState(null);
 
   useEffect(() => {
     const syncUser = () => setSessionUser(getSessionUser());
@@ -182,6 +184,49 @@ export default function RecordingsPage() {
     }
   };
 
+  const handleRetryMerge = async (recording) => {
+    setRetryingId(recording.id);
+    setActionError(null);
+    try {
+      const response = await apiFetch(`/api/recordings/${recording.id}/retry-merge`, {
+        method: 'POST'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.message || `Could not retry merge (${response.status})`);
+      }
+      setRecordings((prev) => prev.map((r) => (
+        r.id === recording.id
+          ? { ...r, mergeStatus: 'pending', mergeError: null }
+          : r
+      )));
+    } catch (err) {
+      console.error('Error retrying merge:', err);
+      setActionError(err.message);
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  useEffect(() => {
+    const hasPending = recordings.some((r) => {
+      if (r.isMerged || r.mergeStatus === 'failed') return false;
+      const started = new Date(r.finishedAt || r.startedAt || 0).getTime();
+      return started > 0 && (Date.now() - started) < PROCESSING_TIMEOUT_MS;
+    });
+    if (!hasPending) return undefined;
+
+    const timer = setInterval(async () => {
+      try {
+        const response = await apiFetch('/api/recordings');
+        if (!response.ok) return;
+        const data = await response.json();
+        setRecordings(data.recordings || []);
+      } catch (e) { /* retry next tick */ }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [recordings]);
+
   const deleteRecording = async (recordingId) => {
     setDeletingId(recordingId);
     setDeleteError(null);
@@ -256,7 +301,7 @@ export default function RecordingsPage() {
             </div>
             <div className="bg-gray-900/70 border border-white/10 rounded-2xl p-4">
               <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Total Duration</p>
-              <p className="text-2xl font-bold text-white mt-1">{formatDuration(libraryStats.totalDuration)}</p>
+              <p className="text-2xl font-bold text-white mt-1 tabular-nums">{formatDuration(libraryStats.totalDuration)}</p>
             </div>
             <div className="bg-gray-900/70 border border-white/10 rounded-2xl p-4">
               <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Ready to Play</p>
@@ -341,7 +386,12 @@ export default function RecordingsPage() {
               {visibleRecordings.map((recording) => {
                 const friendlyRoom = getFriendlyRoomName(recording);
                 const isOwner = Boolean(sessionUser && recording.userId === sessionUser.id);
-                const statusLabel = recording.isMerged ? 'Ready to play' : 'Processing';
+                const refTime = new Date(recording.finishedAt || recording.startedAt || 0).getTime();
+                const isTimedOut = !recording.isMerged && refTime > 0 && (Date.now() - refTime) > PROCESSING_TIMEOUT_MS;
+                const isFailed = !recording.isMerged && (recording.mergeStatus === 'failed' || isTimedOut);
+                const statusLabel = recording.isMerged ? 'Ready to play' : (isFailed ? 'Failed' : 'Processing');
+                const statusVariant = recording.isMerged ? 'success' : (isFailed ? 'destructive' : 'warning');
+                const failureReason = recording.mergeError || (isTimedOut ? 'Processing timed out. Retry merge to rebuild this episode.' : null);
 
                 return (
                   <div
@@ -360,7 +410,7 @@ export default function RecordingsPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                           </svg>
-                          <span className="text-[11px] font-semibold text-gray-200 mt-0.5">
+                          <span className="text-[11px] font-semibold text-gray-200 mt-0.5 tabular-nums">
                             {formatDuration(recording.duration)}
                           </span>
                         </Link>
@@ -373,7 +423,7 @@ export default function RecordingsPage() {
                             >
                               {recording.title}
                             </Link>
-                            <Badge variant={recording.isMerged ? 'success' : 'warning'}>
+                            <Badge variant={statusVariant}>
                               {statusLabel}
                             </Badge>
                           </div>
@@ -386,7 +436,7 @@ export default function RecordingsPage() {
                             <span className="text-gray-600">·</span>
                             <span>{formatShortDate(recording.startedAt)}</span>
                             <span className="text-gray-600">·</span>
-                            <span>{formatDuration(recording.duration)}</span>
+                            <span className="tabular-nums">{formatDuration(recording.duration)}</span>
                           </div>
 
                           <div className="text-xs text-gray-500 mt-1.5">
@@ -396,6 +446,9 @@ export default function RecordingsPage() {
                               <span>Studio ID: <code className="text-gray-400">{recording.roomId}</code></span>
                             )}
                           </div>
+                          {isFailed && failureReason && (
+                            <p className="text-xs text-red-300 mt-1.5">{failureReason}</p>
+                          )}
                         </div>
                       </div>
 
@@ -404,6 +457,19 @@ export default function RecordingsPage() {
                         <Button asChild size="sm" className="font-semibold">
                           <Link href={`/recordings/${recording.id}`}>Play</Link>
                         </Button>
+
+                        {isOwner && isFailed && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleRetryMerge(recording)}
+                            disabled={retryingId === recording.id}
+                            className="text-amber-200 border-amber-500/40 hover:text-amber-100"
+                          >
+                            {retryingId === recording.id ? 'Retrying...' : 'Retry merge'}
+                          </Button>
+                        )}
 
                         {isOwner && recording.isMerged && (
                           <Button asChild variant="outline" size="sm">

@@ -2,11 +2,20 @@
 
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
 
 export default function RecordingControls({
   isRecording,
   formattedTime,
   recordingStats,
+  recordingError = null,
   onPrepareRecording,
   onStartRecording,
   onStopRecording,
@@ -77,7 +86,7 @@ export default function RecordingControls({
                   animate={{ scale: [1, 1.35, 1], opacity: [1, 0.5, 1] }}
                   transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
                 />
-                <span className="font-medium text-sm text-white">Recording: {formattedTime}</span>
+                <span className="font-medium text-sm text-white tabular-nums">Recording: {formattedTime}</span>
               </div>
             </div>
 
@@ -88,18 +97,18 @@ export default function RecordingControls({
               </div>
               <div className="text-sm">
                 <div className="text-gray-400">Size</div>
-                <div className="font-medium text-white">{formatFileSize(recordingStats?.totalSize || 0)}</div>
+                <div className="font-medium text-white tabular-nums">{formatFileSize(recordingStats?.totalSize || 0)}</div>
               </div>
               <div className="text-sm">
                 <div className="text-gray-400">Chunks</div>
-                <div className="font-medium text-white">{recordingStats?.chunkCount || 0} total</div>
+                <div className="font-medium text-white tabular-nums">{recordingStats?.chunkCount || 0} total</div>
               </div>
             </div>
 
             <div className="bg-gray-900/40 p-4 rounded-xl border border-white/5">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-gray-300 font-medium">Upload progress</span>
-                <span className="text-green-400 font-bold">{uploadPercentage}%</span>
+                <span className="text-green-400 font-bold tabular-nums">{uploadPercentage}%</span>
               </div>
               <div className="w-full bg-gray-800 rounded-full h-3 border border-white/10 overflow-hidden">
                 <div
@@ -120,64 +129,74 @@ export default function RecordingControls({
         )}
       </div>
 
-      {/* Recording options modal */}
-      {showRecordingOptions && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className="bg-gray-900 border border-white/20 rounded-2xl p-8 max-w-md w-full shadow-2xl">
-            <h3 className="text-2xl font-bold mb-4 text-white">HD Recording Options</h3>
-            <p className="mb-6 text-gray-400 text-sm">
-              You're about to start high-quality local recording of your audio and video track:
-            </p>
+      {/* Recording options modal (shadcn Dialog renders in a portal above header & supports Escape) */}
+      <Dialog open={showRecordingOptions} onOpenChange={setShowRecordingOptions}>
+        <DialogContent className="max-w-md bg-gray-900 border-white/20 text-white">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold text-white">HD Recording Options</DialogTitle>
+            <DialogDescription className="text-gray-400 text-sm">
+              You&apos;re about to start high-quality local recording of your audio and video track:
+            </DialogDescription>
+          </DialogHeader>
 
-            <ul className="mb-8 space-y-4 text-sm text-gray-300">
-              <li className="flex items-start">
-                <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <span className="pt-0.5">Recorded locally in high definition (1080p)</span>
-              </li>
-              <li className="flex items-start">
-                <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <span className="pt-0.5">Uploaded to the server in 10-second chunks</span>
-              </li>
-              <li className="flex items-start">
-                <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <span className="pt-0.5">Synchronized with other participants' recordings</span>
-              </li>
-            </ul>
-
-            <div className="flex justify-end gap-4">
-              <button
-                type="button"
-                onClick={() => setShowRecordingOptions(false)}
-                className="px-5 py-2.5 border border-white/20 text-gray-300 rounded-lg hover:bg-white/5 transition-colors font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={onStartRecording}
-                className="px-5 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium flex items-center shadow-[0_0_15px_rgba(220,38,38,0.3)]"
-              >
-                <svg className="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                  <circle cx="10" cy="10" r="8" />
-                </svg>
-                Start Recording
-              </button>
+          {recordingError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/40 bg-amber-950/60 px-3 py-2 text-xs text-amber-200"
+            >
+              {recordingError}
             </div>
-          </div>
-        </div>
-      )}
+          )}
+
+          <ul className="my-2 space-y-3 text-sm text-gray-300">
+            <li className="flex items-start">
+              <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                </svg>
+              </div>
+              <span className="pt-0.5">Recorded locally in high definition (1080p)</span>
+            </li>
+            <li className="flex items-start">
+              <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                </svg>
+              </div>
+              <span className="pt-0.5">Uploaded to the server in 10-second chunks</span>
+            </li>
+            <li className="flex items-start">
+              <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                </svg>
+              </div>
+              <span className="pt-0.5">Synchronized with other participants&apos; recordings</span>
+            </li>
+          </ul>
+
+          <DialogFooter className="mt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowRecordingOptions(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={onStartRecording}
+              className="shadow-[0_0_15px_rgba(220,38,38,0.3)]"
+            >
+              <svg className="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <circle cx="10" cy="10" r="8" />
+              </svg>
+              Start Recording
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

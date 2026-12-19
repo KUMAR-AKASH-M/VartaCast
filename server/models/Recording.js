@@ -96,6 +96,15 @@ const RecordingSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  mergeStatus: {
+    type: String,
+    enum: ['pending', 'merged', 'failed'],
+    default: 'pending'
+  },
+  mergeError: {
+    type: String,
+    default: null
+  },
   mergedFilePath: {
     type: String
   },

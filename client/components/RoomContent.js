@@ -15,6 +15,15 @@ import useNetworkQuality from '../hooks/useNetworkQuality';
 import useChunkedRecording from '../hooks/useChunkedRecording';
 import { registerRecordingStart, uploadChunk, completeRecording } from '../utils/chunkUploader';
 import { apiFetch, getSessionUser } from '../utils/auth';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function RoomContent({ roomId, userName, deviceSettings, guestInviteToken = null, isGuest: isGuestProp = false }) {
   const router = useRouter();
@@ -86,6 +95,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   const [titleDraft, setTitleDraft] = useState('');
   const [isSharePanelOpen, setIsSharePanelOpen] = useState(false);
   const [shareRefreshTick, setShareRefreshTick] = useState(0);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   useEffect(() => {
     setLocalHasGuestInvite(Boolean(hasGuestInvite));
@@ -202,22 +212,22 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
 
   const handleStartRecording = useCallback((overrideStream = null) => {
     if (isLocalRecordingRef.current || isStartingRecordingRef.current) {
-      return;
+      return null;
     }
     const streamToRecord = overrideStream && overrideStream.getTracks
       ? overrideStream
       : (isScreenSharing && screenStream ? screenStream : (highQualityStream || localStream));
     if (!streamToRecord) {
-      setRecordingError("No media stream available for recording.");
-      return;
+      setRecordingError("No camera or microphone stream available for recording. Check your device permissions and try again.");
+      return null;
     }
     isStartingRecordingRef.current = true;
     try {
-      setShowRecordingOptions(false);
       setRecordingError(null);
       const startedId = recording.startRecording(streamToRecord);
       if (startedId) {
         isLocalRecordingRef.current = true;
+        setShowRecordingOptions(false);
         registerRecordingStart(
           startedId,
           roomId,
@@ -227,10 +237,14 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         )
           .then(() => setShareRefreshTick(t => t + 1))
           .catch((err) => console.warn('Could not pre-register recording start:', err));
+        return startedId;
       }
+      setRecordingError("Recording could not start in this browser. Check microphone/camera permissions and try again.");
+      return null;
     } catch (error) {
       console.error("Error starting recording:", error);
       setRecordingError(`Recording failed to start: ${error.message}`);
+      return null;
     } finally {
       isStartingRecordingRef.current = false;
     }
@@ -380,11 +394,11 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   };
 
   const handleLeaveStudio = () => {
-    const promptMsg = recording.isRecording || isRoomRecording
-      ? 'A recording is still active! Leaving now will stop recording and exit the studio. Continue?'
-      : 'Leave this studio session?';
-    if (!window.confirm(promptMsg)) return;
+    setShowLeaveConfirm(true);
+  };
 
+  const confirmLeaveStudio = () => {
+    setShowLeaveConfirm(false);
     if (recording.isRecording) {
       handleStopRecording();
     }
@@ -589,6 +603,23 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         />
       )}
 
+      {/* Recording error banner surfaced prominently above the stage */}
+      {(recordingError || recording.recordingError) && (
+        <div
+          role="alert"
+          className="mb-3 p-3 bg-amber-950/70 border border-amber-500/40 rounded-xl text-sm text-amber-200 flex items-center justify-between gap-3"
+        >
+          <span>{recordingError || recording.recordingError}</span>
+          <button
+            type="button"
+            onClick={() => setRecordingError(null)}
+            className="text-xs text-amber-300 hover:text-amber-100 shrink-0 px-2 py-1 rounded border border-amber-500/30"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Host controls */}
       {isHost && !effectiveIsGuest && (
         <HostControls
@@ -670,17 +701,11 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         onLeaveStudio={handleLeaveStudio}
       />
 
-      {(recordingError || recording.recordingError) && (
-        <div className="mt-4 p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl text-xs text-amber-200">
-          {recordingError || recording.recordingError}
-        </div>
-      )}
-
       {/* Recording indicator for guests (no host controls) */}
       {!deviceSettings?.isProducer && effectiveIsGuest && (recording.isRecording || isRoomRecording) && (
         <div className="mt-4 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-100 w-fit">
           <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse inline-block" />
-          <span className="text-sm font-medium">
+          <span className="text-sm font-medium tabular-nums">
             {recording.isRecording ? `Recording your track · ${recording.formattedTime}` : 'Recording active'}
           </span>
           {uploadProgress.total > 0 && (
@@ -698,6 +723,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           recordingTime={recording.recordingTime}
           formattedTime={recording.formattedTime}
           recordingStats={recording.recordingStats}
+          recordingError={recordingError || recording.recordingError}
           onPrepareRecording={handlePrepareRecording}
           onStartRecording={() => handleStartRecording()}
           onStopRecording={handleStopRecording}
@@ -735,6 +761,38 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         isOpen={isChatOpen}
         onToggle={(next) => setIsChatOpen(next)}
       />
+
+      {/* In-app leave studio confirmation dialog */}
+      <Dialog open={showLeaveConfirm} onOpenChange={setShowLeaveConfirm}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {recording.isRecording || isRoomRecording ? 'Leave while recording?' : 'Leave studio?'}
+            </DialogTitle>
+            <DialogDescription>
+              {recording.isRecording || isRoomRecording
+                ? 'A recording is still active. Leaving now will stop recording and exit the studio.'
+                : 'You can rejoin this studio later using the same invite link or Studio ID.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowLeaveConfirm(false)}
+            >
+              Stay in Studio
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={confirmLeaveStudio}
+            >
+              {recording.isRecording || isRoomRecording ? 'Stop & Leave' : 'Leave Studio'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

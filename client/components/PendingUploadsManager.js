@@ -38,7 +38,7 @@ export default function PendingUploadsManager() {
     return null;
   }
 
-  if (!stats || (stats.pendingChunks === 0 && stats.incompleteRecordings === 0)) {
+  if (!stats || (stats.pendingChunks === 0 && !stats.isUploading && !isOpen)) {
     return null;
   }
 

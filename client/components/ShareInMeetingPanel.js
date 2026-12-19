@@ -221,7 +221,7 @@ export default function ShareInMeetingPanel({
                     <div className="text-xs text-gray-400 mt-0.5 flex flex-wrap items-center gap-2">
                       <span>{rec.userName}</span>
                       <span>·</span>
-                      <span>{rec.duration > 0 ? formatDuration(rec.duration) : (isInProgress ? 'Live' : '00:00')}</span>
+                      <span className="tabular-nums">{rec.duration > 0 ? formatDuration(rec.duration) : (isInProgress ? 'Live' : '00:00')}</span>
                       {rec.shareExpiresAt && (
                         <>
                           <span>·</span>
@@ -253,7 +253,7 @@ export default function ShareInMeetingPanel({
                         value={shareUrl}
                         onFocus={(e) => e.target.select()}
                         onClick={(e) => e.target.select()}
-                        className="flex-1 min-w-0 bg-gray-900 text-gray-200 text-xs px-3 py-2 rounded-lg border border-white/15 outline-none focus:ring-2 focus:ring-orange-500"
+                        className="w-full sm:w-auto sm:flex-1 min-w-0 bg-gray-900 text-gray-200 text-xs px-3 py-2 rounded-lg border border-white/15 outline-none focus:ring-2 focus:ring-orange-500"
                       />
                       <Button
                         type="button"

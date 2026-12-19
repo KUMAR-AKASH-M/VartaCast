@@ -32,6 +32,7 @@ export default function HostControls({
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [isComposing, setIsComposing] = useState(false);
   const [composeNotice, setComposeNotice] = useState(null);
+  const [pendingConfirm, setPendingConfirm] = useState(null);
   const [settings, setSettings] = useState(sessionSettings || {
     maxParticipants: 10,
     autoRecording: false,
@@ -59,15 +60,21 @@ export default function HostControls({
     socket.emit('update-room-settings', { roomId, settings });
   };
 
-  const handleRemoveParticipant = (participantId) => {
-    if (window.confirm('Are you sure you want to remove this participant?')) {
-      onRemoveParticipant(participantId);
-      socket.emit('host-action', {
-        roomId,
-        action: 'kick',
-        targetId: participantId
-      });
-    }
+  const handleRemoveParticipant = (participantId, participantName) => {
+    setPendingConfirm({
+      title: 'Remove participant?',
+      description: `Remove ${participantName || 'this participant'} from the studio? They won't be able to rejoin this room.`,
+      confirmLabel: 'Remove',
+      variant: 'destructive',
+      onConfirm: () => {
+        onRemoveParticipant(participantId);
+        socket.emit('host-action', {
+          roomId,
+          action: 'kick',
+          targetId: participantId
+        });
+      }
+    });
   };
 
   const handleMuteParticipant = (participantId, muted) => {
@@ -91,46 +98,66 @@ export default function HostControls({
   };
 
   const handleStartRecordingForAll = () => {
-    if (window.confirm('Start synced local recording on all participants’ devices?')) {
-      onStartRecordingForAll();
-      socket.emit('host-action', {
-        roomId,
-        action: 'start-recording-all'
-      });
-    }
+    setPendingConfirm({
+      title: 'Start recording for all?',
+      description: 'This starts synced local 1080p recording on every participant’s device.',
+      confirmLabel: 'Start Recording',
+      variant: 'destructive',
+      onConfirm: () => {
+        onStartRecordingForAll();
+        socket.emit('host-action', {
+          roomId,
+          action: 'start-recording-all'
+        });
+      }
+    });
   };
 
   const handleStopRecordingForAll = () => {
-    if (window.confirm('Stop recording for all participants?')) {
-      onStopRecordingForAll();
-      socket.emit('host-action', {
-        roomId,
-        action: 'stop-recording-all'
+    setPendingConfirm({
+      title: 'Stop recording for all?',
+      description: 'This stops active local recording for every participant and begins final upload and merging.',
+      confirmLabel: 'Stop Recording',
+      variant: 'destructive',
+      onConfirm: () => {
+        onStopRecordingForAll();
+        socket.emit('host-action', {
+          roomId,
+          action: 'stop-recording-all'
+        });
+      }
+    });
+  };
+
+  const runComposeRoom = async () => {
+    setIsComposing(true);
+    setComposeNotice(null);
+    try {
+      const response = await apiFetch(`/api/recordings/compose/${roomId}`, {
+        method: 'POST'
       });
+
+      if (response.ok) {
+        setComposeNotice({ type: 'success', text: 'Track merge started in the background. It will appear in Recordings once complete.' });
+      } else {
+        setComposeNotice({ type: 'error', text: 'Could not start track merge — make sure at least one participant has finished recording.' });
+      }
+    } catch (err) {
+      console.error('Error triggering composition:', err);
+      setComposeNotice({ type: 'error', text: 'Error starting track merge.' });
+    } finally {
+      setIsComposing(false);
     }
   };
 
-  const handleComposeRoom = async () => {
-    if (window.confirm('Merge everyone’s finished recordings into one combined episode? Make sure all recordings are stopped first.')) {
-      setIsComposing(true);
-      setComposeNotice(null);
-      try {
-        const response = await apiFetch(`/api/recordings/compose/${roomId}`, {
-          method: 'POST'
-        });
-
-        if (response.ok) {
-          setComposeNotice({ type: 'success', text: 'Track merge started in the background. It will appear in Recordings once complete.' });
-        } else {
-          setComposeNotice({ type: 'error', text: 'Could not start track merge — make sure at least one participant has finished recording.' });
-        }
-      } catch (err) {
-        console.error('Error triggering composition:', err);
-        setComposeNotice({ type: 'error', text: 'Error starting track merge.' });
-      } finally {
-        setIsComposing(false);
-      }
-    }
+  const handleComposeRoom = () => {
+    setPendingConfirm({
+      title: 'Merge all tracks?',
+      description: 'Combine everyone’s finished recordings into one episode. Make sure all recordings are stopped first.',
+      confirmLabel: 'Merge Tracks',
+      variant: 'primary',
+      onConfirm: runComposeRoom
+    });
   };
 
   const otherParticipants = participants.filter(p => (p.id || p.socketId) !== socket.id);
@@ -277,7 +304,7 @@ export default function HostControls({
                     type="button"
                     variant="destructive"
                     size="xs"
-                    onClick={() => handleRemoveParticipant(participant.id || participant.socketId)}
+                    onClick={() => handleRemoveParticipant(participant.id || participant.socketId, participant.name)}
                     title="Remove participant"
                   >
                     Remove
@@ -345,7 +372,7 @@ export default function HostControls({
                 onChange={(e) => handleSettingChange('maxParticipants', parseInt(e.target.value, 10))}
                 className="block w-full rounded-lg bg-gray-800 border border-white/20 text-white px-3 py-2 focus:border-indigo-500 focus:ring-indigo-500"
               >
-                {[2, 4, 6, 8, 10, 12, 16, 20].map(num => (
+                {[2, 4, 6, 8, 10].map(num => (
                   <option key={num} value={num} className="bg-gray-800 text-white">{num}</option>
                 ))}
               </select>
@@ -362,6 +389,36 @@ export default function HostControls({
             </Button>
             <Button type="button" onClick={saveSettings}>
               Save Settings
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* In-app confirmation dialog (replaces native window.confirm) */}
+      <Dialog open={Boolean(pendingConfirm)} onOpenChange={(open) => { if (!open) setPendingConfirm(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{pendingConfirm?.title}</DialogTitle>
+            <DialogDescription>{pendingConfirm?.description}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPendingConfirm(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={pendingConfirm?.variant === 'destructive' ? 'destructive' : 'primary'}
+              onClick={() => {
+                const action = pendingConfirm?.onConfirm;
+                setPendingConfirm(null);
+                if (action) action();
+              }}
+            >
+              {pendingConfirm?.confirmLabel || 'Confirm'}
             </Button>
           </DialogFooter>
         </DialogContent>
