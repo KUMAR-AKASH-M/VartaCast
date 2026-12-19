@@ -24,6 +24,23 @@ function buildUploadHeaders(baseHeaders = {}, { guestInviteToken, roomId, userNa
   return headers;
 }
 
+export async function registerRecordingStart(recordingId, roomId, userName, startedAt = Date.now(), guestInviteToken = null) {
+  const response = await apiFetch(`/api/recordings/start`, {
+    method: 'POST',
+    headers: buildUploadHeaders({ 'Content-Type': 'application/json' }, { guestInviteToken, roomId, userName }),
+    body: JSON.stringify({
+      recordingId,
+      roomId,
+      startedAt,
+      userName
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`Register recording start failed with status: ${response.status}`);
+  }
+  return await response.json();
+}
+
 export async function uploadChunk(chunk, roomId, userId, recordingId, userName, guestInviteToken = null) {
   console.log(`Uploading chunk ${chunk.chunkIndex} to server:`, {
     roomId,

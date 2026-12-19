@@ -9,10 +9,11 @@ import VideoArea from './VideoArea';
 import Chat from './Chat';
 import HostControls from './HostControls';
 import RecordingControls from './RecordingControls';
+import ShareInMeetingPanel from './ShareInMeetingPanel';
 import useWebRTC from '../hooks/useWebRTC';
 import useNetworkQuality from '../hooks/useNetworkQuality';
 import useChunkedRecording from '../hooks/useChunkedRecording';
-import { uploadChunk, completeRecording } from '../utils/chunkUploader';
+import { registerRecordingStart, uploadChunk, completeRecording } from '../utils/chunkUploader';
 import { apiFetch, getSessionUser } from '../utils/auth';
 
 export default function RoomContent({ roomId, userName, deviceSettings, guestInviteToken = null, isGuest: isGuestProp = false }) {
@@ -83,6 +84,8 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   const [localHasGuestInvite, setLocalHasGuestInvite] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
+  const [isSharePanelOpen, setIsSharePanelOpen] = useState(false);
+  const [shareRefreshTick, setShareRefreshTick] = useState(0);
 
   useEffect(() => {
     setLocalHasGuestInvite(Boolean(hasGuestInvite));
@@ -215,6 +218,15 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
       const startedId = recording.startRecording(streamToRecord);
       if (startedId) {
         isLocalRecordingRef.current = true;
+        registerRecordingStart(
+          startedId,
+          roomId,
+          userName,
+          Date.now(),
+          effectiveIsGuest ? guestInviteToken : null
+        )
+          .then(() => setShareRefreshTick(t => t + 1))
+          .catch((err) => console.warn('Could not pre-register recording start:', err));
       }
     } catch (error) {
       console.error("Error starting recording:", error);
@@ -222,7 +234,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
     } finally {
       isStartingRecordingRef.current = false;
     }
-  }, [recording, isScreenSharing, screenStream, highQualityStream, localStream]);
+  }, [recording, isScreenSharing, screenStream, highQualityStream, localStream, roomId, userName, effectiveIsGuest, guestInviteToken]);
 
   const handleStopRecording = useCallback(async () => {
     // Modal is start/configure-only — never leave or open it when stopping
@@ -246,6 +258,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           userName
         });
         console.log('Recording completed and finalized on server with duration:', totalDuration);
+        setShareRefreshTick(t => t + 1);
       }
 
       setUploadProgress({ uploaded: 0, total: 0 });
@@ -523,6 +536,17 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
               >
                 {copiedType === 'guest' ? 'Guest link copied!' : 'Guest link'}
               </button>
+              <button
+                type="button"
+                onClick={() => setIsSharePanelOpen(prev => !prev)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                  isSharePanelOpen
+                    ? 'bg-orange-500 text-white border-orange-400'
+                    : 'bg-gray-800 hover:bg-gray-700 text-gray-100 border-white/15'
+                }`}
+              >
+                Share recording
+              </button>
               {localHasGuestInvite && (
                 <button
                   type="button"
@@ -553,6 +577,17 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         networkQuality={networkQuality}
         stats={stats}
       />
+
+      {/* Host-only in-meeting share recording panel */}
+      {isHost && !effectiveIsGuest && (
+        <ShareInMeetingPanel
+          roomId={roomId}
+          isOpen={isSharePanelOpen}
+          onClose={() => setIsSharePanelOpen(false)}
+          isRoomRecording={isRoomRecording || recording.isRecording}
+          refreshTrigger={shareRefreshTick}
+        />
+      )}
 
       {/* Host controls */}
       {isHost && !effectiveIsGuest && (

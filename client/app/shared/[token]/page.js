@@ -72,15 +72,29 @@ export default function SharedRecordingPage({ params }) {
     );
   }
 
-  // The merged file is rendered in the background after a recording ends.
-  // Until it exists there is nothing to play — say so instead of showing
-  // a broken player (the old detail page 404'd here).
+  // Until the recording finishes and merges, show an honest status state
+  // instead of a broken player or partial chunk files.
   if (!recording.mergedFileExists) {
+    const isStillRecording = recording.isComplete === false;
     return (
       <div className="container mx-auto p-8">
         <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 max-w-lg mx-auto text-center">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-4 bg-white/10 border border-white/15 text-orange-300">
+            {isStillRecording ? (
+              <>
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />
+                Recording in progress
+              </>
+            ) : (
+              'Rendering'
+            )}
+          </div>
           <h1 className="font-bold text-xl text-white mb-2">{recording.title || `${recording.userName}'s Recording`}</h1>
-          <p className="text-gray-400">This recording is still being rendered. Please try again in a bit.</p>
+          <p className="text-gray-400">
+            {isStillRecording
+              ? 'This recording is still in progress. Check back once the meeting stops recording to watch and download.'
+              : 'This recording is still being rendered. Please try again in a bit.'}
+          </p>
           <div className="mt-6">
             <button
               onClick={() => window.location.reload()}

@@ -461,7 +461,7 @@ app.get('/api/guest-invite/validate', async (req, res) => {
   }
 });
 
-const GUEST_UPLOAD_PATHS = new Set(['/chunk', '/metadata', '/complete']);
+const GUEST_UPLOAD_PATHS = new Set(['/start', '/chunk', '/metadata', '/complete']);
 
 // Authorize recording chunk/metadata/complete uploads for either a signed-in
 // Google user OR a verified guest invite scoped to an active room with
@@ -1435,6 +1435,80 @@ async function checkUserAllowedToRecordInRoom(roomId, userId) {
   }
   return { allowed: true, room };
 }
+
+// Register an in-progress recording row immediately on start so the host can
+// mint/copy a share link right away (before chunk 0 arrives). Never triggers merge.
+app.post('/api/recordings/start', async (req, res) => {
+  try {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ success: false, message: 'Invalid start payload' });
+    }
+    const { roomId, recordingId, startedAt, mimeType } = req.body;
+    const userId = req.ownerUserId || req.user.id;
+    const userName = req.user.name;
+
+    if (typeof roomId !== 'string' || !roomId.trim() || typeof recordingId !== 'string' || !recordingId.trim()) {
+      return res.status(400).json({ success: false, message: 'roomId and recordingId are required' });
+    }
+    if (req.isGuestUpload && roomId !== req.guestRoomId) {
+      return res.status(403).json({ success: false, message: 'Guest invite is scoped to a different room' });
+    }
+    if (!req.isGuestUpload) {
+      const gate = await checkUserAllowedToRecordInRoom(roomId, userId);
+      if (!gate.allowed) {
+        return res.status(403).json({ success: false, message: gate.message });
+      }
+    }
+
+    const startedDate = startedAt ? new Date(startedAt) : new Date();
+    const safeStartedAt = Number.isFinite(startedDate.getTime()) ? startedDate : new Date();
+    const liveRoom = await Room.findOne({ roomId }).select('title');
+    const snapshotTitle = normalizeRoomTitle(liveRoom?.title) || normalizeRoomTitle(req.body?.roomTitle);
+    const defaultTitle = formatDefaultRecordingTitle(snapshotTitle, safeStartedAt, roomId);
+
+    const recording = await Recording.findOneAndUpdate(
+      { _id: recordingId },
+      {
+        $setOnInsert: {
+          _id: recordingId,
+          roomId,
+          roomTitle: snapshotTitle,
+          title: normalizeRoomTitle(req.body?.title) || defaultTitle,
+          userId,
+          userName: userName || 'Anonymous',
+          startedAt: safeStartedAt,
+          isComplete: false,
+          isMerged: false,
+          mimeType: typeof mimeType === 'string' && mimeType.trim() ? mimeType : 'video/webm',
+          totalSize: 0,
+          totalDuration: 0,
+          chunks: []
+        }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    if (recording.roomId !== roomId || recording.userId !== userId) {
+      return res.status(403).json({ success: false, message: 'Recording does not belong to this room or user' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      recording: {
+        id: recording._id,
+        roomId: recording.roomId,
+        userName: recording.userName,
+        title: displayTitle(recording),
+        startedAt: recording.startedAt,
+        isComplete: !!recording.isComplete,
+        isMerged: !!recording.isMerged
+      }
+    });
+  } catch (error) {
+    console.error('Error registering recording start:', error);
+    return res.status(500).json({ success: false, message: 'Failed to register recording start', error: error.message });
+  }
+});
 
 // API endpoint for chunked recording uploads
 app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
@@ -3120,6 +3194,7 @@ async function handleSharedResolve(req, res) {
         totalDuration: recording.totalDuration,
         totalSize: recording.totalSize,
         isMerged: !!recording.isMerged,
+        isComplete: !!recording.isComplete,
         mergedFileExists,
         // Transcript + show notes (shared-page follow-up to item 13).
         // Included when present, null otherwise — the shared page shows
@@ -3345,13 +3420,26 @@ app.get('/api/recordings/:roomId', async (req, res) => {
       });
     }
     
-    const recordings = await Recording.find({ 
-      roomId, 
-      isComplete: true,
-      userId: req.user.id
-    }).sort({ startedAt: -1 });
+    const includeInProgress = req.query?.includeInProgress === 'true' || req.query?.includeInProgress === '1';
+    const listQuery = includeInProgress
+      ? { roomId, userId: req.user.id }
+      : { roomId, isComplete: true, userId: req.user.id };
+
+    const recordings = await Recording.find(listQuery).sort({ startedAt: -1 });
     
-    const formattedRecordings = recordings.map(formatLibraryRecording);
+    const formattedRecordings = recordings.map((rec) => {
+      const base = formatLibraryRecording(rec);
+      if (!includeInProgress) return base;
+      const mergedExists = getSharedMergedFilePath(rec) !== null;
+      const hasLiveShare = Boolean(rec.shareToken && !isShareLinkExpired(rec));
+      return {
+        ...base,
+        isComplete: !!rec.isComplete,
+        mergedFileExists: mergedExists,
+        shareToken: hasLiveShare ? rec.shareToken : null,
+        shareExpiresAt: hasLiveShare ? (rec.shareExpiresAt || null) : null
+      };
+    });
     
     res.status(200).json({
       success: true,
