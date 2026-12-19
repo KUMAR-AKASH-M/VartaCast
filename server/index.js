@@ -1466,34 +1466,72 @@ app.post('/api/recordings/metadata', async (req, res) => {
       });
     }
 
-    let recording = await Recording.findOne({
-      roomId,
-      userId,
-      _id: recordingId
-    });
+    const startedDate = new Date(startTime);
+    const safeStartedAt = Number.isFinite(startedDate.getTime()) ? startedDate : new Date();
+    const liveRoom = await Room.findOne({ roomId }).select('title');
+    const snapshotTitle = normalizeRoomTitle(liveRoom?.title) || normalizeRoomTitle(req.body?.roomTitle);
+    const defaultTitle = formatDefaultRecordingTitle(snapshotTitle, safeStartedAt, roomId);
 
-    if (!recording) {
-      const liveRoom = await Room.findOne({ roomId }).select('title');
-      const snapshotTitle = normalizeRoomTitle(liveRoom?.title) || normalizeRoomTitle(req.body?.roomTitle);
-      const startedDate = new Date(startTime);
-      const defaultTitle = formatDefaultRecordingTitle(snapshotTitle, startedDate, roomId);
+    // Atomic upsert prevents E11000 duplicate _id errors when multiple chunks arrive concurrently.
+    const recording = await Recording.findOneAndUpdate(
+      { _id: recordingId },
+      {
+        $setOnInsert: {
+          _id: recordingId,
+          roomId,
+          roomTitle: snapshotTitle,
+          title: normalizeRoomTitle(req.body?.title) || defaultTitle,
+          userId,
+          userName: userName || 'Anonymous',
+          startedAt: safeStartedAt,
+          mimeType: mimeType || 'video/webm',
+          totalSize: 0,
+          totalDuration: 0,
+          chunks: []
+        }
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
 
-      recording = new Recording({
-        _id: recordingId,
-        roomId,
-        roomTitle: snapshotTitle,
-        title: normalizeRoomTitle(req.body?.title) || defaultTitle,
-        userId,
-        userName: userName || 'Anonymous',
-        startedAt: Number.isFinite(startedDate.getTime()) ? startedDate : new Date(),
-        mimeType: mimeType || 'video/webm',
-        chunks: []
+    if (recording.roomId !== roomId || recording.userId !== userId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Recording does not belong to this room or user'
       });
     }
 
-    // Deduplicate by chunkIndex: never append or count size twice
-    const existingChunk = recording.chunks.find(c => c.chunkIndex === chunkIndex);
-    if (existingChunk) {
+    const startedMs = recording.startedAt && Number.isFinite(recording.startedAt.getTime())
+      ? recording.startedAt.getTime()
+      : startTime;
+    const computedDuration = endTime - startedMs;
+    const safeDuration = Number.isFinite(computedDuration) && computedDuration >= 0
+      ? computedDuration
+      : 0;
+
+    // Atomic idempotent append per (recordingId, chunkIndex)
+    const appended = await Recording.findOneAndUpdate(
+      { _id: recordingId, 'chunks.chunkIndex': { $ne: chunkIndex } },
+      {
+        $push: {
+          chunks: {
+            chunkIndex,
+            startTime,
+            endTime,
+            fileName: safeFileName,
+            filePath,
+            fileSize: size,
+            mimeType: mimeType || 'video/webm',
+            uploaded: true,
+            uploadedAt: new Date()
+          }
+        },
+        $inc: { totalSize: size },
+        $max: { totalDuration: safeDuration }
+      },
+      { new: true }
+    );
+
+    if (!appended) {
       return res.status(200).json({
         success: true,
         duplicate: true,
@@ -1503,33 +1541,10 @@ app.post('/api/recordings/metadata', async (req, res) => {
       });
     }
 
-    recording.chunks.push({
-      chunkIndex,
-      startTime,
-      endTime,
-      fileName: safeFileName,
-      filePath,
-      fileSize: size,
-      mimeType: mimeType || 'video/webm',
-      uploaded: true,
-      uploadedAt: new Date()
-    });
-
-    recording.totalSize = (Number.isFinite(recording.totalSize) ? recording.totalSize : 0) + size;
-    const startedMs = recording.startedAt && Number.isFinite(recording.startedAt.getTime())
-      ? recording.startedAt.getTime()
-      : startTime;
-    const computedDuration = endTime - startedMs;
-    recording.totalDuration = Number.isFinite(computedDuration) && computedDuration >= 0
-      ? computedDuration
-      : 0;
-
-    await recording.save();
-
     res.status(200).json({
       success: true,
       message: 'Chunk metadata saved successfully',
-      recordingId: recording._id,
+      recordingId: appended._id,
       chunkIndex
     });
 
