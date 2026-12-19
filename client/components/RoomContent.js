@@ -150,14 +150,22 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
     setUploadProgress(prev => ({ ...prev, total: prev.total + 1 }));
 
     try {
-      await uploadChunk(chunk, roomId, userId, chunk.recordingId, userName);
+      await uploadChunk(
+        chunk,
+        roomId,
+        userId,
+        chunk.recordingId,
+        userName,
+        effectiveIsGuest ? guestInviteToken : null
+      );
       console.log(`Chunk ${chunk.chunkIndex} uploaded successfully`);
       window.dispatchEvent(new CustomEvent('chunk-uploaded', { detail: { chunkId: chunk.id } }));
       setUploadProgress(prev => ({ ...prev, uploaded: prev.uploaded + 1 }));
     } catch (error) {
       console.error(`Failed to upload chunk ${chunk.chunkIndex}:`, error);
+      throw error;
     }
-  }, [roomId, userId, userName]);
+  }, [roomId, userId, userName, effectiveIsGuest, guestInviteToken]);
 
   const recording = useChunkedRecording(
     isScreenSharing && screenStream ? screenStream : (highQualityStream || null),
@@ -233,7 +241,10 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         );
         const totalSize = stopResult?.totalSize || recording.recordingStats?.totalSize || 0;
 
-        await completeRecording(recId, roomId, userId, totalDuration, totalSize);
+        await completeRecording(recId, roomId, userId, totalDuration, totalSize, {
+          guestInviteToken: effectiveIsGuest ? guestInviteToken : null,
+          userName
+        });
         console.log('Recording completed and finalized on server with duration:', totalDuration);
       }
 
@@ -242,7 +253,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
       console.error('Failed to stop recording:', error);
       setRecordingError(`Failed to stop recording: ${error.message}`);
     }
-  }, [recording, roomId, userId]);
+  }, [recording, roomId, userId, effectiveIsGuest, guestInviteToken, userName]);
 
   const handleCreateGuestLink = async () => {
     setGuestInviteBusy(true);
@@ -314,10 +325,11 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
       });
     }
 
+    const canRecordHere = !effectiveIsGuest || (Boolean(guestInviteToken) && roomSettings?.allowGuestRecording !== false);
     if (
       latestCommand.command === 'start-recording' &&
       !deviceSettings?.isProducer &&
-      !effectiveIsGuest &&
+      canRecordHere &&
       !isLocalRecordingRef.current &&
       !isStartingRecordingRef.current
     ) {
@@ -339,7 +351,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
       }, 5000);
       return () => clearTimeout(timer);
     }
-  }, [hostCommands, initHighQualityStream, handleStartRecording, handleStopRecording, deviceSettings?.isProducer, effectiveIsGuest]);
+  }, [hostCommands, initHighQualityStream, handleStartRecording, handleStopRecording, deviceSettings?.isProducer, effectiveIsGuest, guestInviteToken, roomSettings?.allowGuestRecording]);
 
   const handleCopy = async (type) => {
     const text = type === 'link'
@@ -629,7 +641,22 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         </div>
       )}
 
-      {/* Recording controls (signed-in participants only — /api/recordings requires a session) */}
+      {/* Recording indicator for guests (no host controls) */}
+      {!deviceSettings?.isProducer && effectiveIsGuest && (recording.isRecording || isRoomRecording) && (
+        <div className="mt-4 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-100 w-fit">
+          <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse inline-block" />
+          <span className="text-sm font-medium">
+            {recording.isRecording ? `Recording your track · ${recording.formattedTime}` : 'Recording active'}
+          </span>
+          {uploadProgress.total > 0 && (
+            <span className="text-xs text-red-200/80">
+              ({uploadProgress.uploaded}/{uploadProgress.total} uploaded)
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Recording controls (signed-in participants; guests record automatically on host start) */}
       {!deviceSettings?.isProducer && !effectiveIsGuest && (
         <RecordingControls
           isRecording={recording.isRecording}

@@ -14,7 +14,17 @@ import { API_URL, apiFetch } from './auth';
  * @param {string} userName - The user name
  * @returns {Promise} - Promise resolving to the server response
  */
-export async function uploadChunk(chunk, roomId, userId, recordingId, userName) {
+function buildUploadHeaders(baseHeaders = {}, { guestInviteToken, roomId, userName } = {}) {
+  const headers = { ...baseHeaders };
+  if (guestInviteToken) {
+    headers['x-guest-invite'] = guestInviteToken;
+    if (roomId) headers['x-room-id'] = roomId;
+    if (userName) headers['x-guest-name'] = userName;
+  }
+  return headers;
+}
+
+export async function uploadChunk(chunk, roomId, userId, recordingId, userName, guestInviteToken = null) {
   console.log(`Uploading chunk ${chunk.chunkIndex} to server:`, {
     roomId,
     userId,
@@ -36,6 +46,7 @@ export async function uploadChunk(chunk, roomId, userId, recordingId, userName) 
     // Start the upload with timeout handling
     const uploadPromise = apiFetch(`/api/recordings/chunk`, {
       method: 'POST',
+      headers: buildUploadHeaders({}, { guestInviteToken, roomId, userName }),
       body: formData
     });
     
@@ -61,9 +72,7 @@ export async function uploadChunk(chunk, roomId, userId, recordingId, userName) 
     console.log('Registering chunk metadata');
     const metadataResponse = await apiFetch(`/api/recordings/metadata`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers: buildUploadHeaders({ 'Content-Type': 'application/json' }, { guestInviteToken, roomId, userName }),
       body: JSON.stringify({
         roomId,
         userId,
@@ -104,7 +113,7 @@ export async function uploadChunk(chunk, roomId, userId, recordingId, userName) 
  * @param {number} totalSize - The total recording size in bytes
  * @returns {Promise} - Promise resolving to the server response
  */
-export async function completeRecording(recordingId, roomId, userId, totalDuration, totalSize) {
+export async function completeRecording(recordingId, roomId, userId, totalDuration, totalSize, { guestInviteToken = null, userName = '' } = {}) {
   try {
     // Check network connectivity first
     if (!navigator.onLine) {
@@ -113,9 +122,7 @@ export async function completeRecording(recordingId, roomId, userId, totalDurati
     
     const response = await apiFetch(`/api/recordings/complete`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers: buildUploadHeaders({ 'Content-Type': 'application/json' }, { guestInviteToken, roomId, userName }),
       body: JSON.stringify({
         recordingId,
         roomId,

@@ -461,16 +461,92 @@ app.get('/api/guest-invite/validate', async (req, res) => {
   }
 });
 
-// Every /api/recordings and /api/room route now requires a signed-in
-// Google user. /api/shared stays public (share links are the public
-// access path) and /api/health stays public.
-app.use('/api/recordings', requireAuth);
+const GUEST_UPLOAD_PATHS = new Set(['/chunk', '/metadata', '/complete']);
+
+// Authorize recording chunk/metadata/complete uploads for either a signed-in
+// Google user OR a verified guest invite scoped to an active room with
+// allowGuestRecording enabled. Guest recordings are owned by the room host.
+async function requireRecordingUploadAuth(req, res, next) {
+  const header = req.headers.authorization;
+  const bearerToken = header && header.startsWith('Bearer ') ? header.slice(7).trim() : null;
+  if (bearerToken) {
+    return requireAuth(req, res, (err) => {
+      if (err) return next(err);
+      req.isGuestUpload = false;
+      req.ownerUserId = req.user.id;
+      return next();
+    });
+  }
+
+  const inviteToken = typeof req.headers['x-guest-invite'] === 'string'
+    ? req.headers['x-guest-invite'].trim()
+    : (typeof req.body?.inviteToken === 'string' ? req.body.inviteToken.trim() : '');
+  const expectedRoomId = typeof req.headers['x-room-id'] === 'string'
+    ? req.headers['x-room-id'].trim()
+    : (typeof req.body?.roomId === 'string' ? req.body.roomId.trim() : '');
+
+  if (!inviteToken) {
+    return res.status(401).json({ success: false, message: 'Sign in or provide a valid guest invite link' });
+  }
+
+  try {
+    const access = await verifyGuestInviteAccess(inviteToken, expectedRoomId || undefined);
+    if (!access.ok) {
+      return res.status(access.status).json({ success: false, message: access.message });
+    }
+    const room = access.room;
+    if (room.settings && room.settings.allowGuestRecording === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Guest recording is disabled by the host for this room'
+      });
+    }
+    if (!room.hostUserId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Room host owner is not set; guest recording is unavailable'
+      });
+    }
+
+    const rawGuestName = typeof req.headers['x-guest-name'] === 'string'
+      ? req.headers['x-guest-name']
+      : (typeof req.body?.userName === 'string' ? req.body.userName : '');
+    const guestName = normalizeGuestName(rawGuestName) || 'Guest';
+
+    req.isGuestUpload = true;
+    req.guestRoomId = room.roomId;
+    req.ownerUserId = room.hostUserId;
+    req.user = {
+      id: room.hostUserId,
+      name: guestName,
+      email: '',
+      picture: '',
+      isGuest: true
+    };
+    return next();
+  } catch (err) {
+    console.error('Error verifying guest upload auth:', err);
+    return res.status(500).json({ success: false, message: 'Failed to validate guest upload authorization' });
+  }
+}
+
+// Every /api/recordings route requires a signed-in Google user, except the
+// three scoped guest-upload endpoints (chunk/metadata/complete) which also
+// accept a verified guest invite token and assign ownership to the room host.
+// /api/shared and /api/health stay public.
+app.use('/api/recordings', (req, res, next) => {
+  if (req.method === 'POST' && GUEST_UPLOAD_PATHS.has(req.path)) {
+    return requireRecordingUploadAuth(req, res, next);
+  }
+  return requireAuth(req, res, next);
+});
 app.use('/api/room', requireAuth);
 
 // Configure multer storage with path sanitization (S-B6)
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    const safeRoomId = sanitizeId(req.body?.roomId) || 'default';
+    const requestedRoomId = req.isGuestUpload ? req.guestRoomId : req.body?.roomId;
+    const safeRoomId = sanitizeId(requestedRoomId) || 'default';
     const uploadDir = path.join(uploadsDir, safeRoomId);
     
     if (!isSafePath(uploadsDir, uploadDir)) {
@@ -1370,7 +1446,13 @@ app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
     }
 
     const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim() : '';
-    if (roomId) {
+    if (req.isGuestUpload && roomId && roomId !== req.guestRoomId) {
+      try {
+        if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
+      } catch (_) {}
+      return res.status(403).json({ success: false, message: 'Guest invite is scoped to a different room' });
+    }
+    if (roomId && !req.isGuestUpload) {
       const gate = await checkUserAllowedToRecordInRoom(roomId, req.user.id);
       if (!gate.allowed) {
         try {
@@ -1416,9 +1498,9 @@ app.post('/api/recordings/metadata', async (req, res) => {
       mimeType
     } = req.body;
 
-    // Identity comes from the verified session (requireAuth), never the
-    // request body.
-    const userId = req.user.id;
+    // Identity & owner come from verified auth middleware, never request body.
+    // For guest invite uploads, owner is the room host and userName is guest's name.
+    const userId = req.ownerUserId || req.user.id;
     const userName = req.user.name;
 
     if (
@@ -1430,6 +1512,10 @@ app.post('/api/recordings/metadata', async (req, res) => {
         success: false,
         message: 'roomId, recordingId, and fileName must be non-empty strings'
       });
+    }
+
+    if (req.isGuestUpload && roomId !== req.guestRoomId) {
+      return res.status(403).json({ success: false, message: 'Guest invite is scoped to a different room' });
     }
 
     if (
@@ -1446,9 +1532,11 @@ app.post('/api/recordings/metadata', async (req, res) => {
       });
     }
 
-    const gate = await checkUserAllowedToRecordInRoom(roomId, userId);
-    if (!gate.allowed) {
-      return res.status(403).json({ success: false, message: gate.message });
+    if (!req.isGuestUpload) {
+      const gate = await checkUserAllowedToRecordInRoom(roomId, userId);
+      if (!gate.allowed) {
+        return res.status(403).json({ success: false, message: gate.message });
+      }
     }
 
     const safeRoomId = sanitizeId(roomId);
@@ -1569,14 +1657,21 @@ app.post('/api/recordings/complete', async (req, res) => {
       finishedAt
     } = req.body;
 
-    // Identity comes from the verified session (requireAuth), never the
-    // request body — a caller must own the recording to complete it.
-    const userId = req.user.id;
+    // Identity/owner comes from verified auth middleware, never request body.
+    // Guest uploads complete the host-owned recording scoped to their invited room.
+    const userId = req.ownerUserId || req.user.id;
     
     if (!recordingId || !roomId || !userId) {
       return res.status(400).json({ 
         success: false, 
         message: 'Missing required parameters' 
+      });
+    }
+
+    if (req.isGuestUpload && roomId !== req.guestRoomId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Guest invite is scoped to a different room'
       });
     }
     
