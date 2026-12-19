@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import socket from '../utils/socket';
 import Controls from './Controls';
@@ -68,6 +68,13 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   const [recordingError, setRecordingError] = useState(null);
   const [isRoomRecording, setIsRoomRecording] = useState(false);
 
+  // Refs to guard double-start, dedupe host commands, and prevent double-complete
+  const lastHandledCommandKeyRef = useRef(null);
+  const desiredRoomRecordingRef = useRef(false);
+  const isStartingRecordingRef = useRef(false);
+  const completedRecordingIdsRef = useRef(new Set());
+  const isLocalRecordingRef = useRef(false);
+
   // Room UI state
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [copiedType, setCopiedType] = useState(null);
@@ -99,7 +106,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
     setUserId(getUserId());
   }, [getUserId]);
 
-  const initHighQualityStream = useCallback(async () => {
+  const initHighQualityStream = useCallback(async ({ openModal = true } = {}) => {
     console.log('Preparing high quality stream');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -120,13 +127,21 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
 
       console.log('Successfully acquired high-quality stream');
       setHighQualityStream(stream);
-      setShowRecordingOptions(true);
+      if (openModal) {
+        setShowRecordingOptions(true);
+      }
+      return stream;
     } catch (error) {
       console.error('Failed to get high-quality stream:', error);
       console.log('Falling back to regular stream for recording');
-      setHighQualityStream(localStream);
-      setShowRecordingOptions(true);
+      if (localStream) {
+        setHighQualityStream(localStream);
+      }
+      if (openModal) {
+        setShowRecordingOptions(true);
+      }
       setRecordingError("Could not get HD stream, using standard quality instead");
+      return localStream || null;
     }
   }, [localStream, deviceSettings]);
 
@@ -165,30 +180,52 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
     return () => window.removeEventListener('chunk-uploaded', onChunkUploaded);
   }, [recording?.markChunkAsUploaded]);
 
-  const handlePrepareRecording = useCallback(() => {
-    initHighQualityStream();
-  }, [initHighQualityStream]);
+  useEffect(() => {
+    isLocalRecordingRef.current = Boolean(recording.isRecording);
+  }, [recording.isRecording]);
 
-  const handleStartRecording = useCallback(() => {
-    if (!highQualityStream && !screenStream) {
+  const handlePrepareRecording = useCallback(() => {
+    if (recording.isRecording || isStartingRecordingRef.current) return;
+    initHighQualityStream({ openModal: true });
+  }, [initHighQualityStream, recording.isRecording]);
+
+  const handleStartRecording = useCallback((overrideStream = null) => {
+    if (isLocalRecordingRef.current || isStartingRecordingRef.current) {
+      return;
+    }
+    const streamToRecord = overrideStream && overrideStream.getTracks
+      ? overrideStream
+      : (isScreenSharing && screenStream ? screenStream : (highQualityStream || localStream));
+    if (!streamToRecord) {
       setRecordingError("No media stream available for recording.");
       return;
     }
+    isStartingRecordingRef.current = true;
     try {
-      recording.startRecording();
       setShowRecordingOptions(false);
+      setRecordingError(null);
+      const startedId = recording.startRecording(streamToRecord);
+      if (startedId) {
+        isLocalRecordingRef.current = true;
+      }
     } catch (error) {
       console.error("Error starting recording:", error);
       setRecordingError(`Recording failed to start: ${error.message}`);
+    } finally {
+      isStartingRecordingRef.current = false;
     }
-  }, [recording, highQualityStream, screenStream]);
+  }, [recording, isScreenSharing, screenStream, highQualityStream, localStream]);
 
   const handleStopRecording = useCallback(async () => {
+    // Modal is start/configure-only — never leave or open it when stopping
+    setShowRecordingOptions(false);
     try {
       const stopResult = await recording.stopRecording();
-      const recId = recording.recordingId || stopResult?.recordingId;
+      isLocalRecordingRef.current = false;
+      const recId = stopResult?.recordingId || recording.recordingId;
 
-      if (recId) {
+      if (recId && !completedRecordingIdsRef.current.has(recId) && (stopResult?.chunkCount > 0 || recording.chunks?.length > 0)) {
+        completedRecordingIdsRef.current.add(recId);
         const totalDuration = stopResult?.totalDuration || (
           recording.chunks && recording.chunks.length > 0
             ? Math.max(...recording.chunks.map(c => c.endTime)) - Math.min(...recording.chunks.map(c => c.startTime))
@@ -251,43 +288,58 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   const [hostNotification, setHostNotification] = useState(null);
 
   useEffect(() => {
-    if (hostCommands.length > 0) {
-      const latestCommand = hostCommands[hostCommands.length - 1];
-
-      if (latestCommand.command === 'start-recording') {
-        setIsRoomRecording(true);
-      } else if (latestCommand.command === 'stop-recording') {
-        setIsRoomRecording(false);
-      }
-
-      if (latestCommand.message) {
-        setHostNotification({
-          message: latestCommand.message,
-          command: latestCommand.command,
-          timestamp: latestCommand.timestamp
-        });
-
-        if (latestCommand.command === 'start-recording' && !deviceSettings?.isProducer && !effectiveIsGuest) {
-          setTimeout(() => {
-            initHighQualityStream().then(() => {
-              setTimeout(() => {
-                const btn = document.getElementById('hidden-start-recording-btn');
-                if (btn) btn.click();
-              }, 1500);
-            });
-          }, 500);
-        } else if (latestCommand.command === 'stop-recording' && !deviceSettings?.isProducer) {
-          handleStopRecording();
-        }
-
-        const timer = setTimeout(() => {
-          setHostNotification(null);
-        }, 5000);
-
-        return () => clearTimeout(timer);
-      }
+    if (hostCommands.length === 0) return;
+    const latestCommand = hostCommands[hostCommands.length - 1];
+    const commandKey = `${latestCommand.timestamp}:${latestCommand.command}`;
+    if (lastHandledCommandKeyRef.current === commandKey) {
+      return;
     }
-  }, [hostCommands, initHighQualityStream, handleStopRecording, deviceSettings?.isProducer]);
+    lastHandledCommandKeyRef.current = commandKey;
+
+    if (latestCommand.command === 'start-recording') {
+      desiredRoomRecordingRef.current = true;
+      setIsRoomRecording(true);
+      setShowRecordingOptions(false);
+    } else if (latestCommand.command === 'stop-recording') {
+      desiredRoomRecordingRef.current = false;
+      setIsRoomRecording(false);
+      setShowRecordingOptions(false);
+    }
+
+    if (latestCommand.message) {
+      setHostNotification({
+        message: latestCommand.message,
+        command: latestCommand.command,
+        timestamp: latestCommand.timestamp
+      });
+    }
+
+    if (
+      latestCommand.command === 'start-recording' &&
+      !deviceSettings?.isProducer &&
+      !effectiveIsGuest &&
+      !isLocalRecordingRef.current &&
+      !isStartingRecordingRef.current
+    ) {
+      initHighQualityStream({ openModal: false }).then((stream) => {
+        if (!desiredRoomRecordingRef.current || isLocalRecordingRef.current || isStartingRecordingRef.current) {
+          return;
+        }
+        if (stream) {
+          handleStartRecording(stream);
+        }
+      });
+    } else if (latestCommand.command === 'stop-recording' && !deviceSettings?.isProducer) {
+      handleStopRecording();
+    }
+
+    if (latestCommand.message) {
+      const timer = setTimeout(() => {
+        setHostNotification(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [hostCommands, initHighQualityStream, handleStartRecording, handleStopRecording, deviceSettings?.isProducer, effectiveIsGuest]);
 
   const handleCopy = async (type) => {
     const text = type === 'link'
@@ -316,11 +368,16 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   };
 
   const handleStartRoomRecording = () => {
+    if (isRoomRecording) return;
+    desiredRoomRecordingRef.current = true;
+    setShowRecordingOptions(false);
     setIsRoomRecording(true);
     startRecordingForAll();
   };
 
   const handleStopRoomRecording = () => {
+    desiredRoomRecordingRef.current = false;
+    setShowRecordingOptions(false);
     setIsRoomRecording(false);
     stopRecordingForAll();
   };
@@ -566,34 +623,27 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         onLeaveStudio={handleLeaveStudio}
       />
 
-      {recordingError && (
+      {(recordingError || recording.recordingError) && (
         <div className="mt-4 p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl text-xs text-amber-200">
-          {recordingError}
+          {recordingError || recording.recordingError}
         </div>
       )}
 
       {/* Recording controls (signed-in participants only — /api/recordings requires a session) */}
       {!deviceSettings?.isProducer && !effectiveIsGuest && (
-        <>
-          <button
-            id="hidden-start-recording-btn"
-            style={{ display: 'none' }}
-            onClick={handleStartRecording}
-          />
-          <RecordingControls
-            isRecording={recording.isRecording}
-            recordingTime={recording.recordingTime}
-            formattedTime={recording.formattedTime}
-            recordingStats={recording.recordingStats}
-            onPrepareRecording={handlePrepareRecording}
-            onStartRecording={handleStartRecording}
-            onStopRecording={handleStopRecording}
-            uploadProgress={uploadProgress}
-            showRecordingOptions={showRecordingOptions}
-            setShowRecordingOptions={setShowRecordingOptions}
-            allowRecording={isHost || roomSettings?.allowGuestRecording}
-          />
-        </>
+        <RecordingControls
+          isRecording={recording.isRecording}
+          recordingTime={recording.recordingTime}
+          formattedTime={recording.formattedTime}
+          recordingStats={recording.recordingStats}
+          onPrepareRecording={handlePrepareRecording}
+          onStartRecording={() => handleStartRecording()}
+          onStopRecording={handleStopRecording}
+          uploadProgress={uploadProgress}
+          showRecordingOptions={showRecordingOptions}
+          setShowRecordingOptions={setShowRecordingOptions}
+          allowRecording={isHost || roomSettings?.allowGuestRecording}
+        />
       )}
 
       {/* Network quality indicator for poor connections */}
