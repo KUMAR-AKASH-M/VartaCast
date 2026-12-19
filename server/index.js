@@ -1681,6 +1681,9 @@ app.post('/api/recordings/compose/:roomId', async (req, res) => {
     if (!room) {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
+    if (!isRoomHostUser(room, req.user.id)) {
+      return res.status(403).json({ success: false, message: 'Only the room host can compose recordings' });
+    }
     
     composeRoom(roomId)
       .then(composedPath => {
@@ -1891,7 +1894,8 @@ function formatLibraryRecording(recording) {
 async function handleLibraryList(req, res) {
   try {
     const recordings = await Recording.find({
-      isComplete: true
+      isComplete: true,
+      userId: req.user.id
     }).sort({ startedAt: -1 });
 
     res.status(200).json({
@@ -2086,10 +2090,10 @@ async function handleDeleteRecording(req, res) {
 }
 app.delete('/api/recordings/:recordingId', handleDeleteRecording);
 
-app.get('/api/rooms/with-recordings', async (req, res) => {
+app.get('/api/rooms/with-recordings', requireAuth, async (req, res) => {
   try {
     const recordings = await Recording.aggregate([
-      { $match: { isComplete: true } },
+      { $match: { isComplete: true, userId: req.user.id } },
       { $sort: { startedAt: -1 } },
       { 
         $group: {
@@ -2695,6 +2699,9 @@ app.post('/api/recordings/transcribe/:recordingId', async (req, res) => {
     if (!recording) {
       return res.status(404).json({ success: false, message: 'Recording not found' });
     }
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can transcribe this recording' });
+    }
 
     if (recording.transcript && recording.transcript.length > 0) {
       return res.status(200).json({
@@ -2753,6 +2760,9 @@ app.post('/api/recordings/shownotes/:recordingId', async (req, res) => {
     if (!recording) {
       return res.status(404).json({ success: false, message: 'Recording not found' });
     }
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can generate show notes for this recording' });
+    }
 
     if (recording.showNotes) {
       return res.status(200).json({
@@ -2787,8 +2797,8 @@ app.post('/api/recordings/shownotes/:recordingId', async (req, res) => {
   }
 });
 
-// Serve recording chunks for playback with path sanitization (S-B6)
-app.get('/api/recordings/stream/:roomId/:fileName', (req, res) => {
+// Serve recording chunks/merged masters for playback with path sanitization and owner check (S-B6)
+app.get('/api/recordings/stream/:roomId/:fileName', async (req, res) => {
   try {
     const safeRoomId = sanitizeId(req.params.roomId);
     const safeFileName = sanitizeFileName(req.params.fileName);
@@ -2799,6 +2809,19 @@ app.get('/api/recordings/stream/:roomId/:fileName', (req, res) => {
         success: false,
         message: 'Recording file not found'
       });
+    }
+
+    const idPrefixMatch = safeFileName.match(/^(.+?)(?:_merged\.webm|_audio\.mp3|_audio\.wav|-chunk-\d+\.webm)$/i);
+    const inferredRecId = idPrefixMatch ? idPrefixMatch[1] : null;
+    const ownerQuery = inferredRecId
+      ? { $or: [{ _id: inferredRecId, roomId: safeRoomId }, { roomId: safeRoomId, 'chunks.fileName': safeFileName }] }
+      : { roomId: safeRoomId, 'chunks.fileName': safeFileName };
+    const owningRec = await Recording.findOne(ownerQuery).select('userId');
+    if (!owningRec) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+    if (owningRec.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can stream this recording' });
     }
     
     const stat = fs.statSync(filePath);
@@ -3260,7 +3283,8 @@ app.get('/api/recordings/:roomId', async (req, res) => {
     
     const recordings = await Recording.find({ 
       roomId, 
-      isComplete: true 
+      isComplete: true,
+      userId: req.user.id
     }).sort({ startedAt: -1 });
     
     const formattedRecordings = recordings.map(formatLibraryRecording);
@@ -3302,9 +3326,16 @@ app.get('/api/recordings/:roomId/:recordingId', async (req, res) => {
         message: 'Recording not found' 
       });
     }
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the recording owner can view this recording'
+      });
+    }
     
     const syncedRecordings = await Recording.find({
       roomId,
+      userId: req.user.id,
       _id: { $ne: recordingId },
       $or: [
         { 
