@@ -5,7 +5,7 @@ import Link from 'next/link';
 import TimelineEditor from '../../../../components/TimelineEditor';
 import TranscriptViewer from '../../../../components/TranscriptViewer';
 import { formatDuration, formatDate } from '../../../../utils/formatters';
-import { apiFetch, authUrl } from '../../../../utils/auth';
+import { apiFetch, mintMediaToken, mediaUrl } from '../../../../utils/auth';
 
 export default function SyncPage({ params }) {
   const { roomId } = params;
@@ -18,6 +18,24 @@ export default function SyncPage({ params }) {
   // Track mute/solo state
   const [mutedTracks, setMutedTracks] = useState(new Set());
   const [soloTrack, setSoloTrack] = useState(null);
+  const [mediaTokens, setMediaTokens] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    if (recordings.length === 0) return;
+    Promise.all(recordings.map(async (rec) => {
+      const tok = await mintMediaToken(rec.id).catch(() => null);
+      return [rec.id, tok];
+    })).then((entries) => {
+      if (cancelled) return;
+      const next = {};
+      for (const [id, tok] of entries) {
+        if (tok) next[id] = tok;
+      }
+      setMediaTokens(next);
+    });
+    return () => { cancelled = true; };
+  }, [recordings]);
 
   // Fetch recordings for this room
   useEffect(() => {
@@ -279,7 +297,7 @@ export default function SyncPage({ params }) {
                   data-recording-id={recording.id}
                   className="w-full aspect-video object-cover bg-black"
                   controls={!currentPlayback}
-                  src={authUrl(`/api/recordings/stream/${recording.roomId}/${recording.id}_merged.webm`)}
+                  src={mediaTokens[recording.id] ? mediaUrl(`/api/recordings/stream/${recording.roomId}/${recording.id}_merged.webm`, mediaTokens[recording.id]) : undefined}
                 />
                 
                 {timeOffsets[recording.id] !== undefined && (
@@ -291,7 +309,7 @@ export default function SyncPage({ params }) {
                 
                 <div className="p-2 flex justify-between bg-gray-900/80 border-t border-white/5">
                   <a 
-                    href={authUrl(`/api/recordings/download/${recording.id}`)}
+                    href={mediaTokens[recording.id] ? mediaUrl(`/api/recordings/download/${recording.id}`, mediaTokens[recording.id]) : '#'}
                     className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center transition-colors"
                   >
                     <svg className="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -300,7 +318,7 @@ export default function SyncPage({ params }) {
                     Video (.webm)
                   </a>
                   <a 
-                    href={authUrl(`/api/recordings/download-audio/${recording.id}`)}
+                    href={mediaTokens[recording.id] ? mediaUrl(`/api/recordings/download-audio/${recording.id}`, mediaTokens[recording.id]) : '#'}
                     className="text-xs text-orange-400 hover:text-orange-300 flex items-center transition-colors"
                   >
                     <svg className="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">

@@ -1,0 +1,31 @@
+[Unit]
+Description=VartaCast Frontend Client (Next.js Production)
+After=network-online.target vartacast-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vartacast
+Group=vartacast
+WorkingDirectory=/opt/vartacast/client
+Environment=NODE_ENV=production
+Environment=PORT=3000
+EnvironmentFile=/opt/vartacast/client/.env.production
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+KillSignal=SIGTERM
+
+# Basic systemd hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+
+# Logging via journald
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=vartacast-client
+
+[Install]
+WantedBy=multi-user.target

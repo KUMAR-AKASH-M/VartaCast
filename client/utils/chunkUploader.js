@@ -16,9 +16,9 @@ import { API_URL, apiFetch } from './auth';
  */
 function buildUploadHeaders(baseHeaders = {}, { guestInviteToken, roomId, userName } = {}) {
   const headers = { ...baseHeaders };
+  if (roomId) headers['x-room-id'] = roomId;
   if (guestInviteToken) {
     headers['x-guest-invite'] = guestInviteToken;
-    if (roomId) headers['x-room-id'] = roomId;
     if (userName) headers['x-guest-name'] = userName;
   }
   return headers;
@@ -55,10 +55,15 @@ export async function uploadChunk(chunk, roomId, userId, recordingId, userName, 
       throw new Error('No internet connection');
     }
     
-    // Create form data
+    // Create form data — strip codec params from the part Content-Type so
+    // multer/busboy parses video/webm cleanly instead of falling back to text/plain.
+    const baseMime = (chunk.blob.type || 'video/webm').split(';')[0].trim() || 'video/webm';
+    const cleanBlob = chunk.blob.type && chunk.blob.type.includes(';')
+      ? new Blob([chunk.blob], { type: baseMime })
+      : chunk.blob;
     const formData = new FormData();
     formData.append('roomId', roomId); // Add roomId to formData first for multer
-    formData.append('file', chunk.blob, chunk.fileName);
+    formData.append('file', cleanBlob, chunk.fileName);
     
     // Start the upload with timeout handling
     const uploadPromise = apiFetch(`/api/recordings/chunk`, {

@@ -1,0 +1,34 @@
+# VartaCast Production Caddyfile Template
+# Replace app.example.com and api.example.com with your real domains.
+# Caddy automatically provisions and renews Let's Encrypt TLS certificates.
+
+app.example.com {
+	encode gzip zstd
+
+	# Security headers (Next.js frontend)
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:3000
+}
+
+api.example.com {
+	encode gzip zstd
+
+	# Match multer's 50 MB chunk upload limit (+ small multipart overhead)
+	request_body {
+		max_size 55MB
+	}
+
+	# Reverse proxy Express API + Socket.IO WebSockets to Node backend
+	reverse_proxy 127.0.0.1:5000 {
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

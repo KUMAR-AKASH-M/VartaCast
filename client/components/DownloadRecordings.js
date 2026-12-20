@@ -2,13 +2,28 @@
 
 import { useState, useEffect } from 'react';
 import { formatDuration, formatDate, formatFileSize } from '../utils/formatters';
-import { apiFetch, authUrl } from '../utils/auth';
+import { apiFetch, mintMediaToken, mediaUrl } from '../utils/auth';
 
 export default function DownloadRecordings({ roomId, recordingId }) {
   const [recording, setRecording] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [downloadStatus, setDownloadStatus] = useState('idle'); // idle, preparing, downloading, complete, error
+  const [mp3Href, setMp3Href] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!recording?.mergedFileExists || !recordingId) {
+      setMp3Href(null);
+      return;
+    }
+    mintMediaToken(recordingId).then((token) => {
+      if (!cancelled && token) {
+        setMp3Href(mediaUrl(`/api/recordings/download-audio/${recordingId}`, token));
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [recording?.mergedFileExists, recordingId]);
   
 
   
@@ -206,9 +221,9 @@ export default function DownloadRecordings({ roomId, recordingId }) {
             straight to disk. Only shown once the merged file exists:
             the endpoint 404s "still being rendered" before that and
             never triggers a merge on its own. */}
-        {recording.mergedFileExists && (
+        {recording.mergedFileExists && mp3Href && (
           <a
-            href={authUrl(`/api/recordings/download-audio/${recordingId}`)}
+            href={mp3Href}
             className="px-4 py-2 rounded-md text-white flex items-center justify-center w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
