@@ -71,7 +71,7 @@ module.exports = {
       },
       animation: {
         "fade-in-up": "fadeInUp 0.3s ease-out forwards",
-        spotlight: "spotlight 1.6s ease 0.2s 1 forwards",
+        spotlight: "spotlight 1.6s ease 0s 1 forwards",
       },
       keyframes: {
         fadeInUp: {
@@ -79,7 +79,7 @@ module.exports = {
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
         spotlight: {
-          "0%": { opacity: "0", transform: "translate(-72%, -62%) scale(0.5)" },
+          "0%": { opacity: "0.35", transform: "translate(-72%, -62%) scale(0.5)" },
           "100%": { opacity: "1", transform: "translate(-50%, -40%) scale(1)" },
         },
       },

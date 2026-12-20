@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { API_URL, GOOGLE_CLIENT_ID, apiFetch, getSessionUser, getSessionToken, saveSession, clearSession } from "../utils/auth";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,8 @@ export default function Home() {
   const [authError, setAuthError] = useState("");
   const isLoggedIn = !!sessionUser;
   const shouldReduceMotion = useReducedMotion();
+  const [enableParallax, setEnableParallax] = useState(false);
+  const heroRef = useRef(null);
   const createStudioAfterSignInRef = useRef(false);
   const credentialHandlerRef = useRef(null);
   const tokenClientRef = useRef(null);
@@ -37,6 +39,37 @@ export default function Home() {
   const guestTabRef = useRef(null);
   const newStudioTabRef = useRef(null);
   const joinByIdTabRef = useRef(null);
+
+  const { scrollYProgress: heroScrollProgress } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"],
+  });
+  const backdropY = useTransform(heroScrollProgress, [0, 1], [0, 24]);
+  const backdropScale = useTransform(heroScrollProgress, [0, 1], [1, 1.04]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const desktopMq = window.matchMedia("(min-width: 768px)");
+    const reducedMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => {
+      setEnableParallax(desktopMq.matches && !reducedMq.matches);
+    };
+    update();
+    if (desktopMq.addEventListener) {
+      desktopMq.addEventListener("change", update);
+      reducedMq.addEventListener("change", update);
+      return () => {
+        desktopMq.removeEventListener("change", update);
+        reducedMq.removeEventListener("change", update);
+      };
+    }
+    desktopMq.addListener(update);
+    reducedMq.addListener(update);
+    return () => {
+      desktopMq.removeListener(update);
+      reducedMq.removeListener(update);
+    };
+  }, []);
 
   useEffect(() => {
     // Parse invite link params safely on client without opting static / out of prerender.
@@ -454,6 +487,7 @@ export default function Home() {
       {/* Full-bleed Hero overlapping the fixed header */}
       <section
         id="hero"
+        ref={heroRef}
         aria-labelledby="hero-heading"
         className="relative -mt-16 pt-24 sm:pt-28 pb-10 sm:pb-14 min-h-[100svh] flex flex-col items-center justify-between overflow-hidden"
       >
@@ -462,15 +496,26 @@ export default function Home() {
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
         >
-          <Image
-            src="/hero-bg.jpg"
-            alt=""
-            fill
-            priority
-            unoptimized
-            sizes="100vw"
-            className="object-cover object-center"
-          />
+          <motion.div
+            className={`absolute inset-x-0 -top-6 -bottom-6 pointer-events-none ${
+              enableParallax && !shouldReduceMotion ? "will-change-transform" : ""
+            }`}
+            style={
+              enableParallax && !shouldReduceMotion
+                ? { y: backdropY, scale: backdropScale }
+                : undefined
+            }
+          >
+            <Image
+              src="/hero-bg.jpg"
+              alt=""
+              fill
+              priority
+              unoptimized
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+          </motion.div>
           {/* Strong top gradient for header + headline contrast, open center for sun & mics, warm-dark fade into page */}
           <div
             className="absolute inset-0 pointer-events-none"
@@ -552,16 +597,32 @@ export default function Home() {
                   size="lg"
                   aria-controls="panel-host"
                   tabIndex={pathMode === "host" ? 0 : -1}
-                  variant={pathMode === "host" ? "primary" : "ghost"}
+                  variant="ghost"
                   aria-selected={pathMode === "host"}
                   onKeyDown={handlePathTabKeyDown}
                   onClick={() => {
                     setPathMode("host");
                     setGuestError("");
                   }}
-                  className="w-full min-h-[44px] font-semibold"
+                  className={`relative w-full min-h-[44px] font-semibold ${
+                    pathMode === "host"
+                      ? "text-white hover:bg-transparent hover:text-white"
+                      : "text-gray-300 hover:bg-white/10 hover:text-white"
+                  }`}
                 >
-                  I&apos;m hosting
+                  {pathMode === "host" && (
+                    <motion.span
+                      layoutId="hero-path-tab-pill"
+                      aria-hidden="true"
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 420, damping: 34 }
+                      }
+                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-orange-700 to-red-700 shadow-[0_0_24px_rgba(194,65,12,0.35)] pointer-events-none"
+                    />
+                  )}
+                  <span className="relative z-10">I&apos;m hosting</span>
                 </Button>
                 <Button
                   ref={guestTabRef}
@@ -571,16 +632,32 @@ export default function Home() {
                   size="lg"
                   aria-controls="panel-guest"
                   tabIndex={pathMode === "guest" ? 0 : -1}
-                  variant={pathMode === "guest" ? "primary" : "ghost"}
+                  variant="ghost"
                   aria-selected={pathMode === "guest"}
                   onKeyDown={handlePathTabKeyDown}
                   onClick={() => {
                     setPathMode("guest");
                     setError("");
                   }}
-                  className="w-full min-h-[44px] font-semibold"
+                  className={`relative w-full min-h-[44px] font-semibold ${
+                    pathMode === "guest"
+                      ? "text-white hover:bg-transparent hover:text-white"
+                      : "text-gray-300 hover:bg-white/10 hover:text-white"
+                  }`}
                 >
-                  I&apos;m a guest
+                  {pathMode === "guest" && (
+                    <motion.span
+                      layoutId="hero-path-tab-pill"
+                      aria-hidden="true"
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 420, damping: 34 }
+                      }
+                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-orange-700 to-red-700 shadow-[0_0_24px_rgba(194,65,12,0.35)] pointer-events-none"
+                    />
+                  )}
+                  <span className="relative z-10">I&apos;m a guest</span>
                 </Button>
               </div>
 
@@ -727,17 +804,29 @@ export default function Home() {
                             aria-controls="panel-new-studio"
                             tabIndex={isCreating ? 0 : -1}
                             onKeyDown={handleHostSubTabKeyDown}
-                            className={`min-h-[44px] pb-2 pt-1 text-sm font-medium border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-t transition-colors ${
+                            className={`relative min-h-[44px] pb-2 pt-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-t transition-colors ${
                               isCreating
-                                ? "border-orange-400 text-orange-200"
-                                : "border-transparent text-gray-300 hover:text-white"
+                                ? "text-orange-200"
+                                : "text-gray-300 hover:text-white"
                             }`}
                             onClick={() => {
                               setIsCreating(true);
                               setError("");
                             }}
                           >
-                            New Studio
+                            <span>New Studio</span>
+                            {isCreating && (
+                              <motion.span
+                                layoutId="hero-host-subtab-underline"
+                                aria-hidden="true"
+                                transition={
+                                  shouldReduceMotion
+                                    ? { duration: 0 }
+                                    : { type: "spring", stiffness: 460, damping: 36 }
+                                }
+                                className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-orange-400 pointer-events-none"
+                              />
+                            )}
                           </button>
                           <button
                             ref={joinByIdTabRef}
@@ -748,17 +837,29 @@ export default function Home() {
                             aria-controls="panel-join-host"
                             tabIndex={!isCreating ? 0 : -1}
                             onKeyDown={handleHostSubTabKeyDown}
-                            className={`min-h-[44px] pb-2 pt-1 text-sm font-medium border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-t transition-colors ${
+                            className={`relative min-h-[44px] pb-2 pt-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-t transition-colors ${
                               !isCreating
-                                ? "border-orange-400 text-orange-200"
-                                : "border-transparent text-gray-300 hover:text-white"
+                                ? "text-orange-200"
+                                : "text-gray-300 hover:text-white"
                             }`}
                             onClick={() => {
                               setIsCreating(false);
                               setError("");
                             }}
                           >
-                            Join by ID (host)
+                            <span>Join by ID (host)</span>
+                            {!isCreating && (
+                              <motion.span
+                                layoutId="hero-host-subtab-underline"
+                                aria-hidden="true"
+                                transition={
+                                  shouldReduceMotion
+                                    ? { duration: 0 }
+                                    : { type: "spring", stiffness: 460, damping: 36 }
+                                }
+                                className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-orange-400 pointer-events-none"
+                              />
+                            )}
                           </button>
                         </div>
                       </div>

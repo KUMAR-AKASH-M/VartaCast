@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
+import { motion, useReducedMotion, useScroll, useSpring } from "framer-motion";
 import { getSessionUser } from "../utils/auth";
 import HeaderProfile from "./HeaderProfile";
 import {
@@ -36,6 +37,13 @@ export default function AppHeader() {
   const [sessionUser, setSessionUser] = useState(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const smoothScrollProgress = useSpring(scrollYProgress, {
+    stiffness: 260,
+    damping: 32,
+    restDelta: 0.001,
+  });
 
   useEffect(() => {
     const refresh = () => setSessionUser(getSessionUser());
@@ -271,6 +279,16 @@ export default function AppHeader() {
           </div>
         </div>
       </div>
+
+      {isLandingRoute && (
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX: shouldReduceMotion ? scrollYProgress : smoothScrollProgress }}
+          className={`absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-orange-500 via-orange-400 to-red-500 pointer-events-none transition-opacity duration-200 ${
+            useDarkScrolledSurface ? "opacity-90" : "opacity-0"
+          }`}
+        />
+      )}
     </header>
   );
 }

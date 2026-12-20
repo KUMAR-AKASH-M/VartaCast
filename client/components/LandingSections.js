@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Button } from "@/components/ui/button";
+import { HoverEffect } from "@/components/aceternity/card-hover-effect";
+import { Spotlight } from "@/components/aceternity/spotlight";
 import {
   ChevronDown,
   ArrowRight,
@@ -433,6 +436,7 @@ export function LandingContentSections({
   onCreateStudioCta,
 }) {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
+  const shouldReduceMotion = useReducedMotion();
 
   const handleFooterPathSelect = (mode) => {
     if (typeof onSelectPath === "function") {
@@ -465,22 +469,11 @@ export function LandingContentSections({
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5 items-stretch">
-            {FIVE_STEP_FLOW.map((step) => (
-              <div
-                key={step.number}
-                className="h-full bg-gray-900/80 border border-white/10 rounded-2xl p-5 flex flex-col justify-start"
-              >
-                <span className="text-sm font-mono font-bold text-orange-300">
-                  {step.number}
-                </span>
-                <h3 className="text-lg font-semibold text-white mt-2.5">{step.title}</h3>
-                <p className="text-sm sm:text-base text-gray-200 mt-1.5 leading-relaxed">
-                  {step.description}
-                </p>
-              </div>
-            ))}
-          </div>
+          <HoverEffect
+            items={FIVE_STEP_FLOW}
+            layoutId="howItWorksHover"
+            className="grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 items-stretch -m-1.5"
+          />
         </div>
       </section>
 
@@ -494,9 +487,17 @@ export function LandingContentSections({
           {DEEP_DIVES.map((dive, idx) => {
             const visualFirstOnDesktop = idx % 2 === 0;
             return (
-              <div
+              <motion.div
                 key={dive.id}
                 id={dive.id}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0 }
+                    : { duration: 0.45, ease: [0.22, 1, 0.36, 1] }
+                }
                 className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-center"
               >
                 <div className={visualFirstOnDesktop ? "md:order-2" : "md:order-1"}>
@@ -506,7 +507,7 @@ export function LandingContentSections({
                 <div className={visualFirstOnDesktop ? "md:order-1" : "md:order-2"}>
                   {dive.visual}
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -613,15 +614,37 @@ export function LandingContentSections({
                       />
                     </button>
                   </h3>
-                  <div
-                    id={panelId}
-                    role="region"
-                    aria-labelledby={triggerId}
-                    hidden={!isOpen}
-                    className="px-5 pb-4 text-base text-gray-200 leading-relaxed border-t border-white/10 pt-3"
-                  >
-                    <p>{item.answer}</p>
-                  </div>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        key="content"
+                        id={panelId}
+                        role="region"
+                        aria-labelledby={triggerId}
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1, height: "auto" }
+                            : { opacity: 0, height: 0 }
+                        }
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={
+                          shouldReduceMotion
+                            ? { opacity: 0, height: 0, transition: { duration: 0 } }
+                            : { opacity: 0, height: 0 }
+                        }
+                        transition={
+                          shouldReduceMotion
+                            ? { duration: 0 }
+                            : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+                        }
+                        className="overflow-hidden"
+                      >
+                        <div className="px-5 pb-4 text-base text-gray-200 leading-relaxed border-t border-white/10 pt-3">
+                          <p>{item.answer}</p>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })}
@@ -636,24 +659,36 @@ export function LandingContentSections({
         className="bg-gray-950 py-16 sm:py-24"
       >
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
-          <div className="relative overflow-hidden bg-gradient-to-b from-gray-900/95 to-gray-900/75 border border-orange-500/20 rounded-3xl p-8 sm:p-12 text-center space-y-4">
-            <h2 id="final-cta-heading" className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-              Start your first episode
-            </h2>
-            <p className="text-base text-gray-200">
-              Free. No paid plans. Guests need no account.
-            </p>
-            <div className="pt-2 flex justify-center">
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                disabled={isCtaBusy}
-                onClick={onCreateStudioCta}
-                className="min-h-[44px] px-8 font-bold transition-all"
-              >
-                {!isLoggedIn ? "Continue with Google" : "Create Studio"}
-              </Button>
+          <div className="relative overflow-hidden bg-gradient-to-b from-gray-900/95 to-gray-900/75 border border-orange-500/25 rounded-3xl p-8 sm:p-12 text-center">
+            {/* Warm radial glow fallback beneath the SVG Spotlight */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_65%_at_50%_0%,rgba(234,88,12,0.18),rgba(185,28,28,0.06)_45%,transparent_75%)]"
+            />
+            <Spotlight
+              fill="#f97316"
+              fillOpacity={0.22}
+              className="top-1/4 left-1/2"
+            />
+            <div className="relative z-10 space-y-4">
+              <h2 id="final-cta-heading" className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
+                Start your first episode
+              </h2>
+              <p className="text-base text-gray-200">
+                Free. No paid plans. Guests need no account.
+              </p>
+              <div className="pt-2 flex justify-center">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  disabled={isCtaBusy}
+                  onClick={onCreateStudioCta}
+                  className="min-h-[44px] px-8 font-bold transition-all"
+                >
+                  {!isLoggedIn ? "Continue with Google" : "Create Studio"}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
