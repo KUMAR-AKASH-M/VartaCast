@@ -7,13 +7,14 @@ export default function ConnectionStatus({
   reconnectAttempt,
   onReconnect,
   networkQuality,
-  stats
+  stats,
+  compact = false
 }) {
   const getNetworkQualityColor = () => {
     switch (networkQuality) {
       case 'poor': return 'bg-red-500/20 text-red-200 border border-red-500/30';
       case 'moderate': return 'bg-amber-500/20 text-amber-200 border border-amber-500/30';
-      case 'good': return 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/30';
+      case 'good': return 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/30';
       default: return 'bg-gray-800 text-gray-300 border border-white/10';
     }
   };
@@ -26,6 +27,39 @@ export default function ConnectionStatus({
       : isHealthy
         ? 'bg-emerald-400'
         : 'bg-orange-400 animate-pulse';
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs text-gray-300 bg-gray-900/80 border border-white/10 rounded-full px-2.5 py-1">
+          <span className={`inline-block w-2 h-2 rounded-full ${dotClass}`} />
+          <span className="truncate max-w-[190px] sm:max-w-none">
+            {isHealthy ? 'Connected' : status}
+            {reconnectAttempt > 0 && ` (${reconnectAttempt})`}
+          </span>
+        </span>
+        {networkQuality && networkQuality !== 'unknown' && (
+          <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${getNetworkQualityColor()}`}>
+            {networkQuality}
+          </span>
+        )}
+        {!isHealthy && (
+          <button
+            type="button"
+            onClick={onReconnect}
+            className="bg-gray-800 hover:bg-gray-700 text-gray-100 text-xs font-medium px-2.5 py-1 rounded-lg border border-white/15 transition-colors"
+          >
+            Reconnect
+          </button>
+        )}
+        {stats && stats.bitrate > 0 && (
+          <span className="hidden xl:inline text-[11px] text-gray-400 tabular-nums">
+            {stats.bitrate} kbps · {stats.roundTripTime}ms
+          </span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mb-3 space-y-2">
@@ -44,19 +78,21 @@ export default function ConnectionStatus({
           )}
 
           {stats && stats.bitrate > 0 && (
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-gray-400 tabular-nums">
               ({stats.bitrate} kbps, {stats.roundTripTime}ms)
             </span>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onReconnect}
-          className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg border border-indigo-400/30 transition-colors"
-        >
-          Reconnect
-        </button>
+        {!isHealthy && (
+          <button
+            type="button"
+            onClick={onReconnect}
+            className="bg-gray-800 hover:bg-gray-700 text-gray-100 text-xs font-medium px-3 py-1.5 rounded-lg border border-white/15 transition-colors"
+          >
+            Reconnect
+          </button>
+        )}
       </div>
 
       {joinTimedOut && !hasJoinedRoom && (

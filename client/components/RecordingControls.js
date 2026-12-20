@@ -22,7 +22,8 @@ export default function RecordingControls({
   uploadProgress,
   showRecordingOptions,
   setShowRecordingOptions,
-  allowRecording = true
+  allowRecording = true,
+  compact = false
 }) {
   const formatFileSize = (bytes) => {
     if (bytes === 0) return '0 Bytes';
@@ -35,6 +36,127 @@ export default function RecordingControls({
   const uploadPercentage = uploadProgress.total > 0
     ? Math.round((uploadProgress.uploaded / uploadProgress.total) * 100)
     : 0;
+
+  if (compact) {
+    return (
+      <>
+        {!isRecording ? (
+          allowRecording ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onPrepareRecording}
+              className="h-9 bg-gray-800 hover:bg-gray-700 text-gray-100 border-white/15 font-medium"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />
+              <span>My Track (1080p)</span>
+            </Button>
+          ) : (
+            <span className="text-[11px] text-gray-400 px-2">Recording disabled</span>
+          )
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={onStopRecording}
+              className="h-9 font-medium"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                <rect x="5" y="5" width="10" height="10" rx="1" />
+              </svg>
+              <span>Stop My Track</span>
+            </Button>
+
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-100 bg-red-950/70 border border-red-500/40 rounded-lg px-2.5 py-1.5 tabular-nums">
+              <motion.span
+                className="w-2 h-2 bg-red-500 rounded-full inline-block"
+                animate={{ scale: [1, 1.35, 1], opacity: [1, 0.45, 1] }}
+                transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+              />
+              {formattedTime}
+            </span>
+
+            {uploadProgress.total > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-200 bg-gray-800 border border-white/10 rounded-lg px-2.5 py-1.5 tabular-nums">
+                {uploadProgress.uploaded}/{uploadProgress.total} chunks · {uploadPercentage}%
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Recording options modal (shadcn Dialog renders in a portal above header & supports Escape) */}
+        <Dialog open={showRecordingOptions} onOpenChange={setShowRecordingOptions}>
+          <DialogContent className="max-w-md bg-gray-900 border-white/20 text-white">
+            <DialogHeader>
+              <DialogTitle className="text-2xl font-bold text-white">HD Recording Options</DialogTitle>
+              <DialogDescription className="text-gray-400 text-sm">
+                You&apos;re about to start high-quality local recording of your audio and video track:
+              </DialogDescription>
+            </DialogHeader>
+
+            {recordingError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-500/40 bg-amber-950/60 px-3 py-2 text-xs text-amber-200"
+              >
+                {recordingError}
+              </div>
+            )}
+
+            <ul className="my-2 space-y-3 text-sm text-gray-300">
+              <li className="flex items-start">
+                <div className="bg-emerald-500/15 p-1.5 rounded-full mr-3 border border-emerald-500/30">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-emerald-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <span className="pt-0.5">Recorded locally in high definition (1080p)</span>
+              </li>
+              <li className="flex items-start">
+                <div className="bg-emerald-500/15 p-1.5 rounded-full mr-3 border border-emerald-500/30">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-emerald-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <span className="pt-0.5">Uploaded to the server in 10-second chunks</span>
+              </li>
+              <li className="flex items-start">
+                <div className="bg-emerald-500/15 p-1.5 rounded-full mr-3 border border-emerald-500/30">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-emerald-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <span className="pt-0.5">Synchronized with other participants&apos; recordings</span>
+              </li>
+            </ul>
+
+            <DialogFooter className="mt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowRecordingOptions(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={onStartRecording}
+              >
+                <svg className="w-4 h-4 mr-1.5" fill="currentColor" viewBox="0 0 20 20">
+                  <circle cx="10" cy="10" r="8" />
+                </svg>
+                Start Recording
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
 
   return (
     <div className="mt-6 border-t border-white/10 pt-5">

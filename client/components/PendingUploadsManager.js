@@ -34,7 +34,7 @@ export default function PendingUploadsManager() {
     };
   }, []);
 
-  if (pathname === '/') {
+  if (!pathname?.startsWith('/room/')) {
     return null;
   }
 

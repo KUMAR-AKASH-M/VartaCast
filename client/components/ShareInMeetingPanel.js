@@ -7,7 +7,7 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 
 /**
- * Host-only in-meeting "Share recording" panel.
+ * Host-only in-meeting "Share" panel (studio invite, guest invite, and recording share links).
  * Reuses the existing share endpoints (POST/DELETE /api/recordings/:id/share)
  * and public /shared/[token] page — no second share system.
  */
@@ -16,7 +16,16 @@ export default function ShareInMeetingPanel({
   isOpen,
   onClose,
   isRoomRecording = false,
-  refreshTrigger = 0
+  refreshTrigger = 0,
+  embedded = false,
+  copiedType = null,
+  onCopyId = null,
+  onCopyInvite = null,
+  localHasGuestInvite = false,
+  guestInviteBusy = false,
+  guestInviteError = '',
+  onCreateGuestLink = null,
+  onRevokeGuestLink = null
 }) {
   const [recordings, setRecordings] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -140,160 +149,236 @@ export default function ShareInMeetingPanel({
     }
   };
 
-  return (
-    <div
-      data-testid="share-in-meeting-panel"
-      className="bg-gray-900/95 backdrop-blur-md border border-indigo-400/30 rounded-2xl p-4 mb-3 text-gray-100 shadow-lg"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div>
-          <h3 className="font-semibold text-white text-sm">Share recording</h3>
-          <p className="text-xs text-gray-400">
-            Host-only links expire after 7 days and can be revoked any time. Guests never see these controls.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => fetchSessionRecordings()}
-            disabled={loading}
-          >
-            {loading ? 'Refreshing...' : 'Refresh'}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-          >
-            Close
-          </Button>
-        </div>
-      </div>
+  const wrapperClass = embedded
+    ? "space-y-4 text-gray-100"
+    : "bg-gray-900/95 backdrop-blur-md border border-white/15 rounded-2xl p-4 mb-3 text-gray-100 shadow-lg space-y-4";
 
-      {error && (
-        <div className="mb-3 rounded-xl border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
-          {error}
+  return (
+    <div data-testid="share-in-meeting-panel" className={wrapperClass}>
+      {/* Single place for studio & guest invite links */}
+      {(onCopyInvite || onCreateGuestLink) && (
+        <div className="rounded-xl border border-white/10 bg-gray-900/70 p-3 space-y-2.5">
+          <div>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">
+              Invite to studio
+            </h4>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              Share the Studio ID for signed-in hosts, or create a 7-day guest link (no account needed).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {onCopyId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onCopyId}
+                className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
+              >
+                {copiedType === 'id' ? 'ID Copied' : 'Copy ID'}
+              </Button>
+            )}
+            {onCopyInvite && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onCopyInvite}
+                className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
+              >
+                {copiedType === 'link' ? 'Invite Copied' : 'Copy Invite Link'}
+              </Button>
+            )}
+            {onCreateGuestLink && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onCreateGuestLink}
+                disabled={guestInviteBusy}
+                className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
+              >
+                {copiedType === 'guest' ? 'Guest Link Copied' : 'Guest Link'}
+              </Button>
+            )}
+            {localHasGuestInvite && onRevokeGuestLink && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={onRevokeGuestLink}
+                disabled={guestInviteBusy}
+              >
+                Revoke Guest Link
+              </Button>
+            )}
+          </div>
+          {guestInviteError && (
+            <p className="text-xs text-red-300">{guestInviteError}</p>
+          )}
         </div>
       )}
 
-      {recordings.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-gray-950/60 p-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-gray-300">
-            No recording yet. Start recording to generate a shareable link.
-          </p>
-          <Button type="button" size="sm" disabled>
-            Create share link
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-          {recordings.map((rec) => {
-            const shareUrl = rec.shareToken ? `${window.location.origin}/shared/${rec.shareToken}` : null;
-            const isReady = Boolean(rec.mergedFileExists);
-            const isInProgress = !rec.isComplete;
-            const statusLabel = isReady ? 'Ready' : isInProgress ? 'Recording' : 'Rendering';
-            const statusClass = isReady
-              ? 'bg-emerald-500/20 border-emerald-400/30 text-emerald-200'
-              : isInProgress
-                ? 'bg-red-500/20 border-red-400/30 text-red-200'
-                : 'bg-indigo-500/20 border-indigo-400/30 text-indigo-200';
-            const isBusy = busyId === rec.id;
-
-            return (
-              <div
-                key={rec.id}
-                data-recording-id={rec.id}
-                className="rounded-xl border border-white/10 bg-gray-950/70 p-3"
+      {/* Share recording links */}
+      <div className="space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="font-semibold text-white text-sm">Share recording</h3>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              Host-only links expire after 7 days and can be revoked any time. Guests never see these controls.
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => fetchSessionRecordings()}
+              disabled={loading}
+              className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-200"
+            >
+              {loading ? '...' : 'Refresh'}
+            </Button>
+            {!embedded && onClose && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={onClose}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-white truncate">
-                        {rec.title}
-                      </span>
-                      <Badge className={`text-[11px] border ${statusClass}`}>
-                        {statusLabel}
-                      </Badge>
-                    </div>
-                    <div className="text-xs text-gray-400 mt-0.5 flex flex-wrap items-center gap-2">
-                      <span>{rec.userName}</span>
-                      <span>·</span>
-                      <span className="tabular-nums">{rec.duration > 0 ? formatDuration(rec.duration) : (isInProgress ? 'Live' : '00:00')}</span>
-                      {rec.shareExpiresAt && (
-                        <>
-                          <span>·</span>
-                          <span>Expires {new Date(rec.shareExpiresAt).toLocaleDateString()}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
+                Close
+              </Button>
+            )}
+          </div>
+        </div>
 
-                  {!shareUrl && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={isBusy}
-                      onClick={() => handleMintShare(rec.id, { autoCopy: true })}
-                    >
-                      {isBusy ? 'Creating...' : 'Create share link'}
-                    </Button>
-                  )}
-                </div>
+        {error && (
+          <div className="rounded-xl border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+            {error}
+          </div>
+        )}
 
-                {shareUrl && (
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                      <input
-                        type="text"
-                        readOnly
-                        aria-label={`Share URL for ${rec.title}`}
-                        value={shareUrl}
-                        onFocus={(e) => e.target.select()}
-                        onClick={(e) => e.target.select()}
-                        className="w-full sm:w-auto sm:flex-1 min-w-0 bg-gray-900 text-gray-200 text-xs px-3 py-2 rounded-lg border border-white/15 outline-none focus:ring-2 focus:ring-orange-500"
-                      />
+        {recordings.length === 0 ? (
+          <div className="rounded-xl border border-white/10 bg-gray-900/60 p-3 space-y-2.5">
+            <p className="text-xs text-gray-300">
+              No recording yet. Start recording to generate a shareable link.
+            </p>
+            <Button type="button" variant="outline" size="sm" disabled>
+              Create share link
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {recordings.map((rec) => {
+              const shareUrl = rec.shareToken ? `${window.location.origin}/shared/${rec.shareToken}` : null;
+              const isReady = Boolean(rec.mergedFileExists);
+              const isInProgress = !rec.isComplete;
+              const statusLabel = isReady ? 'Ready' : isInProgress ? 'Recording' : 'Rendering';
+              const statusClass = isReady
+                ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
+                : isInProgress
+                  ? 'bg-red-500/20 border-red-400/40 text-red-200'
+                  : 'bg-gray-800 border-white/15 text-gray-200';
+              const isBusy = busyId === rec.id;
+
+              return (
+                <div
+                  key={rec.id}
+                  data-recording-id={rec.id}
+                  className="rounded-xl border border-white/10 bg-gray-900/70 p-3 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-white break-words">
+                          {rec.title}
+                        </span>
+                        <Badge className={`text-[11px] border ${statusClass}`}>
+                          {statusLabel}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-gray-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span>{rec.userName}</span>
+                        <span>·</span>
+                        <span className="tabular-nums">{rec.duration > 0 ? formatDuration(rec.duration) : (isInProgress ? 'Live' : '00:00')}</span>
+                        {rec.shareExpiresAt && (
+                          <>
+                            <span>·</span>
+                            <span>Expires {new Date(rec.shareExpiresAt).toLocaleDateString()}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {!shareUrl && (
                       <Button
                         type="button"
-                        size="sm"
-                        onClick={() => copyText(rec.id, shareUrl)}
-                      >
-                        {copiedId === rec.id ? 'Copied' : 'Copy'}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        asChild
-                      >
-                        <a href={shareUrl} target="_blank" rel="noopener noreferrer">
-                          Open
-                        </a>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="destructive"
+                        variant="outline"
                         size="sm"
                         disabled={isBusy}
-                        onClick={() => handleRevokeShare(rec.id)}
+                        onClick={() => handleMintShare(rec.id, { autoCopy: true })}
+                        className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100 shrink-0"
                       >
-                        {isBusy ? 'Revoking...' : 'Revoke'}
+                        {isBusy ? 'Creating...' : 'Create share link'}
                       </Button>
-                    </div>
-                    {!isReady && (
-                      <p className="text-[11px] text-amber-200/90">
-                        Link is live now — viewers will see a {isInProgress ? 'recording in progress' : 'rendering'} status until processing completes.
-                      </p>
                     )}
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+
+                  {shareUrl && (
+                    <div className="space-y-2">
+                      <div
+                        role="textbox"
+                        aria-readonly="true"
+                        aria-label={`Share URL for ${rec.title}`}
+                        tabIndex={0}
+                        className="w-full bg-gray-950 text-gray-200 font-mono text-[11px] leading-relaxed px-3 py-2 rounded-lg border border-white/15 break-all select-all focus:outline-none focus:ring-2 focus:ring-orange-500"
+                      >
+                        {shareUrl}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => copyText(rec.id, shareUrl)}
+                          className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
+                        >
+                          {copiedId === rec.id ? 'Copied' : 'Copy'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          asChild
+                          className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
+                        >
+                          <a href={shareUrl} target="_blank" rel="noopener noreferrer">
+                            Open
+                          </a>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => handleRevokeShare(rec.id)}
+                        >
+                          {isBusy ? 'Revoking...' : 'Revoke'}
+                        </Button>
+                      </div>
+                      {!isReady && (
+                        <p className="text-[11px] text-amber-200/90 leading-snug">
+                          Link is live now — viewers will see a {isInProgress ? 'recording in progress' : 'rendering'} status until processing completes.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

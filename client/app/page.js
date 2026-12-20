@@ -719,7 +719,7 @@ export default function Home() {
                     </Button>
 
                     <p className="text-xs text-gray-200 text-center">
-                      Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.
+                      Up to 10 people per studio · No account needed for guests.
                     </p>
                   </form>
                 </div>

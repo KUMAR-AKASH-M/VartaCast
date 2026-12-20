@@ -407,8 +407,8 @@ export default function Lobby({ roomId, userName, onJoin }) {
 
             <div className="flex flex-wrap items-center gap-2 bg-gray-950/60 border border-white/10 rounded-xl px-3 py-2">
               <span className="text-xs text-gray-400">Studio ID:</span>
-              <code className="text-sm font-semibold text-orange-400">{roomId}</code>
-              <div className="ml-auto flex items-center gap-1.5">
+              <code className="text-sm font-semibold text-orange-400 break-all">{roomId}</code>
+              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
                 <Button
                   type="button"
                   variant="outline"
@@ -422,7 +422,6 @@ export default function Lobby({ roomId, userName, onJoin }) {
                   variant="outline"
                   size="xs"
                   onClick={() => handleCopy('link')}
-                  className="bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border-orange-500/30"
                 >
                   {copiedType === 'link' ? 'Link Copied!' : 'Copy Invite'}
                 </Button>
@@ -449,7 +448,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
                 >
                   {devices.videoInputs.length === 0 ? (
                     <option value="" className="bg-gray-800 text-gray-300">
-                      No camera detected (permission or device needed)
+                      No camera detected
                     </option>
                   ) : (
                     devices.videoInputs.map((device, index) => (
@@ -463,6 +462,11 @@ export default function Lobby({ roomId, userName, onJoin }) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                 </svg>
               </div>
+              {devices.videoInputs.length === 0 && (
+                <p className="mt-1.5 text-xs text-gray-400 leading-snug break-words">
+                  Camera permission or a connected device is needed to preview video.
+                </p>
+              )}
             </div>
 
             {/* Microphone Selection */}
@@ -477,7 +481,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
                 >
                   {devices.audioInputs.length === 0 ? (
                     <option value="" className="bg-gray-800 text-gray-300">
-                      No microphone detected (permission or device needed)
+                      No microphone detected
                     </option>
                   ) : (
                     devices.audioInputs.map((device, index) => (
@@ -491,6 +495,11 @@ export default function Lobby({ roomId, userName, onJoin }) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                 </svg>
               </div>
+              {devices.audioInputs.length === 0 && (
+                <p className="mt-1.5 text-xs text-gray-400 leading-snug break-words">
+                  Microphone permission or a connected device is needed for audio.
+                </p>
+              )}
 
               {/* Audio meter */}
               <div className="mt-2.5 flex items-center gap-2">
