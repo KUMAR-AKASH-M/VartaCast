@@ -8,7 +8,8 @@ export default function VideoPlayer({
   mutePlayback = false,
   isMicMuted = false,
   isVideoOff = false,
-  networkQuality
+  networkQuality,
+  overlaySlot = null
 }) {
   const videoRef = useRef(null);
   const [hasVideoTracks, setHasVideoTracks] = useState(false);
@@ -89,10 +90,12 @@ export default function VideoPlayer({
         )}
 
         {networkQuality === 'poor' && !showFallback && (
-          <div className="absolute bottom-2 right-2 bg-yellow-600 text-white text-xs px-2 py-0.5 rounded opacity-90">
+          <div className="absolute top-2 right-2 bg-yellow-600/90 text-white text-xs px-2 py-0.5 rounded">
             Low quality
           </div>
         )}
+
+        {overlaySlot}
       </div>
 
       <div className="absolute bottom-3 left-3 bg-black/70 backdrop-blur-sm border border-white/10 px-2.5 py-1 rounded-lg text-white text-xs font-medium flex items-center gap-1.5">

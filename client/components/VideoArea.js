@@ -11,7 +11,8 @@ export default function VideoArea({
   isMuted,
   isVideoOff,
   networkQuality,
-  isProducer
+  isProducer,
+  onInvite = null
 }) {
   const getRemoteParticipant = (peerId) => {
     return participants.find(p => p.id === peerId);
@@ -26,6 +27,24 @@ export default function VideoArea({
     : totalTiles <= 4
       ? 'grid grid-cols-1 md:grid-cols-2 max-w-5xl mx-auto w-full gap-3 lg:gap-4'
       : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 w-full gap-3';
+
+  const waitingOverlay = (!hasRemoteStreams && !isProducer) ? (
+    <div className="absolute bottom-3 right-3 max-w-[calc(100%-10rem)] sm:max-w-xs flex items-center gap-2 bg-black/75 backdrop-blur-sm border border-white/15 px-2.5 py-1.5 rounded-lg text-[11px] text-gray-200 shadow-lg">
+      <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse shrink-0" />
+      <span className="truncate">
+        {participants.length > 1 ? 'Connecting...' : 'Waiting for guests'}
+      </span>
+      {onInvite && participants.length <= 1 && (
+        <button
+          type="button"
+          onClick={onInvite}
+          className="ml-0.5 px-2 py-0.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-white/20 text-white font-semibold text-[11px] transition-colors shrink-0"
+        >
+          Invite
+        </button>
+      )}
+    </div>
+  ) : null;
 
   return (
     <div className="relative w-full flex flex-col items-center justify-center">
@@ -54,6 +73,7 @@ export default function VideoArea({
                 isMicMuted={isMuted}
                 isVideoOff={isVideoOff}
                 networkQuality={networkQuality}
+                overlaySlot={waitingOverlay}
               />
             </motion.div>
           )}
@@ -91,26 +111,23 @@ export default function VideoArea({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="bg-gray-900/80 border border-white/10 aspect-video rounded-2xl flex flex-col items-center justify-center p-6 text-center"
+              className="bg-gray-900/80 border border-white/10 aspect-video rounded-2xl flex flex-col items-center justify-center p-6 text-center gap-2"
             >
               <p className="text-white font-medium">Producer View</p>
-              <p className="text-gray-400 text-sm mt-1">Waiting for speakers to join the stage...</p>
+              <p className="text-gray-400 text-sm">Waiting for speakers to join the stage...</p>
+              {onInvite && (
+                <button
+                  type="button"
+                  onClick={onInvite}
+                  className="mt-1 px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-white/20 text-white font-semibold text-xs transition-colors"
+                >
+                  Invite participants
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
       </div>
-
-      {/* Compact waiting pill when solo */}
-      {!hasRemoteStreams && !isProducer && (
-        <div className="mt-3 flex justify-center">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-gray-900/75 border border-white/10 text-xs text-gray-300">
-            <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
-            {participants.length > 1
-              ? 'Connecting to remote participants...'
-              : 'Waiting for participants to join'}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

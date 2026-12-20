@@ -542,6 +542,8 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           embedded={true}
           isRoomRecording={anyRoomRecording}
           refreshTrigger={shareRefreshTick}
+          activeRecordingId={recording.recordingId}
+          activeFormattedTime={recording.isRecording ? recording.formattedTime : null}
           copiedType={copiedType}
           onCopyId={() => handleCopy('id')}
           onCopyInvite={() => handleCopy('link')}
@@ -629,6 +631,80 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
       </>
     )
   ) : null;
+
+  const mobileRecorderSlot = !deviceSettings?.isProducer ? (
+    effectiveIsGuest ? (
+      anyRoomRecording ? (
+        <span className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-red-950/70 border border-red-500/40 text-red-100 text-[11px] font-medium tabular-nums">
+          <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse inline-block" />
+          {recording.isRecording ? recording.formattedTime : 'Live'}
+        </span>
+      ) : null
+    ) : showHostRailUi ? (
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant={anyRoomRecording ? 'destructive' : 'outline'}
+          size="sm"
+          onClick={() => setRecordAllConfirm(anyRoomRecording ? 'stop' : 'start')}
+          aria-label={anyRoomRecording ? 'Stop recording for all' : 'Start recording for all'}
+          className={
+            anyRoomRecording
+              ? 'h-9 px-2.5 text-xs font-semibold shrink-0'
+              : 'h-9 px-2.5 text-xs bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100 font-semibold shrink-0'
+          }
+        >
+          {anyRoomRecording ? (
+            <>
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
+                <rect x="4" y="4" width="12" height="12" rx="2" />
+              </svg>
+              <span>Stop</span>
+            </>
+          ) : (
+            <>
+              <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
+              <span>Rec</span>
+            </>
+          )}
+        </Button>
+        {recording.isRecording && (
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-100 bg-red-950/70 border border-red-500/40 rounded-lg px-1.5 py-1.5 tabular-nums shrink-0">
+            {recording.formattedTime}
+          </span>
+        )}
+      </div>
+    ) : (
+      recording.isRecording ? (
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-100 bg-red-950/70 border border-red-500/40 rounded-lg px-2 py-1.5 tabular-nums shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse inline-block" />
+          {recording.formattedTime}
+        </span>
+      ) : null
+    )
+  ) : null;
+
+  const mobileMenuItems = (!deviceSettings?.isProducer && !effectiveIsGuest) ? [
+    recording.isRecording
+      ? {
+          key: 'stop-my-track',
+          label: 'Stop My Track',
+          onSelect: handleStopRecording
+        }
+      : {
+          key: 'start-my-track',
+          label: 'Record My Track (1080p)',
+          disabled: !(isHost || roomSettings?.allowGuestRecording),
+          onSelect: handlePrepareRecording
+        },
+    ...(recording.isRecording && uploadProgress.total > 0
+      ? [{
+          key: 'chunk-status',
+          label: `${uploadProgress.uploaded}/${uploadProgress.total} chunks uploaded`,
+          disabled: true
+        }]
+      : [])
+  ] : [];
 
   return (
     <div className="flex-1 w-full flex flex-col lg:flex-row lg:h-[calc(100vh-4rem)] lg:overflow-hidden relative z-10">
@@ -789,6 +865,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
             networkQuality={networkQuality}
             isHost={isHost}
             isProducer={deviceSettings?.isProducer}
+            onInvite={showHostRailUi ? () => openHostRail('share') : null}
           />
         </div>
 
@@ -818,6 +895,8 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
             }}
             onLeaveStudio={handleLeaveStudio}
             recorderSlot={recorderSlot}
+            mobileRecorderSlot={mobileRecorderSlot}
+            mobileMenuItems={mobileMenuItems}
           />
         </div>
 

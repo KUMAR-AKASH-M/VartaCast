@@ -59,13 +59,13 @@ export default function RecordingControls({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              variant="destructive"
+              variant="outline"
               size="sm"
               onClick={onStopRecording}
-              className="h-9 font-medium"
+              className="h-9 bg-gray-800 hover:bg-gray-700 border-white/20 text-gray-100 font-medium"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                <rect x="5" y="5" width="10" height="10" rx="1" />
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <rect x="4" y="4" width="12" height="12" rx="2" />
               </svg>
               <span>Stop My Track</span>
             </Button>

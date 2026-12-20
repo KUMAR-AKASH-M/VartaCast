@@ -10,6 +10,19 @@ import { Badge } from '@/components/ui/badge';
 const ROOM_TITLES_KEY = 'vartacast_room_titles';
 const PROCESSING_TIMEOUT_MS = 5 * 60 * 1000;
 
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return null;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatClockTime(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 export default function RecordingsPage() {
   const [recordings, setRecordings] = useState([]);
   const [roomFilter, setRoomFilter] = useState('all');
@@ -116,6 +129,31 @@ export default function RecordingsPage() {
       totalDuration,
       readyCount
     };
+  }, [recordings]);
+
+  // Compute chronological Take N and speaker count per studio so back-to-back
+  // takes with identical default titles remain immediately scannable.
+  const takeMetaById = useMemo(() => {
+    const byRoom = new Map();
+    for (const r of recordings) {
+      if (!byRoom.has(r.roomId)) byRoom.set(r.roomId, []);
+      byRoom.get(r.roomId).push(r);
+    }
+    const meta = new Map();
+    for (const [, list] of byRoom.entries()) {
+      const chronological = [...list].sort(
+        (a, b) => new Date(a.startedAt || 0).getTime() - new Date(b.startedAt || 0).getTime()
+      );
+      const speakers = new Set(chronological.map((r) => r.userId || r.userName).filter(Boolean));
+      chronological.forEach((r, idx) => {
+        meta.set(r.id, {
+          takeNumber: idx + 1,
+          totalTakes: chronological.length,
+          speakerCount: Math.max(1, speakers.size)
+        });
+      });
+    }
+    return meta;
   }, [recordings]);
 
   const handleDownload = async (recording) => {
@@ -392,6 +430,9 @@ export default function RecordingsPage() {
                 const statusLabel = recording.isMerged ? 'Ready to play' : (isFailed ? 'Failed' : 'Processing');
                 const statusVariant = recording.isMerged ? 'success' : (isFailed ? 'destructive' : 'warning');
                 const failureReason = recording.mergeError || (isTimedOut ? 'Processing timed out. Retry merge to rebuild this episode.' : null);
+                const takeMeta = takeMetaById.get(recording.id);
+                const startedClock = formatClockTime(recording.startedAt);
+                const sizeLabel = formatBytes(recording.size);
 
                 return (
                   <div
@@ -432,18 +473,43 @@ export default function RecordingsPage() {
                             className="text-sm text-gray-300 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"
                             title={formatDate(recording.startedAt)}
                           >
+                            {takeMeta && (
+                              <>
+                                <span className="font-medium text-orange-300 tabular-nums">
+                                  Take {takeMeta.takeNumber}
+                                </span>
+                                <span className="text-gray-600">·</span>
+                              </>
+                            )}
                             <span>{recording.userName}</span>
                             <span className="text-gray-600">·</span>
-                            <span>{formatShortDate(recording.startedAt)}</span>
+                            <span>
+                              {formatShortDate(recording.startedAt)}
+                              {startedClock ? ` ${startedClock}` : ''}
+                            </span>
                             <span className="text-gray-600">·</span>
                             <span className="tabular-nums">{formatDuration(recording.duration)}</span>
                           </div>
 
-                          <div className="text-xs text-gray-500 mt-1.5">
+                          <div className="text-xs text-gray-400 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
                             {friendlyRoom ? (
-                              <span>Studio: <span className="text-gray-400">{friendlyRoom}</span></span>
+                              <span>Studio: <span className="text-gray-300">{friendlyRoom}</span></span>
                             ) : (
-                              <span>Studio ID: <code className="text-gray-400">{recording.roomId}</code></span>
+                              <span>Studio ID: <code className="text-gray-300">{recording.roomId}</code></span>
+                            )}
+                            {takeMeta && (
+                              <>
+                                <span className="text-gray-600">·</span>
+                                <span>{takeMeta.speakerCount} speaker{takeMeta.speakerCount === 1 ? '' : 's'}</span>
+                              </>
+                            )}
+                            <span className="text-gray-600">·</span>
+                            <span>WebM track</span>
+                            {sizeLabel && (
+                              <>
+                                <span className="text-gray-600">·</span>
+                                <span>{sizeLabel}</span>
+                              </>
                             )}
                           </div>
                           {isFailed && failureReason && (

@@ -17,6 +17,8 @@ export default function ShareInMeetingPanel({
   onClose,
   isRoomRecording = false,
   refreshTrigger = 0,
+  activeRecordingId = null,
+  activeFormattedTime = null,
   embedded = false,
   copiedType = null,
   onCopyId = null,
@@ -204,10 +206,11 @@ export default function ShareInMeetingPanel({
             {localHasGuestInvite && onRevokeGuestLink && (
               <Button
                 type="button"
-                variant="destructive"
+                variant="outline"
                 size="sm"
                 onClick={onRevokeGuestLink}
                 disabled={guestInviteBusy}
+                className="border-red-500/40 bg-red-950/20 text-red-300 hover:bg-red-500/15 hover:text-red-200 hover:border-red-400/50"
               >
                 Revoke Guest Link
               </Button>
@@ -269,10 +272,17 @@ export default function ShareInMeetingPanel({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {recordings.map((rec) => {
+            {recordings.map((rec, idx) => {
               const shareUrl = rec.shareToken ? `${window.location.origin}/shared/${rec.shareToken}` : null;
               const isReady = Boolean(rec.mergedFileExists);
               const isInProgress = !rec.isComplete;
+              const isActiveLiveMatch = isInProgress && activeFormattedTime && (
+                (activeRecordingId && rec.id === activeRecordingId) ||
+                (!activeRecordingId && isRoomRecording && idx === 0)
+              );
+              const durationDisplay = isActiveLiveMatch
+                ? activeFormattedTime
+                : (rec.duration > 0 ? formatDuration(rec.duration) : (isInProgress ? 'Live' : '00:00'));
               const statusLabel = isReady ? 'Ready' : isInProgress ? 'Recording' : 'Rendering';
               const statusClass = isReady
                 ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
@@ -300,7 +310,7 @@ export default function ShareInMeetingPanel({
                       <div className="text-xs text-gray-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span>{rec.userName}</span>
                         <span>·</span>
-                        <span className="tabular-nums">{rec.duration > 0 ? formatDuration(rec.duration) : (isInProgress ? 'Live' : '00:00')}</span>
+                        <span className="tabular-nums">{durationDisplay}</span>
                         {rec.shareExpiresAt && (
                           <>
                             <span>·</span>
@@ -358,10 +368,11 @@ export default function ShareInMeetingPanel({
                         </Button>
                         <Button
                           type="button"
-                          variant="destructive"
+                          variant="outline"
                           size="sm"
                           disabled={isBusy}
                           onClick={() => handleRevokeShare(rec.id)}
+                          className="border-red-500/40 bg-red-950/20 text-red-300 hover:bg-red-500/15 hover:text-red-200 hover:border-red-400/50"
                         >
                           {isBusy ? 'Revoking...' : 'Revoke'}
                         </Button>
