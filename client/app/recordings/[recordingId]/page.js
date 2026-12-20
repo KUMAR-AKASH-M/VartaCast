@@ -8,7 +8,7 @@ import ShareRecording from '../../../components/ShareRecording';
 import MultiTrackPlayer from '../../../components/MultiTrackPlayer';
 import TranscriptTabs from '../../../components/TranscriptTabs';
 import { formatDuration, formatDate } from '../../../utils/formatters';
-import { apiFetch, authUrl, getSessionUser } from '../../../utils/auth';
+import { apiFetch, mintMediaToken, mediaUrl, getSessionUser } from '../../../utils/auth';
 
 export default function RecordingDetailsPage({ params }) {
   const { recordingId } = params;
@@ -17,6 +17,16 @@ export default function RecordingDetailsPage({ params }) {
   const [recording, setRecording] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [mediaToken, setMediaToken] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!recordingId || !recording) return;
+    mintMediaToken(recordingId).then((token) => {
+      if (!cancelled && token) setMediaToken(token);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [recordingId, recording?.id]);
 
   // Episode title editing (item 14)
   const [editingTitle, setEditingTitle] = useState(false);
@@ -286,7 +296,7 @@ export default function RecordingDetailsPage({ params }) {
                   ref={videoRef}
                   controls
                   className="w-full h-full"
-                  src={authUrl(`/api/recordings/stream/${recording.roomId}/${recordingId}_merged.webm`)}
+                  src={mediaToken ? mediaUrl(`/api/recordings/stream/${recording.roomId}/${recordingId}_merged.webm`, mediaToken) : undefined}
                 >
                   Your browser does not support the video tag.
                 </video>

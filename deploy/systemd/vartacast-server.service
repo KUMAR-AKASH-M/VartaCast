@@ -1,0 +1,30 @@
+[Unit]
+Description=VartaCast Backend Server (Express + Socket.IO)
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vartacast
+Group=vartacast
+WorkingDirectory=/opt/vartacast/server
+EnvironmentFile=/opt/vartacast/server/.env
+ExecStart=/usr/bin/node /opt/vartacast/server/index.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+KillSignal=SIGTERM
+
+# Basic systemd hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/vartacast/server/uploads
+
+# Logging via journald
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=vartacast-server
+
+[Install]
+WantedBy=multi-user.target

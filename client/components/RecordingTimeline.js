@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { apiFetch, authUrl } from '../utils/auth';
+import { apiFetch, mintMediaToken, mediaUrl } from '../utils/auth';
 import { formatDuration } from '../utils/formatters';
 import { Button } from '@/components/ui/button';
 
@@ -36,10 +36,21 @@ export default function RecordingTimeline({ recording }) {
   const [exportError, setExportError] = useState(null);
   const [exportedRecording, setExportedRecording] = useState(null);
 
-  const streamUrl = authUrl(`/api/recordings/stream/${roomId}/${recordingId}_merged.webm`);
+  const [streamUrl, setStreamUrl] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    mintMediaToken(recordingId).then((token) => {
+      if (!cancelled && token) {
+        setStreamUrl(mediaUrl(`/api/recordings/stream/${roomId}/${recordingId}_merged.webm`, token));
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [roomId, recordingId]);
 
   // Decode waveform peaks once per source stream
   useEffect(() => {
+    if (!streamUrl) return;
     let cancelled = false;
     const controller = new AbortController();
     const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);

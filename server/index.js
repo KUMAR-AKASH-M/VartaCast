@@ -1,6 +1,8 @@
 // Global process-level error handlers (S-B1)
+// Log fatal uncaught exceptions then exit so systemd/supervisor restarts cleanly.
 process.on('uncaughtException', (err) => {
-  console.error('CRITICAL: Uncaught Exception:', err);
+  console.error('CRITICAL: Uncaught Exception (exiting for clean restart):', err);
+  process.exit(1);
 });
 
 process.on('unhandledRejection', (reason, promise) => {
@@ -12,6 +14,8 @@ const http = require('http');
 const { Server } = require('socket.io');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
@@ -29,19 +33,163 @@ const RevokedToken = require('./models/RevokedToken');
 const { generateTranscript, generateShowNotes } = require('./utils/transcribe');
 const { mergeChunks, composeRoom } = require('./utils/compose');
 
+// CORS allowlist from CLIENT_ORIGIN (comma-separated). Never '*'.
+function buildAllowedOrigins() {
+  const raw = process.env.CLIENT_ORIGIN;
+  if (typeof raw === 'string' && raw.trim().length > 0) {
+    return raw
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter((s) => s && s !== '*');
+  }
+  if (process.env.NODE_ENV === 'production') {
+    console.warn('WARNING: CLIENT_ORIGIN is not set in production; cross-origin browser requests will be blocked.');
+    return [];
+  }
+  return ['http://localhost:3000', 'http://127.0.0.1:3000'];
+}
+
+const allowedOrigins = buildAllowedOrigins();
+const corsOriginCheck = (origin, cb) => {
+  if (!origin) return cb(null, true);
+  const normalized = String(origin).trim().replace(/\/+$/, '');
+  if (allowedOrigins.includes(normalized)) {
+    return cb(null, true);
+  }
+  return cb(null, false);
+};
+
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: corsOriginCheck,
+    credentials: true,
+    methods: ['GET', 'POST']
   },
   pingTimeout: 30000,
   pingInterval: 25000,
   transports: ['websocket', 'polling']
 });
 
-app.use(cors());
-app.use(express.json());
+app.use(helmet({
+  // Allow <video src> and <a download> across app/API origins (e.g. :3000 -> :5000)
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
+app.use(cors({
+  origin: corsOriginCheck,
+  credentials: true,
+  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Range', 'X-Guest-Invite', 'X-Room-Id', 'X-Guest-Name'],
+  exposedHeaders: ['Content-Range', 'Accept-Ranges', 'Content-Length', 'Content-Disposition']
+}));
+app.use(express.json({ limit: '1mb' }));
+
+// Rate limiting (HTTP) — sane limits that never break 10s chunk uploads or video scrubbing.
+const rateLimitHandler = (req, res) => {
+  res.status(429).json({
+    success: false,
+    message: 'Too many requests — please try again shortly.'
+  });
+};
+
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitHandler
+});
+
+const chunkUploadRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitHandler
+});
+
+const trimRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitHandler
+});
+
+const transcribeRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitHandler
+});
+
+const sharedRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitHandler
+});
+
+const guestValidateRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: rateLimitHandler
+});
+
+// Strict HTTP Range header parser — returns { start, end } or { invalid: true } (416).
+function parseRangeHeader(rangeHeader, fileSize) {
+  if (!rangeHeader || typeof rangeHeader !== 'string') return null;
+  if (!Number.isFinite(fileSize) || fileSize <= 0) return { invalid: true };
+  const trimmed = rangeHeader.trim();
+  const match = trimmed.match(/^bytes=(\d*)-(\d*)$/);
+  if (!match) return { invalid: true };
+
+  const [, rawStart, rawEnd] = match;
+  if (rawStart === '' && rawEnd === '') return { invalid: true };
+
+  let start;
+  let end;
+  if (rawStart === '') {
+    const suffixLength = parseInt(rawEnd, 10);
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) return { invalid: true };
+    start = Math.max(0, fileSize - suffixLength);
+    end = fileSize - 1;
+  } else {
+    start = parseInt(rawStart, 10);
+    if (!Number.isFinite(start) || start < 0 || start >= fileSize) return { invalid: true };
+    if (rawEnd === '') {
+      end = fileSize - 1;
+    } else {
+      end = parseInt(rawEnd, 10);
+      if (!Number.isFinite(end) || end < 0 || end >= fileSize || end < start) return { invalid: true };
+    }
+  }
+  return { start, end };
+}
+
+// Per-socket sliding-window rate limiter helper
+function createSocketThrottle() {
+  const buckets = new Map();
+  return (key, maxEvents, windowMs) => {
+    const now = Date.now();
+    const entry = buckets.get(key);
+    if (!entry || now - entry.windowStart >= windowMs) {
+      buckets.set(key, { windowStart: now, count: 1 });
+      return true;
+    }
+    if (entry.count >= maxEvents) {
+      return false;
+    }
+    entry.count += 1;
+    return true;
+  };
+}
 
 // Create uploads directory if it doesn't exist
 const uploadsDir = path.join(__dirname, 'uploads');
@@ -253,6 +401,40 @@ function hashSessionToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
+// Derived subkey so short-lived scoped media tokens can never be accepted as
+// 7-day session JWTs (and session JWTs can never pass mediaToken checks).
+const MEDIA_TOKEN_TTL_SECONDS = 15 * 60;
+
+function getMediaTokenSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error('Media token signing is not configured (JWT_SECRET missing)');
+  return crypto.createHmac('sha256', secret).update('vartacast-media-token-v1').digest('hex');
+}
+
+function signMediaToken({ userId, recordingId, roomId }) {
+  const jwt = getJwtLib();
+  if (!jwt) throw new Error('JWT library missing');
+  const expiresAt = new Date(Date.now() + MEDIA_TOKEN_TTL_SECONDS * 1000);
+  const token = jwt.sign(
+    { typ: 'media', sub: userId, rid: recordingId, roomId, scope: ['stream', 'download'] },
+    getMediaTokenSecret(),
+    { expiresIn: MEDIA_TOKEN_TTL_SECONDS }
+  );
+  return { token, expiresAt };
+}
+
+function verifyMediaToken(token) {
+  const jwt = getJwtLib();
+  if (!jwt || typeof token !== 'string' || !token) {
+    throw new Error('Invalid media token');
+  }
+  const payload = jwt.verify(token, getMediaTokenSecret());
+  if (!payload || payload.typ !== 'media' || !payload.sub || !payload.rid || !payload.roomId) {
+    throw new Error('Invalid media token');
+  }
+  return payload;
+}
+
 async function isTokenRevoked(token) {
   if (typeof token !== 'string' || !token) return false;
   const tokenHash = hashSessionToken(token);
@@ -329,17 +511,12 @@ function isRoomHostUser(room, userId) {
   return Boolean(hostParticipant && !hostParticipant.isGuest && hostParticipant.userId === userId);
 }
 
-// Session auth for protected API routes. Accepts a Bearer token on any
-// method; for GET requests (only) it also accepts ?token=, because
-// <video> and <a download> elements cannot send an Authorization
-// header. The token is a 7-day JWT — treat a URL carrying it like a
-// password: anyone holding it can use the session until it expires.
+// Session auth for protected API routes. Accepts Authorization: Bearer <JWT>
+// ONLY. Query-string session JWTs (?token=) are rejected everywhere so 7-day
+// session tokens never appear in URLs, browser history, or proxy logs.
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
-  let token = header && header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token && req.method === 'GET' && typeof req.query?.token === 'string') {
-    token = req.query.token;
-  }
+  const token = header && header.startsWith('Bearer ') ? header.slice(7).trim() : null;
   if (!token) {
     return res.status(401).json({ success: false, message: 'Sign in required' });
   }
@@ -361,6 +538,28 @@ async function requireAuth(req, res, next) {
   req.authToken = token;
   req.authExpiresAt = user.expiresAt;
   next();
+}
+
+// Narrow media auth for <video src> and <a download> GET endpoints ONLY.
+// Accepts Authorization: Bearer <session JWT> OR ?mediaToken=<15m scoped token>.
+// Never accepts ?token=<session JWT>.
+async function requireMediaOrAuth(req, res, next) {
+  const header = req.headers.authorization;
+  if (header && header.startsWith('Bearer ')) {
+    return requireAuth(req, res, next);
+  }
+  const mediaToken = typeof req.query?.mediaToken === 'string' ? req.query.mediaToken.trim() : '';
+  if (!mediaToken) {
+    return res.status(401).json({ success: false, message: 'Sign in required' });
+  }
+  try {
+    const payload = verifyMediaToken(mediaToken);
+    req.user = { id: payload.sub, name: '', email: '', picture: '' };
+    req.mediaTokenScope = payload;
+    return next();
+  } catch (err) {
+    return res.status(401).json({ success: false, message: 'Invalid or expired media token' });
+  }
 }
 
 // POST /api/auth/google — exchange a Google ID token for a session.
@@ -417,7 +616,7 @@ function handleAuthMe(req, res) {
   return res.json({ success: true, user: req.user });
 }
 
-app.post('/api/auth/google', handleGoogleAuth);
+app.post('/api/auth/google', authRateLimiter, handleGoogleAuth);
 app.get('/api/auth/me', requireAuth, handleAuthMe);
 
 // POST /api/auth/logout — revoke the caller's current JWT immediately
@@ -438,7 +637,7 @@ app.post('/api/auth/logout', requireAuth, async (req, res) => {
 });
 
 // Public guest invite validation (used before entering the lobby without a Google session)
-app.get('/api/guest-invite/validate', async (req, res) => {
+app.get('/api/guest-invite/validate', guestValidateRateLimiter, async (req, res) => {
   try {
     const roomId = typeof req.query?.roomId === 'string' ? req.query.roomId.trim() : '';
     const token = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
@@ -462,6 +661,12 @@ app.get('/api/guest-invite/validate', async (req, res) => {
 });
 
 const GUEST_UPLOAD_PATHS = new Set(['/start', '/chunk', '/metadata', '/complete']);
+const MEDIA_TOKEN_GET_PATTERNS = [
+  /^\/stream\/[^/]+\/[^/]+$/,
+  /^\/download\/[^/]+$/,
+  /^\/download-audio\/[^/]+$/,
+  /^\/download-wav\/[^/]+$/
+];
 
 // Authorize recording chunk/metadata/complete uploads for either a signed-in
 // Google user OR a verified guest invite scoped to an active room with
@@ -538,15 +743,33 @@ app.use('/api/recordings', (req, res, next) => {
   if (req.method === 'POST' && GUEST_UPLOAD_PATHS.has(req.path)) {
     return requireRecordingUploadAuth(req, res, next);
   }
+  if (req.method === 'GET' && MEDIA_TOKEN_GET_PATTERNS.some((re) => re.test(req.path))) {
+    return requireMediaOrAuth(req, res, next);
+  }
   return requireAuth(req, res, next);
 });
 app.use('/api/room', requireAuth);
+app.use('/api/shared', sharedRateLimiter);
+
+// Allowed chunk MIME types and container extensions (timesliced WebM blobs may
+// arrive with video/webm;codecs=..., audio/webm, or application/octet-stream).
+const ALLOWED_CHUNK_MIMES = new Set([
+  'video/webm',
+  'audio/webm',
+  'video/x-matroska',
+  'video/ogg',
+  'audio/ogg',
+  'video/mp4',
+  'audio/mp4',
+  'application/octet-stream'
+]);
+const ALLOWED_CHUNK_EXTS = new Set(['.webm', '.mkv', '.ogg', '.mp4']);
 
 // Configure multer storage with path sanitization (S-B6)
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    const requestedRoomId = req.isGuestUpload ? req.guestRoomId : req.body?.roomId;
-    const safeRoomId = sanitizeId(requestedRoomId) || 'default';
+    const requestedRoomId = req.isGuestUpload ? req.guestRoomId : (req.headers['x-room-id'] || req.body?.roomId);
+    const safeRoomId = sanitizeId(typeof requestedRoomId === 'string' ? requestedRoomId : '') || 'default';
     const uploadDir = path.join(uploadsDir, safeRoomId);
     
     if (!isSafePath(uploadsDir, uploadDir)) {
@@ -568,12 +791,71 @@ const storage = multer.diskStorage({
 
 const upload = multer({ 
   storage: storage,
-  limits: { fileSize: 50 * 1024 * 1024 } // 50 MB file size limit
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB file size limit
+  fileFilter: (req, file, cb) => {
+    const baseMime = String(file.mimetype || '').split(';')[0].trim().toLowerCase();
+    const ext = path.extname(String(file.originalname || '')).toLowerCase();
+    // Require an allowed container extension whenever provided.
+    if (ext && !ALLOWED_CHUNK_EXTS.has(ext)) {
+      const err = new Error('Unsupported recording chunk format');
+      err.statusCode = 400;
+      return cb(err, false);
+    }
+    // busboy@1 (inside multer 1.4.5) falls back to 'text/plain' when a browser
+    // sends unquoted codecs parameters like "video/webm;codecs=vp9,opus".
+    const mimeOk = ALLOWED_CHUNK_MIMES.has(baseMime) || (baseMime === 'text/plain' && ALLOWED_CHUNK_EXTS.has(ext));
+    if (!mimeOk) {
+      const err = new Error('Unsupported recording chunk format');
+      err.statusCode = 400;
+      return cb(err, false);
+    }
+    return cb(null, true);
+  }
 });
 
-// Basic API routes
+// Pre-multer room authorization check so unauthorized callers never write bytes to disk.
+async function preChunkRoomGuard(req, res, next) {
+  try {
+    const headerRoomId = typeof req.headers['x-room-id'] === 'string' ? req.headers['x-room-id'].trim() : '';
+    if (headerRoomId) {
+      const sanitized = sanitizeId(headerRoomId);
+      if (!sanitized || sanitized !== headerRoomId) {
+        return res.status(400).json({ success: false, message: 'Invalid roomId' });
+      }
+      if (req.isGuestUpload && headerRoomId !== req.guestRoomId) {
+        return res.status(403).json({ success: false, message: 'Guest invite is scoped to a different room' });
+      }
+      if (!req.isGuestUpload) {
+        const gate = await checkUserAllowedToRecordInRoom(headerRoomId, req.user.id);
+        if (!gate.allowed) {
+          return res.status(403).json({ success: false, message: gate.message });
+        }
+      }
+    }
+    return next();
+  } catch (err) {
+    console.error('Error in pre-chunk auth guard:', err);
+    return res.status(500).json({ success: false, message: 'Failed to authorize chunk upload' });
+  }
+}
+
+function handleChunkUploadMiddleware(req, res, next) {
+  upload.single('file')(req, res, (err) => {
+    if (!err) return next();
+    const status = err.statusCode || (err.code === 'LIMIT_FILE_SIZE' ? 413 : 400);
+    return res.status(status).json({ success: false, message: err.message || 'Invalid chunk upload' });
+  });
+}
+
+// DB-aware health check
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok' });
+  const readyState = mongoose.connection.readyState;
+  const states = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
+  const db = states[readyState] || 'unknown';
+  if (readyState === 1) {
+    return res.status(200).json({ status: 'ok', db });
+  }
+  return res.status(503).json({ status: 'degraded', db });
 });
 
 // Shared activeRooms Map at module level
@@ -628,7 +910,6 @@ io.use(async (socket, next) => {
       : null;
     const handshakeToken =
       (typeof socket.handshake?.auth?.token === 'string' && socket.handshake.auth.token.trim()) ||
-      (typeof socket.handshake?.query?.token === 'string' && socket.handshake.query.token.trim()) ||
       bearer ||
       null;
 
@@ -657,6 +938,7 @@ io.use(async (socket, next) => {
 
 // WebSocket Handling with payload guards and try/catch in every handler (S-B1)
 io.on('connection', (socket) => {
+  const allowSocketEvent = createSocketThrottle();
   console.log('User connected:', socket.id);
 
   // Authenticate either a signed-in Google user OR a signed guest invite
@@ -731,6 +1013,10 @@ io.on('connection', (socket) => {
   // Join a room
   socket.on('join-room', async (payload) => {
     try {
+      if (!allowSocketEvent('join-room', 10, 10000)) {
+        socket.emit('room-error', { message: 'Too many join attempts — please wait a moment.' });
+        return;
+      }
       if (!payload || typeof payload !== 'object') {
         socket.emit('room-error', { message: 'Invalid payload' });
         return;
@@ -958,6 +1244,7 @@ io.on('connection', (socket) => {
   // WebRTC signaling: offer (only relayed between sockets that joined the same room)
   socket.on('offer', (payload) => {
     try {
+      if (!allowSocketEvent('offer', 60, 5000)) return;
       if (!payload || typeof payload !== 'object') return;
       const { offer, target } = payload;
       if (!offer || !target) return;
@@ -978,6 +1265,7 @@ io.on('connection', (socket) => {
   // WebRTC signaling: answer (only relayed between sockets that joined the same room)
   socket.on('answer', (payload) => {
     try {
+      if (!allowSocketEvent('answer', 60, 5000)) return;
       if (!payload || typeof payload !== 'object') return;
       const { answer, target } = payload;
       if (!answer || !target) return;
@@ -998,6 +1286,7 @@ io.on('connection', (socket) => {
   // WebRTC signaling: ice-candidate (only relayed between sockets that joined the same room)
   socket.on('ice-candidate', (payload) => {
     try {
+      if (!allowSocketEvent('ice-candidate', 200, 5000)) return;
       if (!payload || typeof payload !== 'object') return;
       const { candidate, target } = payload;
       if (!candidate || !target) return;
@@ -1020,6 +1309,10 @@ io.on('connection', (socket) => {
   // Handle reconnection attempt
   socket.on('reconnect-attempt', async (payload) => {
     try {
+      if (!allowSocketEvent('reconnect-attempt', 10, 10000)) {
+        socket.emit('room-error', { message: 'Too many reconnect attempts — please wait a moment.' });
+        return;
+      }
       if (!payload || typeof payload !== 'object') return;
       const { roomId, deviceId } = payload;
       if (!roomId) return;
@@ -1191,6 +1484,10 @@ io.on('connection', (socket) => {
   // Handle chat messages
   socket.on('chat-message', async (payload) => {
     try {
+      if (!allowSocketEvent('chat-message', 10, 5000)) {
+        socket.emit('room-error', { message: 'You are sending messages too quickly.' });
+        return;
+      }
       if (!payload || typeof payload !== 'object') return;
       const { roomId, text, timestamp } = payload;
       if (!roomId || !text) return;
@@ -1450,11 +1747,21 @@ app.post('/api/recordings/start', async (req, res) => {
     if (typeof roomId !== 'string' || !roomId.trim() || typeof recordingId !== 'string' || !recordingId.trim()) {
       return res.status(400).json({ success: false, message: 'roomId and recordingId are required' });
     }
-    if (req.isGuestUpload && roomId !== req.guestRoomId) {
+    const trimmedRoomId = roomId.trim();
+    const trimmedRecordingId = recordingId.trim();
+    const safeRoomId = sanitizeId(trimmedRoomId);
+    const safeRecordingId = sanitizeId(trimmedRecordingId);
+    if (
+      !safeRoomId || safeRoomId !== trimmedRoomId || safeRoomId.length > 128 ||
+      !safeRecordingId || safeRecordingId !== trimmedRecordingId || safeRecordingId.length > 128
+    ) {
+      return res.status(400).json({ success: false, message: 'Invalid roomId or recordingId' });
+    }
+    if (req.isGuestUpload && safeRoomId !== req.guestRoomId) {
       return res.status(403).json({ success: false, message: 'Guest invite is scoped to a different room' });
     }
     if (!req.isGuestUpload) {
-      const gate = await checkUserAllowedToRecordInRoom(roomId, userId);
+      const gate = await checkUserAllowedToRecordInRoom(safeRoomId, userId);
       if (!gate.allowed) {
         return res.status(403).json({ success: false, message: gate.message });
       }
@@ -1462,16 +1769,16 @@ app.post('/api/recordings/start', async (req, res) => {
 
     const startedDate = startedAt ? new Date(startedAt) : new Date();
     const safeStartedAt = Number.isFinite(startedDate.getTime()) ? startedDate : new Date();
-    const liveRoom = await Room.findOne({ roomId }).select('title');
+    const liveRoom = await Room.findOne({ roomId: safeRoomId }).select('title');
     const snapshotTitle = normalizeRoomTitle(liveRoom?.title) || normalizeRoomTitle(req.body?.roomTitle);
-    const defaultTitle = formatDefaultRecordingTitle(snapshotTitle, safeStartedAt, roomId);
+    const defaultTitle = formatDefaultRecordingTitle(snapshotTitle, safeStartedAt, safeRoomId);
 
     const recording = await Recording.findOneAndUpdate(
-      { _id: recordingId },
+      { _id: safeRecordingId },
       {
         $setOnInsert: {
-          _id: recordingId,
-          roomId,
+          _id: safeRecordingId,
+          roomId: safeRoomId,
           roomTitle: snapshotTitle,
           title: normalizeRoomTitle(req.body?.title) || defaultTitle,
           userId,
@@ -1488,7 +1795,7 @@ app.post('/api/recordings/start', async (req, res) => {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
-    if (recording.roomId !== roomId || recording.userId !== userId) {
+    if (recording.roomId !== safeRoomId || recording.userId !== userId) {
       return res.status(403).json({ success: false, message: 'Recording does not belong to this room or user' });
     }
 
@@ -1510,8 +1817,8 @@ app.post('/api/recordings/start', async (req, res) => {
   }
 });
 
-// API endpoint for chunked recording uploads
-app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
+// API endpoint for chunked recording uploads (rate-limited, auth checked before multer writes)
+app.post('/api/recordings/chunk', chunkUploadRateLimiter, preChunkRoomGuard, handleChunkUploadMiddleware, async (req, res) => {
   try {
     const file = req.file;
     
@@ -1519,7 +1826,34 @@ app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
       return res.status(400).json({ success: false, message: 'No file uploaded' });
     }
 
+    // Extra container magic check for chunk 0 of WebM files (never block
+    // timesliced continuation chunks 1+, which omit the EBML header).
+    const isChunkZero = /-chunk-0\./i.test(file.filename || '');
+    const isWebmExt = path.extname(file.filename || '').toLowerCase() === '.webm';
+    if (isChunkZero && isWebmExt && file.path && fs.existsSync(file.path)) {
+      const fd = fs.openSync(file.path, 'r');
+      let hdr;
+      try {
+        hdr = Buffer.alloc(4);
+        fs.readSync(fd, hdr, 0, 4, 0);
+      } finally {
+        fs.closeSync(fd);
+      }
+      const isEbml = hdr[0] === 0x1a && hdr[1] === 0x45 && hdr[2] === 0xdf && hdr[3] === 0xa3;
+      if (!isEbml) {
+        try { fs.unlinkSync(file.path); } catch (_) {}
+        return res.status(400).json({ success: false, message: 'Invalid WebM chunk header' });
+      }
+    }
+
     const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim() : '';
+    const safeRoomId = sanitizeId(roomId);
+    if (roomId && (!safeRoomId || safeRoomId !== roomId)) {
+      try {
+        if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
+      } catch (_) {}
+      return res.status(400).json({ success: false, message: 'Invalid roomId' });
+    }
     if (req.isGuestUpload && roomId && roomId !== req.guestRoomId) {
       try {
         if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
@@ -1543,7 +1877,6 @@ app.post('/api/recordings/chunk', upload.single('file'), async (req, res) => {
       message: 'Chunk uploaded successfully',
       file: {
         filename: file.filename,
-        path: file.path,
         size: file.size
       }
     });
@@ -1655,7 +1988,7 @@ app.post('/api/recordings/metadata', async (req, res) => {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
-    if (recording.roomId !== roomId || recording.userId !== userId) {
+    if (recording.roomId !== safeRoomId || recording.userId !== userId) {
       return res.status(403).json({
         success: false,
         message: 'Recording does not belong to this room or user'
@@ -2472,6 +2805,9 @@ async function handleDownloadAudio(req, res) {
     if (recording.userId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Only the recording owner can download audio for this recording' });
     }
+    if (req.mediaTokenScope && req.mediaTokenScope.rid !== recording._id) {
+      return res.status(403).json({ success: false, message: 'Media token is scoped to a different recording' });
+    }
 
     // Unified merged file path (S-B4)
     const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
@@ -2525,6 +2861,9 @@ async function handleDownloadAudioWav(req, res) {
 
     if (recording.userId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Only the recording owner can download audio for this recording' });
+    }
+    if (req.mediaTokenScope && req.mediaTokenScope.rid !== recording._id) {
+      return res.status(403).json({ success: false, message: 'Media token is scoped to a different recording' });
     }
 
     const mergedFilePath = recording.mergedFilePath || getMergedFilePath(recording.roomId, recording._id);
@@ -2587,6 +2926,9 @@ app.get('/api/recordings/download/:recordingId', async (req, res) => {
         success: false,
         message: 'Only the recording owner can download this recording'
       });
+    }
+    if (req.mediaTokenScope && req.mediaTokenScope.rid !== recording._id) {
+      return res.status(403).json({ success: false, message: 'Media token is scoped to a different recording' });
     }
     
     // Unified merged file path (S-B4)
@@ -2727,9 +3069,37 @@ app.get('/api/recordings/download-info/:recordingId', async (req, res) => {
   }
 });
 
+// Mint a short-lived (15m) scoped media token for <video src> / <a download>.
+// Owner-only, signed with a derived subkey distinct from session JWTs.
+app.post('/api/recordings/:recordingId/media-token', async (req, res) => {
+  try {
+    const { recordingId } = req.params;
+    const recording = await Recording.findById(recordingId).select('_id roomId userId');
+    if (!recording) {
+      return res.status(404).json({ success: false, message: 'Recording not found' });
+    }
+    if (recording.userId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Only the recording owner can request media access' });
+    }
+    const { token, expiresAt } = signMediaToken({
+      userId: req.user.id,
+      recordingId: recording._id,
+      roomId: recording.roomId
+    });
+    return res.status(200).json({
+      success: true,
+      mediaToken: token,
+      expiresAt: expiresAt.toISOString()
+    });
+  } catch (error) {
+    console.error('Error minting media token:', error);
+    return res.status(500).json({ success: false, message: 'Failed to mint media token' });
+  }
+});
+
 // Export a trimmed copy of an episode as a brand-new Recording document
 // (owner-only; never overwrites or alters the original recording/files).
-app.post('/api/recordings/:recordingId/trim', async (req, res) => {
+app.post('/api/recordings/:recordingId/trim', trimRateLimiter, async (req, res) => {
   try {
     const { recordingId } = req.params;
     if (!recordingId) {
@@ -2870,7 +3240,7 @@ app.post('/api/recordings/:recordingId/trim', async (req, res) => {
 });
 
 // API endpoint to generate or fetch AI transcript
-app.post('/api/recordings/transcribe/:recordingId', async (req, res) => {
+app.post('/api/recordings/transcribe/:recordingId', transcribeRateLimiter, async (req, res) => {
   try {
     const { recordingId } = req.params;
 
@@ -2983,8 +3353,20 @@ app.post('/api/recordings/shownotes/:recordingId', async (req, res) => {
 // Serve recording chunks/merged masters for playback with path sanitization and owner check (S-B6)
 app.get('/api/recordings/stream/:roomId/:fileName', async (req, res) => {
   try {
-    const safeRoomId = sanitizeId(req.params.roomId);
-    const safeFileName = sanitizeFileName(req.params.fileName);
+    const rawRoomId = String(req.params.roomId || '');
+    const rawFileName = String(req.params.fileName || '');
+    const safeRoomId = sanitizeId(rawRoomId);
+    const safeFileName = sanitizeFileName(rawFileName);
+    if (
+      !safeRoomId || safeRoomId !== rawRoomId ||
+      !safeFileName || safeFileName !== rawFileName ||
+      rawFileName.includes('..') || rawRoomId.includes('..')
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid recording path'
+      });
+    }
     const filePath = path.join(uploadsDir, safeRoomId, safeFileName);
     
     if (!isSafePath(uploadsDir, filePath) || !fs.existsSync(filePath)) {
@@ -2999,12 +3381,15 @@ app.get('/api/recordings/stream/:roomId/:fileName', async (req, res) => {
     const ownerQuery = inferredRecId
       ? { $or: [{ _id: inferredRecId, roomId: safeRoomId }, { roomId: safeRoomId, 'chunks.fileName': safeFileName }] }
       : { roomId: safeRoomId, 'chunks.fileName': safeFileName };
-    const owningRec = await Recording.findOne(ownerQuery).select('userId');
+    const owningRec = await Recording.findOne(ownerQuery).select('_id userId roomId');
     if (!owningRec) {
       return res.status(404).json({ success: false, message: 'Recording not found' });
     }
     if (owningRec.userId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Only the recording owner can stream this recording' });
+    }
+    if (req.mediaTokenScope && (req.mediaTokenScope.rid !== owningRec._id || req.mediaTokenScope.roomId !== safeRoomId)) {
+      return res.status(403).json({ success: false, message: 'Media token is scoped to a different recording' });
     }
     
     const stat = fs.statSync(filePath);
@@ -3012,9 +3397,12 @@ app.get('/api/recordings/stream/:roomId/:fileName', async (req, res) => {
     const range = req.headers.range;
     
     if (range) {
-      const parts = range.replace(/bytes=/, "").split("-");
-      const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+      const parsed = parseRangeHeader(range, fileSize);
+      if (!parsed || parsed.invalid) {
+        res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` });
+        return res.end();
+      }
+      const { start, end } = parsed;
       const chunkSize = (end - start) + 1;
       const file = fs.createReadStream(filePath, { start, end });
       
@@ -3029,6 +3417,7 @@ app.get('/api/recordings/stream/:roomId/:fileName', async (req, res) => {
     } else {
       res.writeHead(200, {
         'Content-Length': fileSize,
+        'Accept-Ranges': 'bytes',
         'Content-Type': 'video/webm'
       });
       
@@ -3288,9 +3677,12 @@ async function handleSharedStream(req, res) {
     const range = req.headers.range;
 
     if (range) {
-      const parts = range.replace(/bytes=/, '').split('-');
-      const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+      const parsed = parseRangeHeader(range, fileSize);
+      if (!parsed || parsed.invalid) {
+        res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` });
+        return res.end();
+      }
+      const { start, end } = parsed;
       const chunkSize = (end - start) + 1;
       const file = fs.createReadStream(mergedFilePath, { start, end });
 
@@ -3306,6 +3698,7 @@ async function handleSharedStream(req, res) {
 
     res.writeHead(200, {
       'Content-Length': fileSize,
+      'Accept-Ranges': 'bytes',
       'Content-Type': 'video/webm'
     });
 
@@ -3728,7 +4121,47 @@ async function startServer() {
   }
 }
 
+let isShuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`Received ${signal} — shutting down gracefully...`);
+  if (cleanupTimer) {
+    clearInterval(cleanupTimer);
+    cleanupTimer = null;
+  }
+  const forceTimer = setTimeout(() => {
+    console.error('Forced shutdown after 10s timeout');
+    process.exit(1);
+  }, 10000);
+  forceTimer.unref();
+
+  try {
+    await new Promise((resolve) => io.close(() => resolve()));
+  } catch (err) {
+    console.error('Error closing Socket.IO:', err);
+  }
+  try {
+    if (server.listening) {
+      await new Promise((resolve) => server.close(() => resolve()));
+    }
+  } catch (err) {
+    console.error('Error closing HTTP server:', err);
+  }
+  try {
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect();
+    }
+  } catch (err) {
+    console.error('Error disconnecting MongoDB:', err);
+  }
+  clearTimeout(forceTimer);
+  process.exit(0);
+}
+
 if (require.main === module) {
+  process.on('SIGTERM', () => { gracefulShutdown('SIGTERM'); });
+  process.on('SIGINT', () => { gracefulShutdown('SIGINT'); });
   startServer();
 }
 
@@ -3737,10 +4170,15 @@ module.exports = {
   server,
   io,
   startServer,
+  gracefulShutdown,
   runCleanupJob,
   ensureAudioMixdown,
   ensureAudioWav,
   formatDefaultRecordingTitle,
-  displayTitle
+  displayTitle,
+  parseRangeHeader,
+  buildAllowedOrigins,
+  signMediaToken,
+  verifyMediaToken
 };
 

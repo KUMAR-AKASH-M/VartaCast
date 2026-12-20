@@ -6,19 +6,19 @@
 // The Google user id (id) is the stable identity: it is what the
 // server stores as Recording.userId and Room participant userId.
 //
-// Two ways to call the API:
+// Two ways to call protected routes:
 // - apiFetch(path, options): fetch with an Authorization: Bearer header.
 //   Use for every fetch() to a protected route.
-// - authUrl(path): the same path with ?token=<session> appended. Use for
-//   <video src> and <a href> elements, which cannot send headers — the
-//   server accepts a query token on GET requests only. Treat such a URL
-//   like a password: anyone holding it can use the session until it
-//   expires (7 days).
+// - mintMediaToken(recordingId) + mediaUrl(path, mediaToken): mints a
+//   short-lived (15m) scoped token for <video src> and <a href> elements.
+//   7-day session JWTs are never placed in URL query strings.
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
 
 const SESSION_KEY = 'vartacast_session';
+const mediaTokenCache = new Map();
+const MEDIA_TOKEN_CACHE_MS = 5 * 60 * 1000;
 
 function readSession() {
   if (typeof window === 'undefined') return null;
@@ -47,6 +47,7 @@ export function getSessionUser() {
 
 export function saveSession(session) {
   if (typeof window === 'undefined') return;
+  mediaTokenCache.clear();
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   // The header profile lives in the root layout and does not remount on
   // navigation — tell it the session changed.
@@ -59,6 +60,7 @@ export function saveSession(session) {
 
 export function clearSession() {
   if (typeof window === 'undefined') return;
+  mediaTokenCache.clear();
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem('userName');
   window.dispatchEvent(new Event('vartacast-session-changed'));
@@ -79,9 +81,27 @@ export async function apiFetch(path, options = {}) {
   return response;
 }
 
-export function authUrl(path) {
-  const token = getSessionToken();
-  if (!token) return `${API_URL}${path}`;
+export async function mintMediaToken(recordingId) {
+  if (!recordingId) return null;
+  const cached = mediaTokenCache.get(recordingId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.token;
+  }
+  const response = await apiFetch(`/api/recordings/${encodeURIComponent(recordingId)}/media-token`, {
+    method: 'POST'
+  });
+  if (!response.ok) return null;
+  const data = await response.json().catch(() => ({}));
+  if (!data?.mediaToken) return null;
+  mediaTokenCache.set(recordingId, {
+    token: data.mediaToken,
+    expiresAt: Date.now() + MEDIA_TOKEN_CACHE_MS
+  });
+  return data.mediaToken;
+}
+
+export function mediaUrl(path, mediaToken) {
+  if (!mediaToken) return null;
   const sep = path.includes('?') ? '&' : '?';
-  return `${API_URL}${path}${sep}token=${encodeURIComponent(token)}`;
+  return `${API_URL}${path}${sep}mediaToken=${encodeURIComponent(mediaToken)}`;
 }

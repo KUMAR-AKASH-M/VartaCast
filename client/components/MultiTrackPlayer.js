@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import TrackControl from './TrackControl';
 import useAudioProcessor from '../hooks/useAudioProcessor';
 import Waveform from './Waveform';
-import { apiFetch, authUrl } from '../utils/auth';
+import { apiFetch, mintMediaToken, mediaUrl } from '../utils/auth';
 
 export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings = [] }) {
   const [tracks, setTracks] = useState([]);
@@ -61,15 +61,19 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
         
         // Add main recording if it has chunks
         if (recording.chunks && recording.chunks.length > 0) {
-          tracksData.push({
-            id: recording.id,
-            name: 'Main Recording',
-            participantName: recording.userName || 'Anonymous',
-            type: 'video',
-            url: authUrl(`/api/recordings/stream/${recording.roomId}/${recording.id || recordingId}_merged.webm`),
-            initialVolume: 1,
-            isMain: true
-          });
+          const mainRecId = recording.id || recordingId;
+          const mainMediaToken = await mintMediaToken(mainRecId);
+          if (mainMediaToken) {
+            tracksData.push({
+              id: recording.id,
+              name: 'Main Recording',
+              participantName: recording.userName || 'Anonymous',
+              type: 'video',
+              url: mediaUrl(`/api/recordings/stream/${recording.roomId}/${mainRecId}_merged.webm`, mainMediaToken),
+              initialVolume: 1,
+              isMain: true
+            });
+          }
         }
         
         // Add synced recordings
@@ -83,16 +87,18 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
               
               if (syncData.success && syncData.recording && 
                   syncData.recording.chunks && syncData.recording.chunks.length > 0) {
-                
-                tracksData.push({
-                  id: sync.id,
-                  name: 'Synced Recording',
-                  participantName: sync.userName || 'Anonymous',
-                  type: 'video',
-                  url: authUrl(`/api/recordings/stream/${roomId}/${sync.id}_merged.webm`),
-                  initialVolume: 0.8, // Slightly lower volume for synced tracks
-                  isMain: false
-                });
+                const syncMediaToken = await mintMediaToken(sync.id);
+                if (syncMediaToken) {
+                  tracksData.push({
+                    id: sync.id,
+                    name: 'Synced Recording',
+                    participantName: sync.userName || 'Anonymous',
+                    type: 'video',
+                    url: mediaUrl(`/api/recordings/stream/${roomId}/${sync.id}_merged.webm`, syncMediaToken),
+                    initialVolume: 0.8, // Slightly lower volume for synced tracks
+                    isMain: false
+                  });
+                }
               }
             }
           }
