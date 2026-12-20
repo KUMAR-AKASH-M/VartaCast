@@ -49,9 +49,9 @@ const FIVE_STEP_FLOW = [
 const COMPARISON_ROWS = [
   { label: "Separate track per person", vartacast: "Yes", videoCall: "No" },
   { label: "Recording survives bad Wi-Fi", vartacast: "Yes", videoCall: "No" },
-  { label: "Guests can join without an account", vartacast: "Yes", videoCall: "No" },
+  { label: "Guests can join without an account", vartacast: "Yes", videoCall: "Usually" },
   { label: "Built-in trim editor", vartacast: "Yes", videoCall: "No" },
-  { label: "Transcript and show notes", vartacast: "Yes", videoCall: "No" },
+  { label: "Transcript and show notes", vartacast: "Yes", videoCall: "Paid tier" },
   { label: "MP3 export", vartacast: "Yes", videoCall: "No" },
   { label: "Price", vartacast: "Free", videoCall: "Varies" },
 ];
@@ -256,7 +256,7 @@ function GuestInviteMockVisual() {
         <div className="rounded-xl bg-gray-950/90 border border-white/15 px-3 py-2.5 text-sm text-gray-300">
           Your display name
         </div>
-        <div className="w-full rounded-xl bg-orange-500/90 text-white text-center text-sm font-semibold py-2.5">
+        <div className="w-full rounded-xl bg-orange-700 text-white text-center text-sm font-semibold py-2.5">
           Join studio
         </div>
       </div>
@@ -440,235 +440,325 @@ export function LandingContentSections({
     }
     const heroEl = document.getElementById("hero");
     if (heroEl) {
-      heroEl.scrollIntoView({ behavior: "smooth" });
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      heroEl.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth" });
     }
   };
 
   return (
     <div className="w-full bg-gray-950">
-      <div className="relative z-10 w-full max-w-6xl mx-auto px-6 pt-12 space-y-14 pb-12">
-        {/* 1. Five-Step Flow (#how-it-works) */}
-        <section id="how-it-works" aria-labelledby="five-step-heading" className="scroll-mt-20">
-        <div className="max-w-3xl mb-6">
-          <span className="text-sm font-bold uppercase tracking-wider text-orange-400">
-            WORKFLOW
-          </span>
-          <h2 id="five-step-heading" className="text-2xl md:text-3xl font-bold text-white mt-1">
-            From record to published in five steps
-          </h2>
-        </div>
+      {/* 1. Five-Step Flow (#how-it-works) */}
+      <section
+        id="how-it-works"
+        aria-labelledby="five-step-heading"
+        className="scroll-mt-20 border-t border-white/5 bg-gray-950 py-16 sm:py-24"
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="max-w-3xl mb-8 sm:mb-10">
+            <span className="text-sm font-bold uppercase tracking-wider text-orange-300">
+              WORKFLOW
+            </span>
+            <h2 id="five-step-heading" className="text-2xl sm:text-3xl font-bold text-white mt-2">
+              From record to published in five steps
+            </h2>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-stretch">
-          {FIVE_STEP_FLOW.map((step) => (
-            <div
-              key={step.number}
-              className="h-full bg-gray-900/90 border border-white/15 rounded-2xl p-5 flex flex-col justify-start"
-            >
-              <span className="text-sm font-mono font-bold text-orange-400">
-                {step.number}
-              </span>
-              <h3 className="text-lg font-semibold text-white mt-2">{step.title}</h3>
-              <p className="text-base text-gray-100 mt-1.5 leading-relaxed">
-                {step.description}
-              </p>
-            </div>
-          ))}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5 items-stretch">
+            {FIVE_STEP_FLOW.map((step) => (
+              <div
+                key={step.number}
+                className="h-full bg-gray-900/80 border border-white/10 rounded-2xl p-5 flex flex-col justify-start"
+              >
+                <span className="text-sm font-mono font-bold text-orange-300">
+                  {step.number}
+                </span>
+                <h3 className="text-lg font-semibold text-white mt-2.5">{step.title}</h3>
+                <p className="text-sm sm:text-base text-gray-200 mt-1.5 leading-relaxed">
+                  {step.description}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* 2. Six Deep-Dive Feature Sections (#features, alternating visual left/right on desktop) */}
-      <section id="features" aria-label="Feature walkthroughs" className="scroll-mt-20 space-y-12">
-        {DEEP_DIVES.map((dive, idx) => {
-          const visualFirstOnDesktop = idx % 2 === 0;
-          return (
-            <div
-              key={dive.id}
-              id={dive.id}
-              className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center"
-            >
-              <div className={visualFirstOnDesktop ? "md:order-2" : "md:order-1"}>
-                <h2 className="text-2xl md:text-3xl font-bold text-white">{dive.title}</h2>
-                <p className="text-base text-gray-100 mt-3 leading-relaxed">{dive.copy}</p>
-              </div>
-              <div className={visualFirstOnDesktop ? "md:order-1" : "md:order-2"}>
-                {dive.visual}
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* 3. Why VartaCast Comparison Table (#why-vartacast) */}
-      <section id="why-vartacast" aria-labelledby="comparison-heading" className="scroll-mt-20">
-        <div className="max-w-2xl mb-6">
-          <h2 id="comparison-heading" className="text-2xl md:text-3xl font-bold text-white">
-            Why VartaCast, not a video call
-          </h2>
-        </div>
-
-        <div className="bg-gray-900/90 border border-white/15 rounded-2xl overflow-hidden">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-white/15 bg-gray-950/75">
-                <th scope="col" className="py-3.5 px-4 sm:px-6 text-sm font-semibold text-gray-200">
-                  Capability
-                </th>
-                <th scope="col" className="py-3.5 px-4 sm:px-6 text-sm font-bold text-orange-400">
-                  VartaCast
-                </th>
-                <th scope="col" className="py-3.5 px-4 sm:px-6 text-sm font-semibold text-gray-300">
-                  A video call
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {COMPARISON_ROWS.map((row) => (
-                <tr key={row.label} className="border-b border-white/10 last:border-b-0">
-                  <td className="py-3.5 px-4 sm:px-6 text-base text-gray-100">
-                    {row.label}
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 text-base font-semibold text-white">
-                    <span className="inline-flex items-center gap-1.5">
-                      {row.vartacast === "Yes" && <Check className="w-4 h-4 text-orange-400 shrink-0" aria-hidden="true" />}
-                      {row.vartacast}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 sm:px-6 text-base text-gray-300">
-                    <span className="inline-flex items-center gap-1.5">
-                      {row.videoCall === "No" && <Minus className="w-4 h-4 text-gray-400 shrink-0" aria-hidden="true" />}
-                      {row.videoCall}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* 4. FAQ ("Frequently asked questions", exact 7 questions) */}
-      <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20">
-        <div className="max-w-2xl mb-5">
-          <h2 id="faq-heading" className="text-2xl md:text-3xl font-bold text-white">
-            Frequently asked questions
-          </h2>
-        </div>
-
-        <div className="space-y-3">
-          {FAQ_ITEMS.map((item, idx) => {
-            const isOpen = openFaqIndex === idx;
+      <section
+        id="features"
+        aria-label="Feature walkthroughs"
+        className="scroll-mt-20 border-y border-white/5 bg-gray-900/35 py-16 sm:py-24"
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-16 sm:space-y-24">
+          {DEEP_DIVES.map((dive, idx) => {
+            const visualFirstOnDesktop = idx % 2 === 0;
             return (
               <div
-                key={item.question}
-                className="bg-gray-900/90 border border-white/15 rounded-2xl overflow-hidden"
+                key={dive.id}
+                id={dive.id}
+                className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-center"
               >
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
-                  className="w-full min-h-[44px] px-5 py-3.5 flex items-center justify-between text-left gap-4 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-inset transition-colors"
-                >
-                  <span className="text-base font-semibold text-white">{item.question}</span>
-                  <ChevronDown
-                    className={`w-4 h-4 text-gray-200 shrink-0 transition-transform ${
-                      isOpen ? "rotate-180 text-orange-400" : ""
-                    }`}
-                  />
-                </button>
-                {isOpen && (
-                  <div className="px-5 pb-4 text-base text-gray-100 leading-relaxed border-t border-white/10 pt-3">
-                    <p>{item.answer}</p>
-                  </div>
-                )}
+                <div className={visualFirstOnDesktop ? "md:order-2" : "md:order-1"}>
+                  <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">{dive.title}</h2>
+                  <p className="text-base text-gray-200 mt-3.5 leading-relaxed">{dive.copy}</p>
+                </div>
+                <div className={visualFirstOnDesktop ? "md:order-1" : "md:order-2"}>
+                  {dive.visual}
+                </div>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* 8. Final CTA above footer */}
-      <section id="final-cta" aria-labelledby="final-cta-heading">
-        <div className="bg-gray-900/90 border border-white/15 rounded-3xl p-8 md:p-10 text-center space-y-4">
-          <h2 id="final-cta-heading" className="text-3xl md:text-4xl font-bold text-white">
-            Start your first episode
-          </h2>
-          <p className="text-base text-gray-100">
-            Free. No paid plans. Guests need no account.
-          </p>
-          <div className="pt-1 flex justify-center">
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              disabled={isCtaBusy}
-              onClick={onCreateStudioCta}
-              className="min-h-[44px] px-8 font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
-            >
-              {!isLoggedIn ? "Create Studio → sign in with Google" : "Create Studio"}
-            </Button>
+      {/* 3. Why VartaCast Comparison Table (#why-vartacast) */}
+      <section
+        id="why-vartacast"
+        aria-labelledby="comparison-heading"
+        className="scroll-mt-20 bg-gray-950 py-16 sm:py-24"
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="max-w-2xl mb-8 sm:mb-10">
+            <h2 id="comparison-heading" className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+              Why VartaCast, not a video call
+            </h2>
+          </div>
+
+          <div className="bg-gray-900/80 border border-white/10 rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-white/15 bg-gray-950/75">
+                    <th scope="col" className="py-4 px-4 sm:px-6 text-sm font-semibold text-gray-200">
+                      Capability
+                    </th>
+                    <th scope="col" className="py-4 px-4 sm:px-6 text-sm font-bold text-orange-300">
+                      VartaCast
+                    </th>
+                    <th scope="col" className="py-4 px-4 sm:px-6 text-sm font-semibold text-gray-300">
+                      A video call
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.label} className="border-b border-white/10 last:border-b-0">
+                      <td className="py-4 px-4 sm:px-6 text-sm sm:text-base text-gray-100">
+                        {row.label}
+                      </td>
+                      <td className="py-4 px-4 sm:px-6 text-sm sm:text-base font-semibold text-white">
+                        <span className="inline-flex items-center gap-1.5">
+                          {row.vartacast === "Yes" && (
+                            <Check className="w-4 h-4 text-orange-300 shrink-0" aria-hidden="true" />
+                          )}
+                          {row.vartacast}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 sm:px-6 text-sm sm:text-base text-gray-300">
+                        <span className="inline-flex items-center gap-1.5">
+                          {row.videoCall === "No" && (
+                            <Minus className="w-4 h-4 text-gray-400 shrink-0" aria-hidden="true" />
+                          )}
+                          {row.videoCall}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 9. Focused Footer (unchanged: logo + one line + three links) */}
-      <footer className="border-t border-white/15 pt-8 pb-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <h3 className="font-bold text-white text-base">VartaCast Studio</h3>
-            <p className="text-base text-gray-100 mt-1.5 leading-relaxed">
-              Remote podcast recording for hosts and guests.
-            </p>
+      {/* 4. FAQ ("Frequently asked questions", 7 questions) */}
+      <section
+        id="faq"
+        aria-labelledby="faq-heading"
+        className="scroll-mt-20 border-y border-white/5 bg-gray-900/35 py-16 sm:py-24"
+      >
+        <div className="max-w-4xl mx-auto px-4 sm:px-6">
+          <div className="max-w-2xl mb-8 sm:mb-10">
+            <h2 id="faq-heading" className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+              Frequently asked questions
+            </h2>
           </div>
 
-          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-5 sm:gap-6">
-            <a
-              href="#hero"
-              onClick={(e) => {
-                e.preventDefault();
-                handleFooterPathSelect("host");
-              }}
-              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
-            >
-              Start a studio
-            </a>
-            <a
-              href="#hero"
-              onClick={(e) => {
-                e.preventDefault();
-                handleFooterPathSelect("guest");
-              }}
-              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
-            >
-              Join with an invite
-            </a>
-            <Link
-              href="/recordings"
-              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
-            >
-              Recordings Library
-            </Link>
-            <Link
-              href="/privacy"
-              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
-            >
-              Privacy
-            </Link>
-            <Link
-              href="/terms"
-              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
-            >
-              Terms
-            </Link>
-            <Link
-              href="/support"
-              className="min-h-[44px] py-2.5 inline-flex items-center text-sm font-medium text-gray-100 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 transition-colors"
-            >
-              Support
-            </Link>
-          </nav>
+          <div className="space-y-3">
+            {FAQ_ITEMS.map((item, idx) => {
+              const isOpen = openFaqIndex === idx;
+              const triggerId = `faq-trigger-${idx}`;
+              const panelId = `faq-panel-${idx}`;
+              return (
+                <div
+                  key={item.question}
+                  className="bg-gray-900/90 border border-white/10 rounded-2xl overflow-hidden"
+                >
+                  <h3>
+                    <button
+                      type="button"
+                      id={triggerId}
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
+                      className="w-full min-h-[48px] px-5 py-3.5 flex items-center justify-between text-left gap-4 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-inset transition-colors"
+                    >
+                      <span className="text-base font-semibold text-white">{item.question}</span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`w-4 h-4 text-gray-200 shrink-0 transition-transform ${
+                          isOpen ? "rotate-180 text-orange-300" : ""
+                        }`}
+                      />
+                    </button>
+                  </h3>
+                  <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={triggerId}
+                    hidden={!isOpen}
+                    className="px-5 pb-4 text-base text-gray-200 leading-relaxed border-t border-white/10 pt-3"
+                  >
+                    <p>{item.answer}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Final CTA above footer */}
+      <section
+        id="final-cta"
+        aria-labelledby="final-cta-heading"
+        className="bg-gray-950 py-16 sm:py-24"
+      >
+        <div className="max-w-4xl mx-auto px-4 sm:px-6">
+          <div className="relative overflow-hidden bg-gradient-to-b from-gray-900/95 to-gray-900/75 border border-orange-500/20 rounded-3xl p-8 sm:p-12 text-center space-y-4">
+            <h2 id="final-cta-heading" className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
+              Start your first episode
+            </h2>
+            <p className="text-base text-gray-200">
+              Free. No paid plans. Guests need no account.
+            </p>
+            <div className="pt-2 flex justify-center">
+              <Button
+                type="button"
+                variant="primary"
+                size="lg"
+                disabled={isCtaBusy}
+                onClick={onCreateStudioCta}
+                className="min-h-[44px] px-8 font-bold transition-all"
+              >
+                {!isLoggedIn ? "Continue with Google" : "Create Studio"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Footer with brand block, copyright, and grouped links */}
+      <footer className="border-t border-white/10 bg-gray-950 py-12 sm:py-14">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
+            <div className="md:col-span-6 space-y-3">
+              <div className="flex items-center">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-700 to-red-700 flex items-center justify-center mr-3 shadow-lg shadow-orange-950/40">
+                  <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                  </svg>
+                </div>
+                <span className="text-lg font-bold tracking-wide text-white">
+                  VartaCast <span className="font-medium text-orange-300">Studio</span>
+                </span>
+              </div>
+              <p className="text-sm sm:text-base text-gray-300 max-w-sm leading-relaxed">
+                Remote podcast recording for hosts and guests. Separate local 1080p tracks, simple trims, and MP3 export.
+              </p>
+            </div>
+
+            <nav aria-label="Footer navigation" className="md:col-span-6 grid grid-cols-2 gap-8">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">
+                  Studio
+                </h3>
+                <ul className="space-y-1">
+                  <li>
+                    <a
+                      href="#hero"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleFooterPathSelect("host");
+                      }}
+                      className="min-h-[44px] inline-flex items-center text-sm font-medium text-gray-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
+                    >
+                      Start a studio
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="#hero"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleFooterPathSelect("guest");
+                      }}
+                      className="min-h-[44px] inline-flex items-center text-sm font-medium text-gray-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
+                    >
+                      Join with an invite
+                    </a>
+                  </li>
+                  <li>
+                    <Link
+                      href="/recordings"
+                      className="min-h-[44px] inline-flex items-center text-sm font-medium text-gray-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
+                    >
+                      Recordings Library
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">
+                  Legal &amp; Support
+                </h3>
+                <ul className="space-y-1">
+                  <li>
+                    <Link
+                      href="/support"
+                      className="min-h-[44px] inline-flex items-center text-sm font-medium text-gray-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
+                    >
+                      Support
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/privacy"
+                      className="min-h-[44px] inline-flex items-center text-sm font-medium text-gray-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
+                    >
+                      Privacy
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/terms"
+                      className="min-h-[44px] inline-flex items-center text-sm font-medium text-gray-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded px-1 -ml-1 transition-colors"
+                    >
+                      Terms
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+            </nav>
+          </div>
+
+          <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-gray-400">
+            <p>&copy; {new Date().getFullYear()} VartaCast Studio. All rights reserved.</p>
+          </div>
         </div>
       </footer>
-      </div>
     </div>
   );
 }

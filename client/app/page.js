@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { API_URL, GOOGLE_CLIENT_ID, apiFetch, getSessionUser, getSessionToken, saveSession, clearSession } from "../utils/auth";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -29,9 +29,14 @@ export default function Home() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState("");
   const isLoggedIn = !!sessionUser;
+  const shouldReduceMotion = useReducedMotion();
   const createStudioAfterSignInRef = useRef(false);
   const credentialHandlerRef = useRef(null);
   const tokenClientRef = useRef(null);
+  const hostTabRef = useRef(null);
+  const guestTabRef = useRef(null);
+  const newStudioTabRef = useRef(null);
+  const joinByIdTabRef = useRef(null);
 
   useEffect(() => {
     // Parse invite link params safely on client without opting static / out of prerender.
@@ -410,99 +415,146 @@ export default function Home() {
     };
   }, []);
 
+  const handlePathTabKeyDown = (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      let nextMode = pathMode;
+      if (e.key === "Home") nextMode = "host";
+      else if (e.key === "End") nextMode = "guest";
+      else nextMode = pathMode === "host" ? "guest" : "host";
+
+      setPathMode(nextMode);
+      if (nextMode === "host") {
+        setGuestError("");
+        hostTabRef.current?.focus();
+      } else {
+        setError("");
+        guestTabRef.current?.focus();
+      }
+    }
+  };
+
+  const handleHostSubTabKeyDown = (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      let nextCreating = isCreating;
+      if (e.key === "Home") nextCreating = true;
+      else if (e.key === "End") nextCreating = false;
+      else nextCreating = !isCreating;
+
+      setIsCreating(nextCreating);
+      setError("");
+      if (nextCreating) newStudioTabRef.current?.focus();
+      else joinByIdTabRef.current?.focus();
+    }
+  };
+
   return (
     <div className="relative flex-1 flex flex-col justify-between bg-gray-950 overflow-x-hidden">
-      {/* Full-bleed Riverside-style Hero overlapping the fixed transparent header */}
+      {/* Full-bleed Hero overlapping the fixed header */}
       <section
         id="hero"
         aria-labelledby="hero-heading"
-        className="relative -mt-16 pt-[72px] sm:pt-24 pb-8 min-h-screen flex flex-col items-center justify-start overflow-hidden"
+        className="relative -mt-16 pt-24 sm:pt-28 pb-10 sm:pb-14 min-h-[100svh] flex flex-col items-center justify-between overflow-hidden"
       >
-        {/* Studio Photograph Backdrop framed so both hosts' faces stay visible on desktop & phone */}
+        {/* Decorative symmetrical red-orange studio backdrop */}
         <div
           aria-hidden="true"
-          className="absolute top-0 left-0 right-0 h-[400px] sm:inset-0 sm:h-full pointer-events-none"
+          className="absolute inset-0 pointer-events-none"
         >
           <Image
             src="/hero-bg.jpg"
-            alt="Two podcast chairs and microphones in a red-orange studio with a glowing sun backdrop"
+            alt=""
             fill
             priority
             unoptimized
             sizes="100vw"
             className="object-cover object-center"
           />
+          {/* Strong top gradient for header + headline contrast, open center for sun & mics, warm-dark fade into page */}
           <div
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                "linear-gradient(to bottom, rgba(3,7,18,0.26) 0%, rgba(3,7,18,0.06) 45%, rgba(3,7,18,0.6) 80%, #030712 100%)",
+                "linear-gradient(to bottom, rgba(3,7,18,0.86) 0%, rgba(3,7,18,0.58) 26%, rgba(3,7,18,0.08) 46%, rgba(3,7,18,0.14) 64%, rgba(3,7,18,0.78) 86%, #030712 100%)",
+            }}
+          />
+          {/* Subtle warm edge vignette to keep focus on center studio composition */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                "radial-gradient(ellipse 90% 70% at 50% 52%, transparent 45%, rgba(28,10,6,0.48) 100%)",
             }}
           />
         </div>
 
-        {/* Centred Single Column Hero Content */}
+        {/* Upper Hero: Headline, Subhead & Use-Case Pills */}
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: "easeOut" }}
+          transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.25, ease: "easeOut" }}
           className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 flex flex-col items-center text-center"
         >
-          {/* Localized centred dark scrim behind headline, subhead, and flat use-case tags */}
-          <div className="px-5 sm:px-8 py-3 sm:py-4 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(3,7,18,0.82)_0%,rgba(3,7,18,0.55)_68%,transparent_100%)]">
-            <h1
-              id="hero-heading"
-              className="text-3xl sm:text-5xl lg:text-[56px] font-semibold tracking-tight leading-[1.06] text-white text-center drop-shadow-sm"
-            >
-              Record each person
-              <br />
-              <span className="text-orange-400">separately, in 1080p</span>
-            </h1>
+          <h1
+            id="hero-heading"
+            className="text-3xl sm:text-5xl lg:text-[58px] font-bold tracking-tight leading-[1.06] text-white text-center drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]"
+          >
+            Record each person
+            <br />
+            <span className="text-orange-300">separately, in 1080p</span>
+          </h1>
 
-            <p className="text-sm sm:text-lg font-normal text-white max-w-xl mx-auto mt-2.5 sm:mt-3 leading-relaxed text-center">
-              Guests join with one link, mistakes trim cleanly, and every episode exports as MP3 with a transcript.
-            </p>
+          <p className="text-sm sm:text-lg font-normal text-gray-100 max-w-xl mx-auto mt-3 sm:mt-4 leading-relaxed text-center drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)]">
+            Guests join with one link, mistakes trim cleanly, and every episode exports as MP3 with a transcript.
+          </p>
 
-            {/* Two centred rows of flat text use-case tags on the dark scrim (labels only) */}
-            <div id="use-cases" className="mt-2.5 sm:mt-3 flex flex-col items-center gap-1">
-              <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
-                <span className="text-sm font-medium text-white">
-                  Podcasts
-                </span>
-                <span className="text-sm font-medium text-white">
-                  Interviews
-                </span>
-              </div>
-              <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
-                <span className="text-sm font-medium text-white">
-                  Remote recordings
-                </span>
-                <span className="text-sm font-medium text-white">
-                  Class projects
-                </span>
-              </div>
-            </div>
-          </div>
+          <ul
+            id="use-cases"
+            aria-label="Common recording uses"
+            className="mt-4 flex flex-wrap items-center justify-center gap-2"
+          >
+            {["Podcasts", "Interviews", "Remote recordings", "Class projects"].map((label) => (
+              <li
+                key={label}
+                className="px-3.5 py-1 rounded-full bg-gray-950/65 border border-white/20 backdrop-blur-sm text-xs sm:text-sm font-medium text-orange-50"
+              >
+                {label}
+              </li>
+            ))}
+          </ul>
+        </motion.div>
 
-          {/* Centred Hero Action Card (~768px max-width) */}
-          <div className="w-full max-w-3xl mx-auto mt-3 sm:mt-4 text-left">
-            <div className="relative z-10 w-full backdrop-blur-xl bg-gray-900/90 border border-white/20 hover:border-orange-500/30 transition-colors p-4 sm:p-6 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.5)] overflow-hidden">
-            <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
-            <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-indigo-500 rounded-full mix-blend-screen filter blur-[50px] opacity-25 pointer-events-none" />
+        {/* Lower Hero: Narrower Action Card leaving central studio sun & microphones visible */}
+        <motion.div
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.3, delay: 0.05, ease: "easeOut" }}
+          className="relative z-10 w-full max-w-xl mx-auto px-4 sm:px-6 mt-24 sm:mt-44 lg:mt-48 text-left"
+        >
+          <div className="relative w-full backdrop-blur-xl bg-gray-950/90 border border-white/15 hover:border-orange-400/35 transition-colors p-5 sm:p-6 rounded-3xl shadow-[0_16px_48px_rgba(0,0,0,0.65)] overflow-hidden">
+            {/* Warm-only subtle ambient corner glows */}
+            <div aria-hidden="true" className="absolute -top-24 -right-24 w-48 h-48 bg-orange-600 rounded-full mix-blend-screen filter blur-[64px] opacity-20 pointer-events-none" />
+            <div aria-hidden="true" className="absolute -bottom-24 -left-24 w-48 h-48 bg-amber-700 rounded-full mix-blend-screen filter blur-[64px] opacity-15 pointer-events-none" />
 
             <div className="relative z-10">
-              {/* Two-path segmented control inside the card header using shadcn/ui Button */}
+              {/* Outer segmented control: Host vs Guest */}
               <div
                 role="tablist"
                 aria-label="Choose how you are entering"
-                className="grid grid-cols-2 gap-1 p-1 mb-4 rounded-xl bg-gray-950/85 border border-white/15"
+                className="grid grid-cols-2 gap-1 p-1 mb-5 rounded-xl bg-gray-900/90 border border-white/15"
               >
                 <Button
+                  ref={hostTabRef}
                   type="button"
+                  id="tab-host"
                   role="tab"
                   size="lg"
+                  aria-controls="panel-host"
+                  tabIndex={pathMode === "host" ? 0 : -1}
                   variant={pathMode === "host" ? "primary" : "ghost"}
                   aria-selected={pathMode === "host"}
+                  onKeyDown={handlePathTabKeyDown}
                   onClick={() => {
                     setPathMode("host");
                     setGuestError("");
@@ -512,11 +564,16 @@ export default function Home() {
                   I&apos;m hosting
                 </Button>
                 <Button
+                  ref={guestTabRef}
                   type="button"
+                  id="tab-guest"
                   role="tab"
                   size="lg"
+                  aria-controls="panel-guest"
+                  tabIndex={pathMode === "guest" ? 0 : -1}
                   variant={pathMode === "guest" ? "primary" : "ghost"}
                   aria-selected={pathMode === "guest"}
+                  onKeyDown={handlePathTabKeyDown}
                   onClick={() => {
                     setPathMode("guest");
                     setError("");
@@ -528,15 +585,20 @@ export default function Home() {
               </div>
 
               {pathMode === "guest" ? (
-                <div className="space-y-4">
+                <div
+                  role="tabpanel"
+                  id="panel-guest"
+                  aria-labelledby="tab-guest"
+                  className="space-y-4"
+                >
                   <div>
-                    <h2 className="text-xl font-bold text-white">Join your episode</h2>
-                    <p className="text-sm text-gray-100 mt-1 leading-relaxed">
+                    <h2 className="text-xl font-bold tracking-tight text-white">Join your episode</h2>
+                    <p className="text-sm text-gray-200 mt-1 leading-relaxed">
                       Paste the invite link or ID your host sent you. No account — just pick a display name.
                     </p>
                   </div>
 
-                  <form onSubmit={handleGuestSubmit} className="space-y-4">
+                  <form onSubmit={handleGuestSubmit} className="space-y-4" noValidate>
                     <div>
                       <label
                         htmlFor="guest-invite-input"
@@ -548,8 +610,10 @@ export default function Home() {
                         type="text"
                         id="guest-invite-input"
                         value={guestInviteInput}
+                        aria-invalid={Boolean(guestError)}
+                        aria-describedby={guestError ? "guest-form-error" : undefined}
                         onChange={(e) => setGuestInviteInput(e.target.value)}
-                        className="w-full min-h-[44px] bg-gray-950/85 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
+                        className="w-full min-h-[44px] bg-gray-900/90 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
                         placeholder="Paste invite link or ID (e.g. room-8f3k2)"
                       />
                     </div>
@@ -565,14 +629,20 @@ export default function Home() {
                         type="text"
                         id="guest-display-name"
                         value={guestName}
+                        aria-invalid={Boolean(guestError)}
+                        aria-describedby={guestError ? "guest-form-error" : undefined}
                         onChange={(e) => setGuestName(e.target.value)}
-                        className="w-full min-h-[44px] bg-gray-950/85 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
+                        className="w-full min-h-[44px] bg-gray-900/90 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
                         placeholder="Your display name"
                       />
                     </div>
 
                     {guestError && (
-                      <div className="p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-100 text-sm">
+                      <div
+                        id="guest-form-error"
+                        role="alert"
+                        className="p-3 bg-red-950/70 border border-red-400/50 rounded-xl text-red-100 text-sm"
+                      >
                         {guestError}
                       </div>
                     )}
@@ -581,150 +651,188 @@ export default function Home() {
                       type="submit"
                       variant="primary"
                       size="lg"
-                      className="w-full min-h-[44px] font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
+                      className="w-full min-h-[44px] font-bold transition-all"
                       disabled={isGuestJoining}
                     >
                       {isGuestJoining ? "Validating invite..." : "Join studio"}
                     </Button>
 
-                    <p className="text-xs text-gray-200 leading-relaxed">
-                      No invite link? Ask your host to resend it — Join by ID (host) is for hosts returning to a room.
+                    <p className="text-xs text-gray-300 leading-relaxed">
+                      No invite link? Ask your host to resend it — Join by ID is for hosts returning to a room.
                     </p>
                   </form>
-                </div>
-              ) : !isLoggedIn ? (
-                <div className="flex flex-col items-center justify-center py-1 space-y-3">
-                  <div className="text-center">
-                    <h2 className="text-lg font-bold text-white">Welcome to VartaCast</h2>
-                    <p className="text-gray-200 text-sm mt-0.5">
-                      Sign in to start recording your next remote podcast.
-                    </p>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="lg"
-                    onClick={() => triggerSignedOutGooglePrompt(true)}
-                    disabled={isLoggingIn || isRestoring}
-                    className="w-full min-h-[44px] font-bold"
-                  >
-                    {isRestoring
-                      ? "Checking sign-in…"
-                      : isLoggingIn
-                      ? "Signing you in…"
-                      : "Create Studio → sign in with Google"}
-                  </Button>
-
-                  {authError && (
-                    <div className="w-full p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-100 text-sm">
-                      {authError}
-                    </div>
-                  )}
-
-                  <p className="text-xs text-gray-200 text-center">
-                    Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.
-                  </p>
                 </div>
               ) : (
-                <div>
-                  <h2 className="text-lg font-bold text-white mb-3">
-                    Start a Recording Session
-                  </h2>
+                <div
+                  role="tabpanel"
+                  id="panel-host"
+                  aria-labelledby="tab-host"
+                >
+                  {!isLoggedIn ? (
+                    <div className="flex flex-col items-center justify-center py-1 space-y-4">
+                      <div className="text-center">
+                        <h2 className="text-xl font-bold tracking-tight text-white">Welcome to VartaCast</h2>
+                        <p className="text-gray-200 text-sm mt-1 leading-relaxed">
+                          Sign in with Google to create a studio and start recording.
+                        </p>
+                      </div>
 
-                  <div className="flex border-b border-white/10" role="tablist">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={isCreating}
-                      className={`flex-1 min-h-[44px] py-2 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${
-                        isCreating
-                          ? "border-b-2 border-orange-500 text-white"
-                          : "text-gray-300 hover:text-white"
-                      }`}
-                      onClick={() => {
-                        setIsCreating(true);
-                        setError("");
-                      }}
-                    >
-                      New Studio
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={!isCreating}
-                      className={`flex-1 min-h-[44px] py-2 text-center text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all duration-200 ${
-                        !isCreating
-                          ? "border-b-2 border-orange-500 text-white"
-                          : "text-gray-300 hover:text-white"
-                      }`}
-                      onClick={() => {
-                        setIsCreating(false);
-                        setError("");
-                      }}
-                    >
-                      Join by ID (host)
-                    </button>
-                  </div>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="lg"
+                        onClick={() => triggerSignedOutGooglePrompt(true)}
+                        disabled={isLoggingIn || isRestoring}
+                        className="w-full min-h-[44px] font-bold"
+                      >
+                        {isRestoring
+                          ? "Checking sign-in…"
+                          : isLoggingIn
+                          ? "Signing you in…"
+                          : "Continue with Google"}
+                      </Button>
 
-                  <p
-                    id="studio-tab-helper"
-                    className="text-sm text-gray-200 mt-2.5 mb-3.5"
-                  >
-                    {isCreating
-                      ? "New room, new link to share."
-                      : "Paste the ID from your invite, e.g. room-8f3k2."}
-                  </p>
-
-                  <form onSubmit={handleSubmit} className="space-y-3">
-                    {!isCreating && (
-                      <div>
-                        <label
-                          htmlFor="roomId"
-                          className="block text-xs font-semibold text-gray-200 uppercase tracking-wider mb-2"
+                      {authError && (
+                        <div
+                          id="auth-error"
+                          role="alert"
+                          className="w-full p-3 bg-red-950/70 border border-red-400/50 rounded-xl text-red-100 text-sm"
                         >
-                          Studio ID
-                        </label>
-                        <input
-                          type="text"
-                          id="roomId"
-                          aria-describedby="studio-tab-helper"
-                          value={roomId}
-                          onChange={(e) => setRoomId(e.target.value)}
-                          className="w-full min-h-[44px] bg-gray-950/85 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
-                          placeholder="e.g. room-8f3k2"
-                          required
-                        />
+                          {authError}
+                        </div>
+                      )}
+
+                      <p className="text-xs text-gray-300 text-center">
+                        Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div>
+                        <h2 className="text-xl font-bold tracking-tight text-white">
+                          Start a Recording Session
+                        </h2>
+                        {/* Visually lighter secondary toggle to avoid heavy nested tab bars */}
+                        <div
+                          className="mt-2.5 inline-flex items-center gap-4 border-b border-white/10 w-full"
+                          role="tablist"
+                          aria-label="Session mode"
+                        >
+                          <button
+                            ref={newStudioTabRef}
+                            type="button"
+                            id="tab-new-studio"
+                            role="tab"
+                            aria-selected={isCreating}
+                            aria-controls="panel-new-studio"
+                            tabIndex={isCreating ? 0 : -1}
+                            onKeyDown={handleHostSubTabKeyDown}
+                            className={`min-h-[44px] pb-2 pt-1 text-sm font-medium border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-t transition-colors ${
+                              isCreating
+                                ? "border-orange-400 text-orange-200"
+                                : "border-transparent text-gray-300 hover:text-white"
+                            }`}
+                            onClick={() => {
+                              setIsCreating(true);
+                              setError("");
+                            }}
+                          >
+                            New Studio
+                          </button>
+                          <button
+                            ref={joinByIdTabRef}
+                            type="button"
+                            id="tab-join-host"
+                            role="tab"
+                            aria-selected={!isCreating}
+                            aria-controls="panel-join-host"
+                            tabIndex={!isCreating ? 0 : -1}
+                            onKeyDown={handleHostSubTabKeyDown}
+                            className={`min-h-[44px] pb-2 pt-1 text-sm font-medium border-b-2 -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-t transition-colors ${
+                              !isCreating
+                                ? "border-orange-400 text-orange-200"
+                                : "border-transparent text-gray-300 hover:text-white"
+                            }`}
+                            onClick={() => {
+                              setIsCreating(false);
+                              setError("");
+                            }}
+                          >
+                            Join by ID (host)
+                          </button>
+                        </div>
                       </div>
-                    )}
 
-                    {error && (
-                      <div className="p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-100 text-sm flex items-center">
-                        <span>{error}</span>
+                      <div
+                        role="tabpanel"
+                        id={isCreating ? "panel-new-studio" : "panel-join-host"}
+                        aria-labelledby={isCreating ? "tab-new-studio" : "tab-join-host"}
+                      >
+                        <p
+                          id="studio-tab-helper"
+                          className="text-sm text-gray-200 mb-3.5"
+                        >
+                          {isCreating
+                            ? "New room, new link to share."
+                            : "Paste the ID from your invite, e.g. room-8f3k2."}
+                        </p>
+
+                        <form onSubmit={handleSubmit} className="space-y-3" noValidate>
+                          {!isCreating && (
+                            <div>
+                              <label
+                                htmlFor="roomId"
+                                className="block text-xs font-semibold text-gray-200 uppercase tracking-wider mb-2"
+                              >
+                                Studio ID
+                              </label>
+                              <input
+                                type="text"
+                                id="roomId"
+                                aria-invalid={Boolean(error)}
+                                aria-describedby={error ? "studio-tab-helper host-form-error" : "studio-tab-helper"}
+                                value={roomId}
+                                onChange={(e) => setRoomId(e.target.value)}
+                                className="w-full min-h-[44px] bg-gray-900/90 border border-white/20 text-white px-4 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-transparent transition-all placeholder-gray-400"
+                                placeholder="e.g. room-8f3k2"
+                                required
+                              />
+                            </div>
+                          )}
+
+                          {error && (
+                            <div
+                              id="host-form-error"
+                              role="alert"
+                              className="p-3 bg-red-950/70 border border-red-400/50 rounded-xl text-red-100 text-sm flex items-center"
+                            >
+                              <span>{error}</span>
+                            </div>
+                          )}
+
+                          <Button
+                            type="submit"
+                            variant="primary"
+                            size="lg"
+                            className="w-full min-h-[44px] group font-bold transition-all"
+                            disabled={isLoading}
+                          >
+                            {isLoading
+                              ? "Connecting..."
+                              : isCreating
+                              ? "Create Studio"
+                              : "Join Studio"}
+                          </Button>
+
+                          <p className="text-xs text-gray-300 text-center">
+                            Up to 10 people per studio · No account needed for guests.
+                          </p>
+                        </form>
                       </div>
-                    )}
-
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="lg"
-                      className="w-full min-h-[44px] group font-bold hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
-                      disabled={isLoading}
-                    >
-                      {isLoading
-                        ? "Connecting..."
-                        : isCreating
-                        ? "Create Studio"
-                        : "Join Studio"}
-                    </Button>
-
-                    <p className="text-xs text-gray-200 text-center">
-                      Up to 10 people per studio · No account needed for guests.
-                    </p>
-                  </form>
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
             </div>
           </div>
         </motion.div>

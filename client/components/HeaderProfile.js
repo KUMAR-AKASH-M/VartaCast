@@ -47,10 +47,10 @@ export default function HeaderProfile({ lightSurface = false }) {
         <button
           type="button"
           aria-label="Account menu"
-          className={`flex items-center space-x-2.5 px-2.5 py-1.5 rounded-xl border transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 ${
+          className={`min-h-[44px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${
             lightSurface
               ? "bg-gray-100 hover:bg-gray-200 border-gray-300"
-              : "bg-white/10 hover:bg-white/15 border-white/20"
+              : "bg-gray-950/60 hover:bg-white/15 border-white/20 backdrop-blur-sm"
           }`}
         >
           <Avatar className="h-7 w-7 border-2 border-orange-500">
