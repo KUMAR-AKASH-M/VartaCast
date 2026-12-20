@@ -425,12 +425,12 @@ export default function Home() {
         >
           <Image
             src="/hero-bg.jpg"
-            alt="Podcast studio hosts at boom microphones beneath an orange light arch"
+            alt="Two podcast chairs and microphones in a red-orange studio with a glowing sun backdrop"
             fill
             priority
             unoptimized
             sizes="100vw"
-            className="object-cover object-center sm:object-[35%_62%]"
+            className="object-cover object-center"
           />
           <div
             className="absolute inset-0 pointer-events-none"
