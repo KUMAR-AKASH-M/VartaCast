@@ -29,6 +29,28 @@ cd /opt/vartacast/server && npm ci --omit=dev
 cd /opt/vartacast/client && npm ci && npm run build
 ```
 
+### Local Transcription (faster-whisper, default)
+
+VartaCast transcribes locally on CPU (`int8`, VAD filtering enabled) using [faster-whisper](https://github.com/SYSTRAN/faster-whisper). No API key is required, and no mock transcripts or mock show notes are ever generated.
+
+```bash
+sudo apt-get install -y python3-venv
+sudo -u vartacast python3 -m venv /opt/vartacast/venv
+sudo -u vartacast /opt/vartacast/venv/bin/pip install --upgrade pip
+sudo -u vartacast /opt/vartacast/venv/bin/pip install -r /opt/vartacast/server/requirements.txt
+```
+
+Set in `/opt/vartacast/server/.env`:
+- `PYTHON_BIN=/opt/vartacast/venv/bin/python` (defaults to `python3`)
+- `WHISPER_MODEL=small` (default; downloads **~486 MB / 464 MiB** from Hugging Face on first run)
+- `WHISPER_LANGUAGE=` (optional ISO code such as `en`; leave blank for auto-detect)
+- `OPENAI_API_KEY=` (optional fallback for transcription if local Whisper fails, and for LLM-written show notes; when unset, show notes are generated extractively from the real transcript)
+
+Resource & systemd notes:
+- **RAM:** Allow roughly **1–1.5 GB** of available RAM headroom for `WHISPER_MODEL=small` (`cpu`, `int8`). On tighter VMs, set `WHISPER_MODEL=base` (~148 MB download) or `WHISPER_MODEL=tiny` (~78 MB download).
+- **Model cache under `ProtectSystem=strict`:** `vartacast-server.service` restricts writes to `ReadWritePaths`. Ensure the Hugging Face cache directory (e.g., `/opt/vartacast/.cache` or a custom `HF_HOME`) is writable by the `vartacast` user, or pre-download the model once as `vartacast` before starting the service.
+- **No mock fallback:** If local `faster-whisper` is unavailable/fails and `OPENAI_API_KEY` is not set, transcription returns an error telling the operator to install `server/requirements.txt`.
+
 Copy env files from [env.production.example](./env.production.example), fill real secrets, and lock permissions:
 
 ```bash

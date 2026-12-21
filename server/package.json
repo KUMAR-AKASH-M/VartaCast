@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "test": "node --test tests/security.test.js",
+    "test": "node --test tests/security.test.js tests/transcribe.test.js",
+    "test:unit": "node --test tests/transcribe.test.js",
     "postinstall": "echo \"Make sure ffmpeg is installed on your system for recording merges to work\""
   },
   "dependencies": {
