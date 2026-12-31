@@ -147,7 +147,7 @@ export default function VideoPlayer({
           <div className={`w-16 h-16 rounded-full flex items-center justify-center ${role === 'HOST' ? 'bg-[#2D2A26] text-[#F5F2EB]' : 'bg-[#4A3428] text-[#E8B48F]'}`}>
             <span className="text-2xl font-semibold">{initialChar}</span>
           </div>
-          <span className="text-[#757068] text-xs mt-3">
+          <span className="text-[#9E9990] text-xs mt-3">
             {isVideoOff ? 'Camera is off' : 'No camera feed'}
           </span>
         </div>
@@ -175,7 +175,8 @@ export default function VideoPlayer({
         className="absolute bottom-4 right-3 w-1.5 h-1.5 rounded-full"
         style={{ background: networkQuality === 'poor' ? '#D99B26' : '#4FA86F' }}
         title={networkQuality === 'poor' ? 'Connection weak' : 'Connected'}
-        aria-hidden="true"
+        role="img"
+        aria-label={networkQuality === 'poor' ? 'Connection weak' : 'Connected'}
       />
     </div>
   );

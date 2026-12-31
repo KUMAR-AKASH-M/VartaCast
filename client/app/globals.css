@@ -400,3 +400,49 @@ button.booth-pill:hover{border-color:var(--booth-line2)}
 .vc-light .bg-gray-900\/50{background:#FAF8F4!important}
 .vc-light .bg-\[\#C2361F\],.vc-light .bg-\[\#2F5D3D\],.vc-light .bg-\[\#8F2A16\]{color:#fff!important}
 @media(max-width:420px){.vc-nav{gap:8px;padding:8px;max-width:calc(100vw - 24px);box-sizing:border-box}.vc-nav .vc-btn{padding:0 12px;white-space:nowrap}.vc-logo{font-size:15px}}
+
+/* Gemini audit fixes 2026-12-31 (landing/library/detail/shared/404) */
+/* #6: dark post-production is intentional — detail/edit/sync stay Oxide
+   Booth dark; library/shared/legal/404 stay Oxide Desk light. */
+/* #8: vermilion is recording-only (Record / On Air / dot mark / hover).
+   Non-record primary CTAs are ink on light, bone on dark; section
+   indices are muted ink; links are ink with vermilion hover only. */
+.vc-btn-solid{background:var(--ink);color:var(--bone)}
+.vc-btn-solid:hover{background:#2A2824}
+.vc-eyebrow,.vc .vc-card span,.vc-thead,.vc-q button span{color:var(--mut)}
+.vc-row.vc-head .hl{color:var(--ink)}
+.vc-subtabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.vc-field input:focus{outline-color:var(--ink)}
+.vc-avatar{background:#3A372F;border:1px solid rgba(245,242,235,.25)}
+.vc-tile.active{border-color:rgba(245,242,235,.45)}
+.vc-meter i{background:#F5F2EB}
+.vc :focus-visible,.vc-subfooter :focus-visible,.vc-light :focus-visible{outline-color:#171614}
+.vc-light .bg-gradient-to-br,.vc-light .bg-gradient-to-r{background-color:#171614!important}
+.vc-light .bg-indigo-500,.vc-light .bg-indigo-600,.vc-light .bg-orange-500,.vc-light .bg-orange-600{background:#171614!important;color:#F5F2EB!important}
+.vc-light .hover\:bg-indigo-700:hover,.vc-light .hover\:bg-orange-700:hover{background:#2A2824!important}
+.vc-light .text-indigo-200,.vc-light .text-indigo-300,.vc-light .text-indigo-400,.vc-light .text-orange-200,.vc-light .text-orange-300,.vc-light .text-orange-400{color:#171614!important}
+.vc-light .prose-invert{--tw-prose-links:#171614}
+@media(max-width:820px){.vc-row span.hl[data-label]::before{color:var(--mut)}}
+/* #17: landing footer brand matches subpage footer (dot + ink logo);
+   giant bleed watermark stays landing-only, Kumar-approved. */
+.vc-footer .vc-logo{color:var(--ink)}
+/* #18: dark-header account pill skeleton */
+.vc-profile-skeleton-dark{background:#1F1D1A;border-color:rgba(255,255,255,.1)}
+.vc-profile-skeleton-dark i,.vc-profile-skeleton-dark b{background:#2D2A26}
+/* #16: entry modal close inset inside the card, header row reserved */
+.vc-entry-close{top:10px;right:10px}
+.vc-entry-wrap .vc-entry{padding-top:62px}
+@media(max-width:480px){.vc-entry-wrap .vc-entry{padding-top:58px}}
+/* #1: landing pill nav fits 320px — tighten gaps/padding, drop the
+   account chevron, keep the full "Open studio" label inside the pill */
+@media(max-width:480px){.vc-nav{gap:10px;padding:8px 8px 8px 14px}.vc-nav .vc-btn{padding:0 14px}}
+@media(max-width:420px){
+  .vc-nav{gap:6px;padding:8px;max-width:calc(100vw - 16px);margin:10px 8px 0;box-sizing:border-box}
+  .vc-nav .vc-logo{font-size:14px;gap:6px;flex:none}
+  .vc-nav .vc-dot{width:8px;height:8px;flex:none}
+  .vc-nav .vc-btn{padding:0 12px;font-size:13px;white-space:nowrap;flex:none}
+  .vc-nav-profile{flex:none}
+  .vc-nav-profile button{padding:6px 8px;min-width:0}
+  .vc-nav-profile button svg{display:none}
+  .vc-nav-profile .vc-profile-skeleton{padding:6px 8px}
+}

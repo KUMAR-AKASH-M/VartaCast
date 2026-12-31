@@ -105,7 +105,7 @@ export default function Room({ params }) {
         <div className="booth flex-1 flex items-center justify-center min-h-[100dvh]">
           <div className="max-w-md mx-4 text-center p-8 bg-white/5 border border-white/10 rounded-2xl">
             <h2 className="text-xl font-bold text-white mb-2">Sign in to enter this studio</h2>
-            <p className="text-gray-400 text-sm mb-6">
+            <p className="text-[#9E9990] text-sm mb-6">
               Studios are for signed-in creators and invited guests. Sign in with Google on the home page, or ask the host for a guest link.
             </p>
             <Link href="/" className="inline-block px-4 py-2 rounded-lg bg-[#F5F2EB] hover:bg-white text-[#171614] text-sm font-semibold">
@@ -120,7 +120,7 @@ export default function Room({ params }) {
       return (
         <div className="booth flex-1 flex items-center justify-center min-h-[100dvh] p-4">
           <div className="max-w-md w-full mx-4 text-center p-8 bg-white/5 border border-white/10 rounded-2xl">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-[#D94126] mb-3" />
+            <div className="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-[#F5F2EB] mb-3" />
             <p className="text-gray-300 text-sm">Checking guest invite…</p>
           </div>
         </div>
@@ -151,7 +151,7 @@ export default function Room({ params }) {
             <h2 className="text-2xl font-bold text-white mb-1">
               {inviteStatus.title || `Studio ${roomId}`}
             </h2>
-            <p className="text-gray-400 text-sm mb-6">
+            <p className="text-[#9E9990] text-sm mb-6">
               Enter your display name to join as a guest — no Google account required.
             </p>
             <form onSubmit={handleGuestNameSubmit} className="space-y-4">

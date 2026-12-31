@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 /**
- * Oxide Booth transport dock: Mic/Cam/Share left, Record center
+ * Oxide Booth transport dock: Mic/Cam/Screen left, Record center
  * (recorderSlot), Chat/Leave right. Mobile collapses to icon circles;
  * Leave + track actions move into the overflow menu there.
  */
@@ -36,7 +36,7 @@ export default function Controls({
       onClick={onToggleChat}
       aria-pressed={isChatOpen}
       aria-label={isChatOpen ? "Close studio chat" : "Open studio chat"}
-      className={`booth-tbtn relative ${isChatOpen ? "active" : ""}`}
+      className={`booth-tbtn relative ${isChatOpen ? "active !bg-[#2D2A26] !text-[#F5F2EB] !border-[#3E3A34]" : ""}`}
     >
       <MessageSquare className="w-4 h-4" aria-hidden="true" />
       <span>Chat</span>
@@ -81,10 +81,10 @@ export default function Controls({
           aria-pressed={isScreenSharing}
           aria-label={isScreenSharing ? "Stop sharing screen" : "Share screen"}
           title={isScreenSharing ? "Stop sharing your screen" : "Share a tab, window, or screen"}
-          className={`booth-tbtn ${isScreenSharing ? "active" : ""}`}
+          className={`booth-tbtn ${isScreenSharing ? "active !bg-[#2D2A26] !text-[#F5F2EB] !border-[#3E3A34]" : ""}`}
         >
           <MonitorUp className="w-4 h-4" aria-hidden="true" />
-          <span>{isScreenSharing ? "Stop share" : "Share"}</span>
+          <span>{isScreenSharing ? "Stop screen" : "Screen"}</span>
         </button>
       </div>
 

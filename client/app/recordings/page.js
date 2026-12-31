@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { formatDuration, formatDate, formatShortDate } from '../../utils/formatters';
 import { apiFetch, getSessionUser } from '../../utils/auth';
@@ -56,25 +56,28 @@ export default function RecordingsPage() {
       }
     } catch (e) { /* ignore malformed storage */ }
 
-    const fetchRecordings = async () => {
-      try {
-        const response = await apiFetch('/api/recordings');
-        if (!response.ok) {
-          throw new Error(`Failed to fetch recordings: ${response.status}`);
-        }
-        const data = await response.json();
-        setRecordings(data.recordings || []);
-      } catch (err) {
-        console.error('Error fetching recordings:', err);
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchRecordings();
     return () => window.removeEventListener('vartacast-session-changed', syncUser);
   }, []);
+
+  const fetchRecordings = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiFetch('/api/recordings');
+      if (!response.ok) {
+        throw new Error(`Failed to fetch recordings: ${response.status}`);
+      }
+      const data = await response.json();
+      setRecordings(data.recordings || []);
+    } catch (err) {
+      console.error('Error fetching recordings:', err);
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchRecordings(); }, [fetchRecordings]);
 
   const getFriendlyRoomName = (recording) => {
     if (recording.roomTitle && recording.roomTitle.trim()) return recording.roomTitle.trim();
@@ -299,8 +302,8 @@ export default function RecordingsPage() {
           </p>
         </div>
 
-        <Button asChild variant="primary">
-          <Link href="/">+ New Studio Session</Link>
+        <Button asChild variant="primary" className="bg-[#171614] hover:bg-[#2A2824] text-[#F5F2EB] border-[#171614] shadow-none">
+          <Link href="/">+ Create room</Link>
         </Button>
       </div>
 
@@ -309,13 +312,18 @@ export default function RecordingsPage() {
           <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-indigo-500"></div>
         </div>
       ) : error ? (
-        <div className="bg-red-900/30 border border-red-500/50 text-red-300 p-5 rounded-2xl">
-          Error loading library: {error}
+        <div role="alert" className="bg-red-900/30 border border-red-500/50 text-red-300 p-5 rounded-2xl">
+          <p className="font-semibold text-base">Couldn&rsquo;t load your recordings</p>
+          <p className="text-sm mt-1">Check your connection and try again.</p>
+          <p className="text-xs mt-2 opacity-75">{error}</p>
+          <Button type="button" onClick={fetchRecordings} className="mt-4 bg-[#171614] hover:bg-[#2A2824] text-[#F5F2EB] border-[#171614] shadow-none">
+            Try again
+          </Button>
         </div>
       ) : recordings.length === 0 ? (
         <div className="flex-1 flex items-center justify-center py-8">
           <div className="max-w-lg w-full bg-gray-900/70 border border-white/10 shadow-xl rounded-2xl p-10 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center mx-auto mb-5 text-orange-400">
+            <div className="w-16 h-16 rounded-2xl bg-[#EFECE4] border border-black/10 flex items-center justify-center mx-auto mb-5 text-[#171614]">
               <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
               </svg>
@@ -324,8 +332,8 @@ export default function RecordingsPage() {
             <p className="text-gray-400 text-sm mb-6 leading-relaxed">
               Create a studio session, invite your guests, and record isolated 1080p local tracks. Completed recordings appear here automatically.
             </p>
-            <Button asChild variant="primary" size="lg">
-              <Link href="/">Create a Studio</Link>
+            <Button asChild variant="primary" size="lg" className="bg-[#171614] hover:bg-[#2A2824] text-[#F5F2EB] border-[#171614] shadow-none">
+              <Link href="/">Create room</Link>
             </Button>
           </div>
         </div>
@@ -360,19 +368,19 @@ export default function RecordingsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search episodes by title..."
-                className="w-full bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl pl-10 min-h-[44px] pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-orange-500 placeholder-gray-400"
+                className="w-full bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl pl-10 min-h-[44px] pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#171614] placeholder-gray-400"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 w-full md:w-auto">
               {roomOptions.length > 0 && (
-                <label className="flex items-center gap-2 text-xs font-medium text-gray-300">
+                <label className="flex flex-col items-stretch gap-1.5 w-full sm:w-auto sm:flex-row sm:items-center sm:gap-2 text-xs font-medium text-gray-300">
                   <span>Studio</span>
                   <select
                     aria-label="Filter by studio"
                     value={roomFilter}
                     onChange={(e) => setRoomFilter(e.target.value)}
-                    className="bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl px-3 py-2.5 min-h-[44px] max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="w-full sm:w-auto bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl px-3 py-2.5 min-h-[44px] max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-[#171614]"
                   >
                     <option value="all">All studios</option>
                     {roomOptions.map((room) => (
@@ -384,13 +392,13 @@ export default function RecordingsPage() {
                 </label>
               )}
 
-              <label className="flex items-center gap-2 text-xs font-medium text-gray-300">
+              <label className="flex flex-col items-stretch gap-1.5 w-full sm:w-auto sm:flex-row sm:items-center sm:gap-2 text-xs font-medium text-gray-300">
                 <span>Sort</span>
                 <select
                   aria-label="Sort episodes"
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value)}
-                  className="bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl px-3 py-2.5 min-h-[44px] max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full sm:w-auto bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl px-3 py-2.5 min-h-[44px] max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-[#171614]"
                 >
                   <option value="newest">Newest first</option>
                   <option value="oldest">Oldest first</option>
@@ -406,12 +414,12 @@ export default function RecordingsPage() {
           )}
 
           {showTimelineEditor && (
-            <div className="mb-4 p-4 rounded-2xl border border-[rgba(179,52,30,.3)] bg-[#FBE9E4] flex flex-wrap justify-between items-center gap-3">
+            <div className="mb-4 p-4 rounded-2xl border border-black/10 bg-[#EFECE4] flex flex-wrap justify-between items-center gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-white">Multi-Track Studio Selected</h2>
                 <p className="text-xs text-gray-300">Open the timeline editor to sync and inspect tracks from this studio together.</p>
               </div>
-              <Button asChild size="sm">
+              <Button asChild size="sm" className="bg-[#171614] hover:bg-[#2A2824] text-[#F5F2EB] border-[#171614] shadow-none">
                 <Link href={`/recordings/sync/${roomFilter}`}>
                   Open Timeline Editor
                 </Link>
@@ -426,7 +434,7 @@ export default function RecordingsPage() {
                 const isOwner = Boolean(sessionUser && recording.userId === sessionUser.id);
                 const refTime = new Date(recording.finishedAt || recording.startedAt || 0).getTime();
                 const isTimedOut = !recording.isMerged && refTime > 0 && (Date.now() - refTime) > PROCESSING_TIMEOUT_MS;
-                const isFailed = !recording.isMerged && (recording.mergeStatus === 'failed' || isTimedOut);
+                const isFailed = !recording.isMerged && (recording.mergeStatus === 'failed' || Boolean(recording.mergeError) || isTimedOut);
                 const statusLabel = recording.isMerged ? 'Ready to play' : (isFailed ? 'Failed' : 'Processing');
                 const statusVariant = recording.isMerged ? 'success' : (isFailed ? 'destructive' : 'warning');
                 const failureReason = recording.mergeError || (isTimedOut ? 'Processing timed out. Retry merge to rebuild this episode.' : null);
@@ -440,31 +448,31 @@ export default function RecordingsPage() {
                     className="bg-gray-900/70 border border-white/10 hover:border-white/20 rounded-2xl p-5 transition-colors shadow-lg"
                   >
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                      <div className="flex items-start gap-4 min-w-0">
+                      <div className="flex items-start gap-4 min-w-0 flex-1">
                         {/* Episode Thumbnail Badge */}
                         <Link
                           href={`/recordings/${recording.id}`}
                           aria-label={`Open ${recording.title}`}
-                          className="w-20 h-14 rounded-xl bg-[#FBE9E4] border border-[rgba(179,52,30,.25)] flex flex-col items-center justify-center shrink-0 hover:border-[rgba(179,52,30,.5)] transition-colors"
+                          className="w-20 h-14 rounded-xl bg-[#EFECE4] border border-black/10 flex flex-col items-center justify-center shrink-0 hover:border-black/30 transition-colors"
                         >
-                          <svg className="w-5 h-5 text-[#B3341E]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <svg className="w-5 h-5 text-[#171614]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                           </svg>
-                          <span className="text-[11px] font-semibold text-[#8F2A16] mt-0.5 tabular-nums">
+                          <span className="text-[11px] font-semibold text-[#5F5A52] mt-0.5 tabular-nums">
                             {formatDuration(recording.duration)}
                           </span>
                         </Link>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <Link
                               href={`/recordings/${recording.id}`}
-                              className="font-semibold text-white text-lg hover:text-[#B3341E] transition-colors truncate"
+                              className="font-semibold text-white text-lg hover:text-[#B3341E] transition-colors truncate flex-1 min-w-0"
                             >
                               {recording.title}
                             </Link>
-                            <Badge variant={statusVariant}>
+                            <Badge variant={statusVariant} className="shrink-0 whitespace-nowrap">
                               {statusLabel}
                             </Badge>
                           </div>
@@ -475,7 +483,7 @@ export default function RecordingsPage() {
                           >
                             {takeMeta && (
                               <>
-                                <span className="font-medium text-[#8F2A16] tabular-nums">
+                                <span className="font-medium text-[#5F5A52] tabular-nums">
                                   Take {takeMeta.takeNumber}
                                 </span>
                                 <span className="text-gray-600">·</span>
@@ -520,9 +528,15 @@ export default function RecordingsPage() {
 
                       {/* Explicit Episode Actions */}
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <Button asChild size="sm" className="font-semibold">
-                          <Link href={`/recordings/${recording.id}`}>Play</Link>
-                        </Button>
+                        {recording.isMerged ? (
+                          <Button asChild size="sm" className="font-semibold bg-[#171614] hover:bg-[#2A2824] text-[#F5F2EB] border-[#171614] shadow-none">
+                            <Link href={`/recordings/${recording.id}`}>Play</Link>
+                          </Button>
+                        ) : (
+                          <Button type="button" size="sm" disabled title="Available once rendering finishes" className="font-semibold bg-[#171614] text-[#F5F2EB] border-[#171614] shadow-none">
+                            Play
+                          </Button>
+                        )}
 
                         {isOwner && isFailed && (
                           <Button
@@ -548,7 +562,8 @@ export default function RecordingsPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => handleDownload(recording)}
-                          disabled={downloadingId === recording.id}
+                          disabled={!recording.isMerged || downloadingId === recording.id}
+                          title={!recording.isMerged ? 'Available once rendering finishes' : undefined}
                         >
                           {downloadingId === recording.id ? 'Downloading...' : 'Download'}
                         </Button>
@@ -558,8 +573,9 @@ export default function RecordingsPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => handleShare(recording)}
-                          disabled={sharingId === recording.id}
-                          className="text-[#8F2A16] border-[rgba(179,52,30,.35)] hover:text-[#8F2A16]"
+                          disabled={!recording.isMerged || sharingId === recording.id}
+                          title={!recording.isMerged ? 'Available once rendering finishes' : undefined}
+                          className="text-[#171614] border-black/20 hover:text-[#B3341E]"
                         >
                           {sharedCopiedId === recording.id
                             ? 'Link Copied!'
@@ -593,7 +609,7 @@ export default function RecordingsPage() {
                             type="button"
                             onClick={() => deleteRecording(recording.id)}
                             disabled={deletingId === recording.id}
-                            className="bg-red-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+                            className="bg-red-500/10 text-red-300 border border-red-500/40 px-4 min-h-[44px] rounded-full text-sm font-semibold hover:bg-red-500/20 disabled:opacity-50"
                           >
                             {deletingId === recording.id ? 'Deleting…' : 'Yes, delete it'}
                           </button>
@@ -643,7 +659,7 @@ export default function RecordingsPage() {
                 </p>
               </div>
               <Button asChild variant="outline" size="sm" className="shrink-0">
-                <Link href="/">Back to Studio Home</Link>
+                <Link href="/">Open studio</Link>
               </Button>
             </div>
           </div>

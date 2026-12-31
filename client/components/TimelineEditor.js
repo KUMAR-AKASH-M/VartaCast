@@ -45,25 +45,26 @@ export default function TimelineEditor({
     return () => window.removeEventListener('resize', updateWidth);
   }, []);
 
-  // Find earliest start and latest end across all recordings
-  const { earliestStart, latestEnd } = recordings.reduce((acc, recording) => {
-    const startTime = new Date(recording.startedAt).getTime();
-    const endTime = new Date(recording.finishedAt).getTime();
-
-    if (!acc.earliestStart || startTime < acc.earliestStart) {
-      acc.earliestStart = startTime;
-    }
-    
-    if (!acc.latestEnd || endTime > acc.latestEnd) {
-      acc.latestEnd = endTime;
-    }
-    
-    return acc;
-  }, { earliestStart: null, latestEnd: null });
+  // Earliest start / latest end. End = max(start + duration) so tracks whose
+  // finishedAt equals startedAt (or is missing) still span their real length
+  // instead of collapsing the ruler to one identical timestamp at both ends.
+  const trackTiming = recordings.map((recording) => {
+    const start = new Date(recording.startedAt).getTime();
+    const finished = new Date(recording.finishedAt).getTime();
+    const span = Number.isFinite(start) && Number.isFinite(finished) ? finished - start : 0;
+    const duration = Math.max(span > 0 ? span : 0, Number(recording.totalDuration) > 0 ? Number(recording.totalDuration) : 0);
+    return { start, duration };
+  });
+  const validStarts = trackTiming.filter((t) => Number.isFinite(t.start));
+  const earliestStart = validStarts.length ? Math.min(...validStarts.map((t) => t.start)) : null;
+  const latestEnd = validStarts.length ? Math.max(...validStarts.map((t) => t.start + t.duration)) : null;
+  const maxTrackDuration = Math.max(0, ...trackTiming.map((t) => t.duration));
 
   // Calculate total timeline duration including padding
-  const totalDuration = latestEnd - earliestStart;
-  const paddedDuration = totalDuration * 1.1; // Add 10% padding
+  const totalDuration = earliestStart != null && latestEnd > earliestStart
+    ? latestEnd - earliestStart
+    : maxTrackDuration;
+  const paddedDuration = totalDuration > 0 ? totalDuration * 1.1 : 1000; // Add 10% padding
 
   // Convert time to position on timeline
   const timeToPosition = useCallback((time) => {
@@ -138,14 +139,15 @@ export default function TimelineEditor({
   }, [isDragging, handleDrag]);
 
   // Colors for recordings
+  // Track identity colours only — vermilion is reserved for recording state.
   const colors = [
-    'bg-[#C2361F]',
     'bg-[#554F45]',
-    'bg-[#8F2A16]',
     'bg-[#7A7468]',
-    'bg-[#D94126]',
     'bg-[#3A372F]',
-    'bg-[#A82E1A]',
+    'bg-[#6B6257]',
+    'bg-[#4A3428]',
+    'bg-[#8F8676]',
+    'bg-[#2D2A26]',
     'bg-[#A39C90]'
   ];
 
@@ -155,7 +157,7 @@ export default function TimelineEditor({
         <h3 className="text-xl font-semibold text-white">Multi-track Editor</h3>
         
         <div className="flex items-center space-x-3 bg-gray-800/80 px-4 py-2 rounded-xl border border-white/10">
-          <label htmlFor="timeline-zoom" className="text-sm font-medium text-gray-400">Zoom</label>
+          <label htmlFor="timeline-zoom" className="text-sm font-medium text-[#9E9990]">Zoom</label>
           <input
             type="range"
             min="0.5"
@@ -163,7 +165,7 @@ export default function TimelineEditor({
             step="0.1"
             value={zoom}
             onChange={(e) => setZoom(parseFloat(e.target.value))}
-            id="timeline-zoom" className="w-24 accent-[#D94126] min-h-[44px]"
+            id="timeline-zoom" className="w-24 accent-[#F5F2EB] min-h-[44px]"
           />
           <span className="text-xs font-mono text-gray-300 bg-gray-900 px-2 py-1 rounded">{zoom.toFixed(1)}x</span>
         </div>
@@ -171,16 +173,16 @@ export default function TimelineEditor({
 
       <div className="timeline-container overflow-x-auto pb-4">
         {/* Time markers */}
-        <div className="time-markers flex border-b border-white/10 pb-2 text-xs font-mono text-gray-400 relative h-6">
-          <div className="absolute left-0">{formatTime(earliestStart)}</div>
-          <div className="absolute right-0">{formatTime(latestEnd)}</div>
+        <div className="time-markers flex border-b border-white/10 pb-2 text-xs font-mono text-[#9E9990] relative h-6">
+          <div className="absolute left-0">{earliestStart != null && latestEnd - earliestStart >= 1000 ? formatTime(earliestStart) : '00:00'}</div>
+          <div className="absolute right-0">{latestEnd != null && latestEnd - earliestStart >= 1000 ? formatTime(latestEnd) : formatDuration(maxTrackDuration)}</div>
         </div>
 
         <div 
           ref={timelineRef} 
           className="timeline relative mt-6 border-b border-white/10"
           style={{ 
-            height: `${recordings.length * 52}px`, 
+            height: `${recordings.length * 56}px`, 
             minHeight: '100px',
             cursor: isDragging ? 'grabbing' : 'default'
           }}
@@ -188,16 +190,15 @@ export default function TimelineEditor({
           {/* Current time indicator */}
           {currentTimePosition > 0 && (
             <div 
-              className="absolute top-0 bottom-0 w-px bg-red-500 z-20"
+              className="absolute top-0 bottom-0 w-px bg-[#D94126] z-20"
               style={{ left: `${timeToPosition(currentTimePosition)}px` }}
             />
           )}
 
           {/* Recordings */}
           {recordings.map((recording, index) => {
-            const startTime = new Date(recording.startedAt).getTime();
-            const endTime = new Date(recording.finishedAt).getTime();
-            const duration = endTime - startTime;
+            const startTime = Number.isFinite(trackTiming[index].start) ? trackTiming[index].start : (earliestStart || 0);
+            const duration = trackTiming[index].duration;
             
             // Apply offset to the recording position
             const offset = timelineOffsets[recording.id] || 0;
@@ -212,11 +213,11 @@ export default function TimelineEditor({
             return (
               <div
                 key={recording.id}
-                className={`absolute h-12 recording-item touch-none flex items-center rounded cursor-grab overflow-hidden shadow-sm transition-opacity ${isMuted ? 'opacity-40' : 'opacity-100'}`}
+                className={`absolute h-[52px] recording-item touch-none flex items-center rounded cursor-grab overflow-hidden shadow-sm transition-opacity ${isMuted ? 'opacity-40' : 'opacity-100'}`}
                 style={{
                   left: `${leftPosition}px`,
-                  width: `${width}px`,
-                  top: `${index * 52}px`
+                  width: `${Math.max(width, 220)}px`,
+                  top: `${index * 56}px`
                 }}
                 onPointerDown={(e) => handleDragStart(e, recording.id)}
               >
@@ -230,12 +231,12 @@ export default function TimelineEditor({
 
                 {/* Track Controls */}
                 <div 
-                  className="absolute left-2 top-0 bottom-0 flex items-center space-x-1 z-40"
+                  className="absolute left-1.5 top-0 bottom-0 flex items-center space-x-1 z-40 bg-black/30 rounded-full px-1 my-1"
                   onPointerDown={(e) => e.stopPropagation()}
                 >
                   <button 
                     onClick={() => onToggleMute(recording.id)}
-                    aria-label={mutedTracks.has(recording.id) ? 'Unmute track' : 'Mute track'} aria-pressed={mutedTracks.has(recording.id)} className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] ${mutedTracks.has(recording.id) ? 'bg-[#C2361F] text-white' : 'bg-gray-800/80 text-gray-300 hover:bg-gray-700'}`}
+                    aria-label={mutedTracks.has(recording.id) ? 'Unmute track' : 'Mute track'} aria-pressed={mutedTracks.has(recording.id)} className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] ${mutedTracks.has(recording.id) ? 'bg-[#3A1D18] text-[#E0523B]' : 'bg-gray-800/80 text-gray-300 hover:bg-gray-700'}`}
                     title="Mute Track"
                   >
                     M
@@ -258,8 +259,8 @@ export default function TimelineEditor({
       </div>
 
       {/* Timeline details */}
-      <div className="mt-6 text-sm text-gray-400 flex items-start space-x-2 bg-gray-800/50 p-4 rounded-xl border border-white/5">
-        <svg className="w-5 h-5 text-orange-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <div className="mt-6 text-sm text-[#9E9990] flex items-start space-x-2 bg-gray-800/50 p-4 rounded-xl border border-white/5">
+        <svg className="w-5 h-5 text-[#9E9990] flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
         <p>Drag the waveform tracks left or right to synchronize them perfectly. The timeline automatically adjusts to the earliest and latest recordings in the room.</p>

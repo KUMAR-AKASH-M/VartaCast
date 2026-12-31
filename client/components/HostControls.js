@@ -140,7 +140,7 @@ export default function HostControls({
     <div className="text-[#F5F2EB]">
       {showHostSection && (
         <>
-          <p className="booth-label">01 Recording</p>
+          <p className="booth-label !text-[#9E9990]">01 Recording</p>
           <div className="mt-1">
             {settingRow('Guest local recording', settings.allowGuestRecording ? 'Allowed' : 'Off')}
             {settingRow('Chat', settings.hostOnlyChat ? 'Host only' : 'Everyone')}
@@ -151,7 +151,7 @@ export default function HostControls({
             Edit room settings
           </button>
 
-          <p className="booth-label mt-6">02 Post-production</p>
+          <p className="booth-label !text-[#9E9990] mt-6">02 Post-production</p>
           <p className="text-xs text-[#A6A096] mt-2 leading-relaxed">
             After stopping a take, combine all finished participant tracks into one master episode.
           </p>
@@ -164,7 +164,7 @@ export default function HostControls({
             {isComposing ? 'Merging tracks…' : 'Merge all tracks'}
           </button>
           {isRoomRecording && (
-            <p className="text-[11px] text-[#757068] mt-2">Stop recording first to merge finished tracks.</p>
+            <p className="text-[11px] text-[#9E9990] mt-2">Stop recording first to merge finished tracks.</p>
           )}
           {composeNotice && (
             <p className={`text-xs mt-2 ${composeNotice.type === 'success' ? 'text-[#4FA86F]' : 'text-[#D99B26]'}`}>
@@ -176,21 +176,21 @@ export default function HostControls({
 
       {showParticipantsSection && (
         <>
-          <p className="booth-label">01 In room</p>
+          <p className="booth-label !text-[#9E9990]">01 In room</p>
           <div className="booth-row">
             <span className="booth-avatar">{(userName || 'Y').charAt(0).toUpperCase()}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium truncate">{userName}</span>
             </span>
             <span className="booth-mono text-[9px] text-[#A6A096]">Host</span>
-            <span className="booth-mono text-[10px] text-[#757068]">Local OK</span>
+            <span className="booth-mono text-[10px] text-[#9E9990]">Local OK</span>
           </div>
           {otherParticipants.map((participant) => (
             <div key={participant.id || participant.socketId} className="booth-row flex-wrap">
               <span className="booth-avatar alt">{(participant.name || '?').charAt(0).toUpperCase()}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium truncate">{participant.name}</span>
-                <span className="block text-[11px] text-[#757068]">
+                <span className="block text-[11px] text-[#9E9990]">
                   {participant.isMuted ? 'Muted' : 'Live'} · {participant.isVideoOff ? 'Cam off' : 'Cam on'}
                 </span>
               </span>
@@ -213,10 +213,10 @@ export default function HostControls({
           {otherParticipants.length === 0 && (
             <p className="booth-serif text-[#A6A096] py-4">No other participants yet — open Share to invite someone.</p>
           )}
-          <p className="booth-label mt-5">02 Capacity</p>
+          <p className="booth-label !text-[#9E9990] mt-5">02 Capacity</p>
           <div className="booth-row justify-between">
             <span className="text-sm">{participants.length || 1} of {settings.maxParticipants} filled</span>
-            <span className="booth-mono text-[10px] text-[#757068]">Max seats {settings.maxParticipants}</span>
+            <span className="booth-mono text-[10px] text-[#9E9990]">Max seats {settings.maxParticipants}</span>
           </div>
         </>
       )}
@@ -237,7 +237,7 @@ export default function HostControls({
                 type="checkbox"
                 checked={settings.autoRecording}
                 onChange={(e) => handleSettingChange('autoRecording', e.target.checked)}
-                className="rounded border-white/20 bg-gray-800 accent-[#F5F2EB]"
+                className="h-4 w-4 rounded border-white/20 bg-gray-800 accent-[#554F45]"
               />
               <span className="text-[#E8E2D6]">Auto-start recording for new participants</span>
             </label>
@@ -247,7 +247,7 @@ export default function HostControls({
                 type="checkbox"
                 checked={settings.allowGuestRecording}
                 onChange={(e) => handleSettingChange('allowGuestRecording', e.target.checked)}
-                className="rounded border-white/20 bg-gray-800 accent-[#F5F2EB]"
+                className="h-4 w-4 rounded border-white/20 bg-gray-800 accent-[#554F45]"
               />
               <span className="text-[#E8E2D6]">Allow guests to record themselves</span>
             </label>
@@ -257,7 +257,7 @@ export default function HostControls({
                 type="checkbox"
                 checked={settings.hostOnlyChat}
                 onChange={(e) => handleSettingChange('hostOnlyChat', e.target.checked)}
-                className="rounded border-white/20 bg-gray-800 accent-[#F5F2EB]"
+                className="h-4 w-4 rounded border-white/20 bg-gray-800 accent-[#554F45]"
               />
               <span className="text-[#E8E2D6]">Only host can send chat messages</span>
             </label>
@@ -286,7 +286,7 @@ export default function HostControls({
             >
               Cancel
             </Button>
-            <Button type="button" onClick={saveSettings}>
+            <Button type="button" onClick={saveSettings} className="!bg-[#F5F2EB] !text-[#171614] hover:!bg-white">
               Save Settings
             </Button>
           </DialogFooter>
@@ -311,6 +311,7 @@ export default function HostControls({
             <Button
               type="button"
               variant={pendingConfirm?.variant === 'destructive' ? 'destructive' : 'primary'}
+              className={pendingConfirm?.variant === 'destructive' ? '' : '!bg-[#F5F2EB] !text-[#171614] hover:!bg-white'}
               onClick={() => {
                 const action = pendingConfirm?.onConfirm;
                 setPendingConfirm(null);

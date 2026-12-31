@@ -1,15 +1,29 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
 /**
- * Compact footer for subpages. The landing page keeps its own giant
- * bleed wordmark footer; room/recording-detail routes stay chrome-free.
+ * Compact footer for subpages (#17/#26): same vermilion dot + logo +
+ * links everywhere it shows. The landing page keeps its own giant
+ * bleed wordmark footer (Kumar-approved); room/recording-detail
+ * (dark post-production) routes stay chrome-free. 404 announces
+ * itself via app/not-found.js so it gets this footer too.
  */
 export default function AppFooter() {
   const pathname = usePathname();
+  const [isNotFound, setIsNotFound] = useState(false);
+
+  useEffect(() => { setIsNotFound(false); }, [pathname]);
+  useEffect(() => {
+    const onNotFound = (e) => setIsNotFound(Boolean(e.detail));
+    window.addEventListener("vartacast-not-found", onNotFound);
+    return () => window.removeEventListener("vartacast-not-found", onNotFound);
+  }, []);
+
   const show =
+    isNotFound ||
     ["/recordings", "/privacy", "/terms", "/support"].includes(pathname) ||
     pathname?.startsWith("/shared/");
 

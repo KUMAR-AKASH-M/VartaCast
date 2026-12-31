@@ -34,8 +34,13 @@ export default function AppHeader() {
   const pathname = usePathname();
   const inRoomRoute = pathname?.startsWith("/room/");
   const isLandingRoute = pathname === "/";
-  const isLightRoute = !pathname?.startsWith("/recordings/"); // library/legal/shared/404 light; detail/edit/sync dark editor
+  // #6: detail/edit/sync dark is intentional Oxide Booth post-production;
+  // library/legal/shared/404 are light Oxide Desk. A 404 announces itself
+  // (app/not-found.js) because its pathname can look like a dark route.
+  const [isNotFound, setIsNotFound] = useState(false);
+  const isLightRoute = isNotFound || !pathname?.startsWith("/recordings/");
   const [sessionUser, setSessionUser] = useState(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const shouldReduceMotion = useReducedMotion();
@@ -47,7 +52,7 @@ export default function AppHeader() {
   });
 
   useEffect(() => {
-    const refresh = () => setSessionUser(getSessionUser());
+    const refresh = () => { setSessionUser(getSessionUser()); setSessionChecked(true); };
     refresh();
     window.addEventListener("vartacast-session-changed", refresh);
     return () => window.removeEventListener("vartacast-session-changed", refresh);
@@ -68,7 +73,14 @@ export default function AppHeader() {
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    setIsNotFound(false);
   }, [pathname]);
+
+  useEffect(() => {
+    const onNotFound = (e) => setIsNotFound(Boolean(e.detail));
+    window.addEventListener("vartacast-not-found", onNotFound);
+    return () => window.removeEventListener("vartacast-not-found", onNotFound);
+  }, []);
 
   const useDarkScrolledSurface = isLandingRoute && isScrolled;
 
@@ -95,7 +107,7 @@ export default function AppHeader() {
             ) : (
               <Link
                 href="/"
-                className={`flex-shrink-0 min-h-[44px] flex items-center gap-2 rounded-full pl-1.5 pr-1 font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] ${isLightRoute ? "text-[#171614]" : "text-[#F5F2EB]"}`}
+                className={`flex-shrink-0 min-h-[44px] flex items-center gap-2 rounded-full pl-1.5 pr-1 font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${isLightRoute ? "text-[#171614] focus-visible:ring-[#171614]" : "text-[#F5F2EB] focus-visible:ring-[#F5F2EB]"}`}
               >
                 <span className="w-2.5 h-2.5 rounded-full bg-[#D94126] flex-none" aria-hidden="true" />
                 VartaCast
@@ -108,7 +120,7 @@ export default function AppHeader() {
                   <a
                     key={item.href}
                     href={item.href}
-                    className="min-h-[44px] inline-flex items-center px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap text-[#5F5A52] hover:text-[#171614] hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors"
+                    className="min-h-[44px] inline-flex items-center px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap text-[#5F5A52] hover:text-[#171614] hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#171614] transition-colors"
                   >
                     {item.label}
                   </a>
@@ -118,18 +130,29 @@ export default function AppHeader() {
 
             {!inRoomRoute && !isLandingRoute && (
               <nav aria-label="App navigation" className="ml-1 sm:ml-6 flex items-center gap-1 sm:gap-2">
-                {[
-                  { label: "Home", href: "/", active: pathname === "/", hideXs: true },
-                  { label: "Recordings", href: "/recordings", active: pathname === "/recordings" || pathname?.startsWith("/recordings/") },
-                ].map((item) => (
+                {(() => {
+                  const isPublicRoute = isNotFound
+                    || ["/privacy", "/terms", "/support"].includes(pathname)
+                    || pathname?.startsWith("/shared/");
+                  const loggedOut = sessionChecked && !sessionUser;
+                  return [
+                    // Home stays reachable on phone on legal/shared/404
+                    // (and whenever logged out); only the library/detail
+                    // phone nav drops it to save room for Recordings.
+                    { label: "Home", href: "/", active: pathname === "/", hideXs: !isPublicRoute && !loggedOut },
+                    // Recordings is account-only: hidden when logged out,
+                    // and swapped for Home on public-route phones.
+                    ...(loggedOut ? [] : [{ label: "Recordings", href: "/recordings", active: pathname === "/recordings" || pathname?.startsWith("/recordings/"), hideXs: isPublicRoute }]),
+                  ];
+                })().map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
                     aria-current={item.active ? "page" : undefined}
-                    className={`${item.hideXs ? "hidden min-[420px]:inline-flex" : "inline-flex"} min-h-[44px] items-center px-2.5 sm:px-3.5 py-2 rounded-full text-[13px] sm:text-sm font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors ${
+                    className={`${item.hideXs ? "hidden min-[420px]:inline-flex" : "inline-flex"} min-h-[44px] items-center px-2.5 sm:px-3.5 py-2 rounded-full text-[13px] sm:text-sm font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${isLightRoute ? "focus-visible:ring-[#171614]" : "focus-visible:ring-[#F5F2EB]"} transition-colors ${
                       item.active
                         ? isLightRoute
-                          ? "text-[#D94126] bg-[#FBE9E4]"
+                          ? "text-[#171614] bg-[#EFECE4]"
                           : "text-[#F5F2EB] bg-white/10"
                         : isLightRoute
                           ? "text-[#3D3933] hover:text-[#D94126]"
@@ -152,8 +175,8 @@ export default function AppHeader() {
                     <HeaderProfile />
                     <Link
                       href="/recordings"
-                      className={`hidden sm:inline-flex min-h-[44px] items-center px-4 sm:px-5 py-2 rounded-full text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 transition-all ${
-"bg-[#D94126] hover:bg-[#C2361F] text-white border border-[#D94126] shadow-sm"
+                      className={`hidden sm:inline-flex min-h-[44px] items-center px-4 sm:px-5 py-2 rounded-full text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#171614] focus-visible:ring-offset-2 transition-all ${
+"bg-[#171614] hover:bg-[#2A2824] text-[#F5F2EB] border border-[#171614] shadow-sm"
                       }`}
                     >
                       Open Library
@@ -166,7 +189,7 @@ export default function AppHeader() {
                       onClick={() => {
                         window.dispatchEvent(new Event("vartacast-trigger-google-signin"));
                       }}
-                      className="hidden sm:inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-semibold whitespace-nowrap rounded-lg text-[#171614] hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors"
+                      className="hidden sm:inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-semibold whitespace-nowrap rounded-lg text-[#171614] hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#171614] transition-colors"
                     >
                       Login
                     </button>
@@ -175,8 +198,8 @@ export default function AppHeader() {
                       onClick={() => {
                         window.dispatchEvent(new Event("vartacast-header-start-cta"));
                       }}
-                      className={`min-h-[44px] inline-flex items-center px-3.5 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 transition-all ${
-"bg-[#D94126] hover:bg-[#C2361F] text-white border border-[#D94126] shadow-sm"
+                      className={`min-h-[44px] inline-flex items-center px-3.5 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#171614] focus-visible:ring-offset-2 transition-all ${
+"bg-[#171614] hover:bg-[#2A2824] text-[#F5F2EB] border border-[#171614] shadow-sm"
                       }`}
                     >
                       Start for Free
@@ -191,7 +214,7 @@ export default function AppHeader() {
                       type="button"
                       aria-label="Open navigation menu"
                       aria-expanded={mobileMenuOpen}
-                      className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#171614] hover:bg-black/5 border border-black/10 bg-white/60 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors"
+                      className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#171614] hover:bg-black/5 border border-black/10 bg-white/60 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#171614] transition-colors"
                     >
                       <Menu className="w-5 h-5" aria-hidden="true" />
                     </button>
@@ -202,13 +225,13 @@ export default function AppHeader() {
                   >
                     <SheetHeader className="px-5 h-16 flex-row items-center justify-between space-y-0 border-b border-white/10">
                       <SheetTitle className="text-base font-bold text-white">
-                        VartaCast <span className="text-orange-300 font-medium">Studio</span>
+                        VartaCast <span className="text-gray-300 font-medium">Studio</span>
                       </SheetTitle>
                       <SheetClose asChild>
                         <button
                           type="button"
                           aria-label="Close navigation menu"
-                          className="min-h-[44px] min-w-[44px] -mr-2 inline-flex items-center justify-center rounded-lg text-gray-200 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+                          className="min-h-[44px] min-w-[44px] -mr-2 inline-flex items-center justify-center rounded-lg text-gray-200 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors"
                         >
                           <X className="w-5 h-5" aria-hidden="true" />
                         </button>
@@ -221,7 +244,7 @@ export default function AppHeader() {
                           key={item.href}
                           href={item.href}
                           onClick={() => setMobileMenuOpen(false)}
-                          className="min-h-[44px] flex items-center px-3 rounded-xl text-base font-medium text-gray-100 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+                          className="min-h-[44px] flex items-center px-3 rounded-xl text-base font-medium text-gray-100 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors"
                         >
                           {item.label}
                         </a>
@@ -232,7 +255,7 @@ export default function AppHeader() {
                           <Link
                             href="/recordings"
                             onClick={() => setMobileMenuOpen(false)}
-                            className="min-h-[44px] flex items-center justify-center px-4 rounded-xl bg-orange-700 hover:bg-orange-800 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+                            className="min-h-[44px] flex items-center justify-center px-4 rounded-xl bg-[#F5F2EB] hover:bg-white text-[#171614] text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors"
                           >
                             Open Library
                           </Link>
@@ -244,7 +267,7 @@ export default function AppHeader() {
                                 setMobileMenuOpen(false);
                                 window.dispatchEvent(new Event("vartacast-trigger-google-signin"));
                               }}
-                              className="w-full min-h-[44px] flex items-center justify-center px-4 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+                              className="w-full min-h-[44px] flex items-center justify-center px-4 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors"
                             >
                               Login
                             </button>
@@ -254,7 +277,7 @@ export default function AppHeader() {
                                 setMobileMenuOpen(false);
                                 window.dispatchEvent(new Event("vartacast-header-start-cta"));
                               }}
-                              className="w-full min-h-[44px] flex items-center justify-center px-4 rounded-xl bg-orange-700 hover:bg-orange-800 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+                              className="w-full min-h-[44px] flex items-center justify-center px-4 rounded-xl bg-[#F5F2EB] hover:bg-white text-[#171614] text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors"
                             >
                               Start for Free
                             </button>

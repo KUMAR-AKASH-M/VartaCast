@@ -50,7 +50,7 @@ export default function RecordingControls({
               My track (1080p)
             </button>
           ) : (
-            <span className="booth-mono text-[10px] text-[#757068] px-2">Recording disabled</span>
+            <span className="booth-mono text-[10px] text-[#9E9990] px-2">Recording disabled</span>
           )
         ) : (
           <div className="flex flex-wrap items-center gap-2">
@@ -188,7 +188,7 @@ export default function RecordingControls({
 
               <div className="flex items-center">
                 <motion.div
-                  className="w-3 h-3 bg-red-500 rounded-full mr-2"
+                  className="w-3 h-3 bg-[#D94126] rounded-full mr-2"
                   animate={{ scale: [1, 1.35, 1], opacity: [1, 0.5, 1] }}
                   transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
                 />
@@ -214,11 +214,11 @@ export default function RecordingControls({
             <div className="bg-gray-900/40 p-4 rounded-xl border border-white/5">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-gray-300 font-medium">Upload progress</span>
-                <span className="text-green-400 font-bold tabular-nums">{uploadPercentage}%</span>
+                <span className="text-[#F5F2EB] font-bold tabular-nums">{uploadPercentage}%</span>
               </div>
               <div className="w-full bg-gray-800 rounded-full h-3 border border-white/10 overflow-hidden">
                 <div
-                  className="bg-gradient-to-r from-green-500 to-emerald-400 h-full rounded-full transition-all duration-300 relative overflow-hidden"
+                  className="bg-[#F5F2EB] h-full rounded-full transition-all duration-300 relative overflow-hidden"
                   style={{ width: `${uploadPercentage}%` }}
                 >
                   <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
@@ -256,24 +256,24 @@ export default function RecordingControls({
 
           <ul className="my-2 space-y-3 text-sm text-[#E8E2D6]">
             <li className="flex items-start">
-              <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+              <div className="bg-[#201E1B] p-1.5 rounded-full mr-3 border border-[#2D2A26]">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[#4FA86F] flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                 </svg>
               </div>
               <span className="pt-0.5">Recorded locally in high definition (1080p)</span>
             </li>
             <li className="flex items-start">
-              <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+              <div className="bg-[#201E1B] p-1.5 rounded-full mr-3 border border-[#2D2A26]">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[#4FA86F] flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                 </svg>
               </div>
               <span className="pt-0.5">Uploaded to the server in 10-second chunks</span>
             </li>
             <li className="flex items-start">
-              <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+              <div className="bg-[#201E1B] p-1.5 rounded-full mr-3 border border-[#2D2A26]">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[#4FA86F] flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                 </svg>
               </div>

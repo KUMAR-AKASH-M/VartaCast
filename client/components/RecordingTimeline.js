@@ -236,13 +236,15 @@ export default function RecordingTimeline({ recording }) {
             <Button type="button" variant="outline" size="sm" onClick={handlePreviewSelection}>
               Preview Trim
             </Button>
-            <span className="text-xs font-mono text-gray-300 ml-2">
-              Playhead: {formatPreciseTime(playheadMs)} / {formatPreciseTime(durationMs)}
-            </span>
           </div>
 
-          <div className="text-xs text-gray-400">
-            Trim length: <span className="font-mono text-orange-300 font-semibold">{formatPreciseTime(endMs - startMs)}</span>
+          <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-4 text-xs text-[#9E9990]">
+            <span className="font-mono text-gray-300">
+              Playhead: {formatPreciseTime(playheadMs)} / {formatPreciseTime(durationMs)}
+            </span>
+            <span>
+              Trim length: <span className="font-mono text-[#E0523B] font-semibold">{formatPreciseTime(endMs - startMs)}</span>
+            </span>
           </div>
         </div>
       </div>
@@ -252,8 +254,8 @@ export default function RecordingTimeline({ recording }) {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
             <h2 className="text-lg font-semibold text-white">Trim Timeline</h2>
-            <p className="text-xs text-gray-400">
-              Drag the orange start/end handles or click the waveform to move the playhead. Exporting creates a new copy and keeps &ldquo;{title}&rdquo; unchanged.
+            <p className="text-xs text-[#9E9990]">
+              Drag the vermilion start/end handles or click the waveform to move the playhead. Exporting creates a new copy and keeps &ldquo;{title}&rdquo; unchanged.
             </p>
           </div>
         </div>
@@ -274,7 +276,7 @@ export default function RecordingTimeline({ recording }) {
             {bars.map((val, idx) => (
               <div
                 key={idx}
-                className="w-1 rounded-full bg-indigo-400/60"
+                className="w-1 rounded-full bg-[#8A857B]/70"
                 style={{ height: `${Math.round(val * 78)}%` }}
               />
             ))}
@@ -292,7 +294,7 @@ export default function RecordingTimeline({ recording }) {
 
           {/* Selected trim region border */}
           <div
-            className="absolute inset-y-0 border-y-2 border-orange-400 bg-orange-500/10 pointer-events-none"
+            className="absolute inset-y-0 border-y-2 border-[#D94126] bg-[#D94126]/10 pointer-events-none"
             style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
           />
 
@@ -303,10 +305,10 @@ export default function RecordingTimeline({ recording }) {
             aria-label="Trim start handle"
             onMouseDown={(e) => { e.stopPropagation(); setDraggingHandle('start'); }}
             style={{ left: `${startPct}%` }}
-            className="absolute inset-y-0 -ml-1.5 w-3 bg-orange-500 hover:bg-orange-400 cursor-ew-resize z-10 flex items-center justify-center rounded-l"
+            className="absolute inset-y-0 -ml-2.5 w-5 bg-[#D94126] hover:bg-[#E0523B] cursor-ew-resize z-10 flex items-center justify-center rounded-l"
             title={`Start: ${formatPreciseTime(startMs)}`}
           >
-            <span className="w-0.5 h-8 bg-white/90 rounded pointer-events-none" />
+            <span className="flex gap-[3px] pointer-events-none" aria-hidden="true"><i className="w-[2px] h-8 bg-white/90 rounded" /><i className="w-[2px] h-8 bg-white/90 rounded" /></span>
           </button>
 
           {/* End handle */}
@@ -316,10 +318,10 @@ export default function RecordingTimeline({ recording }) {
             aria-label="Trim end handle"
             onMouseDown={(e) => { e.stopPropagation(); setDraggingHandle('end'); }}
             style={{ left: `${endPct}%` }}
-            className="absolute inset-y-0 -ml-1.5 w-3 bg-orange-500 hover:bg-orange-400 cursor-ew-resize z-10 flex items-center justify-center rounded-r"
+            className="absolute inset-y-0 -ml-2.5 w-5 bg-[#D94126] hover:bg-[#E0523B] cursor-ew-resize z-10 flex items-center justify-center rounded-r"
             title={`End: ${formatPreciseTime(endMs)}`}
           >
-            <span className="w-0.5 h-8 bg-white/90 rounded pointer-events-none" />
+            <span className="flex gap-[3px] pointer-events-none" aria-hidden="true"><i className="w-[2px] h-8 bg-white/90 rounded" /><i className="w-[2px] h-8 bg-white/90 rounded" /></span>
           </button>
 
           {/* Playhead line */}
@@ -339,7 +341,7 @@ export default function RecordingTimeline({ recording }) {
               <button
                 type="button"
                 onClick={() => setStartMs(Math.max(0, Math.min(playheadMs, endMs - 100)))}
-                className="text-xs text-orange-300 hover:text-orange-200 font-medium"
+                className="text-xs text-[#F5F2EB] underline underline-offset-2 hover:text-white font-medium"
               >
                 Set to playhead
               </button>
@@ -364,7 +366,7 @@ export default function RecordingTimeline({ recording }) {
               <button
                 type="button"
                 onClick={() => setEndMs(Math.min(durationMs, Math.max(playheadMs, startMs + 100)))}
-                className="text-xs text-orange-300 hover:text-orange-200 font-medium"
+                className="text-xs text-[#F5F2EB] underline underline-offset-2 hover:text-white font-medium"
               >
                 Set to playhead
               </button>
@@ -389,17 +391,17 @@ export default function RecordingTimeline({ recording }) {
         )}
 
         {exportedRecording && (
-          <div className="mt-4 p-4 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-4 p-4 rounded-xl bg-[#201E1B] border border-[#3E3A34] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-emerald-200">
+              <p className="text-sm font-semibold text-[#F5F2EB]">
                 Trimmed copy created: {exportedRecording.title}
               </p>
-              <p className="text-xs text-emerald-300/80 mt-0.5">
+              <p className="text-xs text-[#9E9990] mt-0.5">
                 Duration: {formatDuration(exportedRecording.totalDuration)} · Original recording left untouched.
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <Button asChild size="sm">
+              <Button asChild size="sm" className="!bg-[#F5F2EB] !text-[#171614] hover:!bg-white">
                 <Link href={`/recordings/${exportedRecording.id}`}>Open Trimmed Episode</Link>
               </Button>
               <Button asChild variant="outline" size="sm">
@@ -416,6 +418,7 @@ export default function RecordingTimeline({ recording }) {
           <Button
             type="button"
             variant="primary"
+            className="!bg-[#F5F2EB] !text-[#171614] hover:!bg-white"
             onClick={handleExport}
             disabled={exporting || startMs >= endMs || endMs - startMs < 100}
           >

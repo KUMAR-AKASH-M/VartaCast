@@ -10,6 +10,9 @@ import TranscriptTabs from '../../../components/TranscriptTabs';
 import { formatDuration, formatDate } from '../../../utils/formatters';
 import { apiFetch, mintMediaToken, mediaUrl, getSessionUser } from '../../../utils/auth';
 
+// #6: detail/edit/sync are intentionally dark (Oxide Booth post-production),
+// while library/shared/legal/404 are light (Oxide Desk). The split is a
+// design decision, not an accident — AppHeader keys its pill off the route.
 export default function RecordingDetailsPage({ params }) {
   const { recordingId } = params;
   const router = useRouter();
@@ -165,7 +168,7 @@ export default function RecordingDetailsPage({ params }) {
           <div className="mt-4">
             <button 
               onClick={() => router.push('/recordings')}
-              className="text-[#F0B8AC] hover:text-white min-h-[44px] inline-flex items-center font-semibold"
+              className="text-gray-200 hover:text-white underline underline-offset-4 min-h-[44px] inline-flex items-center font-semibold"
             >
               &larr; Back to Recordings
             </button>
@@ -182,7 +185,7 @@ export default function RecordingDetailsPage({ params }) {
           <h3 className="font-bold text-xl text-white mb-2">Recording Not Found</h3>
           <p>The requested recording could not be found or has been deleted.</p>
           <div className="mt-6">
-            <Link href="/recordings" className="inline-block bg-[#C2361F] text-white px-6 min-h-[44px] inline-flex items-center rounded-full font-semibold hover:bg-[#A82E1A] transition-colors">
+            <Link href="/recordings" className="bg-[#F5F2EB] text-[#171614] px-6 min-h-[44px] inline-flex items-center rounded-full font-semibold hover:bg-white transition-colors">
               Back to Recordings
             </Link>
           </div>
@@ -212,7 +215,7 @@ export default function RecordingDetailsPage({ params }) {
       </div>
       
       <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-4 sm:p-6 mb-8 flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-start">
-        <div>
+        <div className="min-w-0 flex-1">
           {editingTitle ? (
             <div className="mb-2">
               <input
@@ -221,11 +224,11 @@ export default function RecordingDetailsPage({ params }) {
                 onKeyDown={(e) => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') setEditingTitle(false); }}
                 maxLength={200}
                 autoFocus
-                className="w-full bg-gray-800 border border-[#D94126] text-white text-xl sm:text-2xl font-bold rounded-xl px-3 py-2 mb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]"
+                className="w-full bg-gray-800 border border-white/30 text-white text-xl sm:text-2xl font-bold rounded-xl px-3 py-2 mb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]"
                 aria-label="Episode title"
               />
               <div className="flex items-center gap-2">
-                <button onClick={saveTitle} disabled={renaming} className="bg-[#C2361F] text-white px-4 min-h-[44px] rounded-full text-sm font-semibold hover:bg-[#A82E1A] disabled:opacity-50">
+                <button onClick={saveTitle} disabled={renaming} className="bg-[#F5F2EB] text-[#171614] px-4 min-h-[44px] rounded-full text-sm font-semibold hover:bg-white disabled:opacity-50">
                   {renaming ? 'Saving…' : 'Save'}
                 </button>
                 <button onClick={() => { setEditingTitle(false); setRenameError(null); }} className="text-gray-400 hover:text-white text-sm px-3 min-h-[44px] rounded-full">
@@ -235,11 +238,11 @@ export default function RecordingDetailsPage({ params }) {
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-3 mb-2">
-              <h1 className="text-2xl sm:text-3xl font-bold text-white break-words min-w-0">{recording.title || `${recording.userName}'s Recording`}</h1>
+            <div className="flex items-start gap-2 mb-2">
+              <h1 className="text-xl sm:text-3xl font-bold text-white break-words min-w-0 line-clamp-2">{recording.title || `${recording.userName}'s Recording`}</h1>
               <button
                 onClick={() => { setTitleDraft(recording.title || `${recording.userName}'s Recording`); setRenameError(null); setEditingTitle(true); }}
-                className="text-gray-400 hover:text-white text-sm shrink-0 min-h-[44px] px-2 -mr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] rounded-full"
+                className="text-gray-400 hover:text-white underline underline-offset-4 text-sm shrink-0 min-h-[44px] px-2 -my-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] rounded-full"
                 title="Rename episode"
               >
                 Rename
@@ -255,7 +258,7 @@ export default function RecordingDetailsPage({ params }) {
               <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" /></svg>
               {formatDuration(recording.totalDuration)}
             </span>
-            <span className="flex items-center gap-1 bg-gray-800 px-3 py-1 rounded-full text-[#F0B8AC] max-w-full break-all">
+            <span className="flex items-center gap-1 bg-gray-800 px-3 py-1 rounded-full text-gray-200 max-w-full break-all">
               Room: {recording.roomId}
             </span>
           </div>
@@ -264,7 +267,7 @@ export default function RecordingDetailsPage({ params }) {
           {isOwner && recording.isMerged && (
             <Link
               href={`/recordings/${recordingId}/edit`}
-              className="bg-[#C2361F] hover:bg-[#A82E1A] text-white px-4 min-h-[44px] inline-flex items-center rounded-full text-sm font-semibold transition-colors whitespace-nowrap"
+              className="bg-[#F5F2EB] hover:bg-white text-[#171614] px-4 min-h-[44px] inline-flex items-center rounded-full text-sm font-semibold transition-colors whitespace-nowrap"
             >
               Trim Episode
             </Link>
@@ -356,7 +359,7 @@ export default function RecordingDetailsPage({ params }) {
                 <div>
                   <p className="text-sm text-red-400 font-medium mb-3">Delete this recording for good?</p>
                   <div className="flex items-center gap-2">
-                    <button onClick={deleteRecording} disabled={deleting} className="bg-[#8F2A16] text-white px-4 min-h-[44px] rounded-full text-sm font-semibold hover:bg-[#7A2212] disabled:opacity-50">
+                    <button onClick={deleteRecording} disabled={deleting} className="bg-red-600/20 text-[#F0B8AC] border border-red-500/50 px-4 min-h-[44px] rounded-full text-sm font-semibold hover:bg-red-600/30 disabled:opacity-50">
                       {deleting ? 'Deleting…' : 'Yes, delete it'}
                     </button>
                     <button onClick={() => { setConfirmingDelete(false); setDeleteError(null); }} className="text-gray-400 hover:text-white text-sm px-3 min-h-[44px] rounded-full">

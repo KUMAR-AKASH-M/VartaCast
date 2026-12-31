@@ -81,7 +81,7 @@ export default function WaveformTrack({ recording, colorClass, width, duration, 
 
       {/* Loading state */}
       {!isLoaded && !error && (
-        <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
+        <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none pl-[108px] pr-2">
           <div className="flex space-x-1">
             <div className="w-1.5 h-1.5 bg-white rounded-full animate-bounce"></div>
             <div className="w-1.5 h-1.5 bg-white rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
@@ -92,14 +92,14 @@ export default function WaveformTrack({ recording, colorClass, width, duration, 
 
       {/* Error state */}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
-          <span className="text-white/80 text-xs bg-black/40 rounded-full px-2 py-0.5">{error}</span>
+        <div className="absolute inset-0 flex items-center justify-start z-20 pointer-events-none pl-[108px] pr-2">
+          <span className="text-white/90 text-xs bg-black/50 rounded-full px-2.5 py-1 max-w-full truncate">{error}</span>
         </div>
       )}
 
       {/* Recording Info Overlay */}
-      <div className="absolute inset-0 flex flex-col justify-start p-1 pl-24 z-30 pointer-events-none drop-shadow-md">
-        <div className="text-white text-xs font-semibold truncate drop-shadow-md">
+      <div className="absolute inset-0 flex flex-col justify-start pt-2 px-2 pl-[108px] z-30 pointer-events-none drop-shadow-md">
+        <div className="text-white text-[11px] leading-tight font-semibold truncate drop-shadow-md">
           {recording.userName}
         </div>
       </div>

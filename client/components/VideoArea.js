@@ -83,7 +83,7 @@ export default function VideoArea({
   if (isProducer && !hasRemoteStreams) {
     stage = (
       <div className="w-full max-w-[720px] aspect-video max-h-full rounded-xl bg-[#201E1B] border border-[#2D2A26] flex flex-col items-center justify-center p-6 text-center gap-2">
-        <p className="booth-label">Producer view</p>
+        <p className="booth-label !text-[#9E9990]">Producer view</p>
         <p className="booth-serif text-[#A6A096] text-lg">Waiting for speakers to join the stage…</p>
         {onInvite && (
           <button type="button" onClick={onInvite} className="booth-pill mt-2">Invite participants</button>
@@ -97,7 +97,7 @@ export default function VideoArea({
         <div className="hidden md:flex aspect-video w-full rounded-xl border border-dashed border-[#2D2A26] bg-transparent flex-col items-center justify-center gap-3 p-6 text-center">
           <p className="booth-serif text-[#A6A096] text-lg">Waiting for guest</p>
           {onInvite && (
-            <button type="button" onClick={onInvite} className="booth-pill">Copy link</button>
+            <button type="button" onClick={onInvite} className="booth-pill">Invite guest</button>
           )}
         </div>
       </div>

@@ -161,23 +161,24 @@ export default function ShareInMeetingPanel({
       {(onCopyInvite || onCreateGuestLink) && (
         <div className="rounded-xl border border-white/10 bg-gray-900/70 p-3 space-y-2.5">
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">
-              Invite to studio
+            <h4 className="booth-mono text-[11px] font-semibold text-[#F5F2EB]">
+              01 Invite to studio
             </h4>
-            <p className="text-[11px] text-gray-400 mt-0.5">
-              Share the Studio ID for signed-in hosts, or create a 7-day guest link (no account needed).
+            <p className="text-[11px] text-[#9E9990] mt-0.5">
+              Send the guest link — no account needed, valid 7 days. The invite link and Studio ID are for signed-in hosts.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {onCopyId && (
+            {onCreateGuestLink && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={onCopyId}
-                className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
+                onClick={onCreateGuestLink}
+                disabled={guestInviteBusy}
+                className="!bg-[#F5F2EB] !text-[#171614] hover:!bg-white border-transparent font-semibold"
               >
-                {copiedType === 'id' ? 'ID Copied' : 'Copy ID'}
+                {copiedType === 'guest' ? 'Guest link copied' : 'Copy guest link'}
               </Button>
             )}
             {onCopyInvite && (
@@ -186,21 +187,22 @@ export default function ShareInMeetingPanel({
                 variant="outline"
                 size="sm"
                 onClick={onCopyInvite}
-                className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
+                className={onCreateGuestLink
+                  ? "bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
+                  : "!bg-[#F5F2EB] !text-[#171614] hover:!bg-white border-transparent font-semibold"}
               >
-                {copiedType === 'link' ? 'Invite Copied' : 'Copy Invite Link'}
+                {copiedType === 'link' ? 'Invite link copied' : 'Copy invite link'}
               </Button>
             )}
-            {onCreateGuestLink && (
+            {onCopyId && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={onCreateGuestLink}
-                disabled={guestInviteBusy}
+                onClick={onCopyId}
                 className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100"
               >
-                {copiedType === 'guest' ? 'Guest Link Copied' : 'Guest Link'}
+                {copiedType === 'id' ? 'ID copied' : 'Copy ID'}
               </Button>
             )}
             {localHasGuestInvite && onRevokeGuestLink && (
@@ -210,14 +212,14 @@ export default function ShareInMeetingPanel({
                 size="sm"
                 onClick={onRevokeGuestLink}
                 disabled={guestInviteBusy}
-                className="border-red-500/40 bg-red-950/20 text-red-300 hover:bg-red-500/15 hover:text-red-200 hover:border-red-400/50"
+                className="border-[#E0523B]/40 bg-[#3A1D18] text-[#F0B8AC] hover:bg-[#3A1D18] hover:text-white hover:border-[#E0523B]/60"
               >
                 Revoke Guest Link
               </Button>
             )}
           </div>
           {guestInviteError && (
-            <p className="text-xs text-red-300">{guestInviteError}</p>
+            <p className="text-xs text-[#F0B8AC]">{guestInviteError}</p>
           )}
         </div>
       )}
@@ -226,8 +228,8 @@ export default function ShareInMeetingPanel({
       <div className="space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="font-semibold text-white text-sm">Share recording</h3>
-            <p className="text-[11px] text-gray-400 mt-0.5">
+            <h3 className="booth-mono text-[11px] font-semibold text-[#F5F2EB]">02 Share recording</h3>
+            <p className="text-[11px] text-[#9E9990] mt-0.5">
               Host-only links expire after 7 days and can be revoked any time. Guests never see these controls.
             </p>
           </div>
@@ -256,7 +258,7 @@ export default function ShareInMeetingPanel({
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+          <div className="rounded-xl border border-[#E0523B]/40 bg-[#3A1D18] px-3 py-2 text-xs text-[#F0B8AC]">
             {error}
           </div>
         )}
@@ -285,10 +287,10 @@ export default function ShareInMeetingPanel({
                 : (rec.duration > 0 ? formatDuration(rec.duration) : (isInProgress ? 'Live' : '00:00'));
               const statusLabel = isReady ? 'Ready' : isInProgress ? 'Recording' : 'Rendering';
               const statusClass = isReady
-                ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
+                ? 'bg-[#201E1B] border-[#3E3A34] text-[#F5F2EB]'
                 : isInProgress
-                  ? 'bg-red-500/20 border-red-400/40 text-red-200'
-                  : 'bg-gray-800 border-white/15 text-gray-200';
+                  ? 'bg-[#D94126]/15 border-[#D94126]/40 text-[#F0B8AC]'
+                  : 'bg-gray-800 border-white/15 text-[#9E9990]';
               const isBusy = busyId === rec.id;
 
               return (
@@ -307,7 +309,7 @@ export default function ShareInMeetingPanel({
                           {statusLabel}
                         </Badge>
                       </div>
-                      <div className="text-xs text-gray-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <div className="text-xs text-[#9E9990] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span>{rec.userName}</span>
                         <span>·</span>
                         <span className="tabular-nums">{durationDisplay}</span>
@@ -327,7 +329,7 @@ export default function ShareInMeetingPanel({
                         size="sm"
                         disabled={isBusy}
                         onClick={() => handleMintShare(rec.id, { autoCopy: true })}
-                        className="bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100 shrink-0"
+                        className="!bg-[#F5F2EB] !text-[#171614] hover:!bg-white border-transparent font-semibold shrink-0"
                       >
                         {isBusy ? 'Creating...' : 'Create share link'}
                       </Button>
@@ -341,7 +343,7 @@ export default function ShareInMeetingPanel({
                         aria-readonly="true"
                         aria-label={`Share URL for ${rec.title}`}
                         tabIndex={0}
-                        className="w-full bg-gray-950 text-gray-200 font-mono text-[11px] leading-relaxed px-3 py-2 rounded-lg border border-white/15 break-all select-all focus:outline-none focus:ring-2 focus:ring-orange-500"
+                        className="w-full bg-gray-950 text-gray-200 font-mono text-[11px] leading-relaxed px-3 py-2 rounded-lg border border-white/15 break-all select-all focus:outline-none focus:ring-2 focus:ring-[#F5F2EB]"
                       >
                         {shareUrl}
                       </div>
@@ -372,7 +374,7 @@ export default function ShareInMeetingPanel({
                           size="sm"
                           disabled={isBusy}
                           onClick={() => handleRevokeShare(rec.id)}
-                          className="border-red-500/40 bg-red-950/20 text-red-300 hover:bg-red-500/15 hover:text-red-200 hover:border-red-400/50"
+                          className="border-[#E0523B]/40 bg-[#3A1D18] text-[#F0B8AC] hover:bg-[#3A1D18] hover:text-white hover:border-[#E0523B]/60"
                         >
                           {isBusy ? 'Revoking...' : 'Revoke'}
                         </Button>

@@ -16,7 +16,8 @@ import {
 
 /**
  * Single account menu in the top header built on shadcn DropdownMenu + Avatar.
- * White pill on every route (matches the landing nav). While the session is
+ * Surface-aware pill (#18): white on light Oxide Desk, dark translucent on
+ * dark Oxide Booth headers. While the session is
  * being restored from storage, a same-size skeleton pill reserves the space
  * so the header does not jump when the real pill appears.
  */
@@ -41,7 +42,7 @@ export default function HeaderProfile({ lightSurface = false, compact = false })
       return <span aria-hidden="true" className="inline-block h-7 w-7 rounded-full bg-[#201E1B] border border-[#2D2A26]" />;
     }
     return (
-      <span className="vc-profile-skeleton" aria-hidden="true">
+      <span className={lightSurface ? "vc-profile-skeleton" : "vc-profile-skeleton vc-profile-skeleton-dark"} aria-hidden="true">
         <i />
         <b />
       </span>
@@ -67,25 +68,27 @@ export default function HeaderProfile({ lightSurface = false, compact = false })
           type="button"
           aria-label="Account menu"
           className={compact
-            ? "min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"
-            : "min-h-[44px] sm:min-w-[132px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-full border bg-white hover:bg-[#FAF8F4] border-black/10 shadow-[0_4px_16px_rgba(23,22,20,0.06)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"}
+            ? "min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]"
+            : lightSurface
+              ? "min-h-[44px] sm:min-w-[132px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-full border bg-white hover:bg-[#FAF8F4] border-black/10 shadow-[0_4px_16px_rgba(23,22,20,0.06)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#171614]"
+              : "min-h-[44px] sm:min-w-[132px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-full border bg-[#1F1D1A]/90 hover:bg-[#2A2824] border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.25)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]"}
         >
-          <Avatar className={compact ? "h-7 w-7 bg-[#F5F2EB] text-[#171614]" : "h-7 w-7 border-2 border-[#D94126]"}>
+          <Avatar className={compact ? "h-7 w-7 bg-[#F5F2EB] text-[#171614]" : lightSurface ? "h-7 w-7 border border-black/15" : "h-7 w-7 border border-white/25"}>
             {user.picture && (
               <AvatarImage src={user.picture} alt={user.name} referrerPolicy="no-referrer" />
             )}
-            <AvatarFallback className={compact ? "bg-[#F5F2EB] text-[#171614] font-bold" : ""}>
+            <AvatarFallback className={compact || lightSurface ? "bg-[#EFECE4] text-[#171614] font-bold" : "bg-[#2D2A26] text-[#F5F2EB] font-bold"}>
               {(user.name || '?')[0].toUpperCase()}
             </AvatarFallback>
           </Avatar>
           {!compact && (
-          <span className="vc-profile-name hidden sm:block text-sm font-medium max-w-[160px] truncate text-[#171614]">
+          <span className={`vc-profile-name hidden sm:block text-sm font-medium max-w-[160px] truncate ${lightSurface ? "text-[#171614]" : "text-[#F5F2EB]"}`}>
             {user.name}
           </span>
           )}
           {!compact && (
           <svg
-            className="w-4 h-4 text-[#4A463F] ml-auto"
+            className={`w-4 h-4 ml-auto ${lightSurface ? "text-[#4A463F]" : "text-[#A6A096]"}`}
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"

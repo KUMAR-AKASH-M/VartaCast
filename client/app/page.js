@@ -8,7 +8,7 @@ import HeaderProfile from "../components/HeaderProfile";
 const RECENT_STUDIOS_KEY = "vartacast_recent_studios";
 
 
-const steps=[['01','Create a room','One link for your guest. No install, no account for them.'],['02','Record locally','Every voice captured on its own device, not squeezed through the call.'],['03','Transcribe offline','faster-whisper runs on your machine. No API key, no per-minute bill.'],['04','Share the take','Send a link during the session. It turns ready when rendering finishes.']];
+const steps=[['01','Create room','One link for your guest. No install, no account for them.'],['02','Record locally','Every voice captured on its own device, not squeezed through the call.'],['03','Transcribe offline','faster-whisper runs on your machine. No API key, no per-minute bill.'],['04','Share the take','Send a link during the session. It turns ready when rendering finishes.']];
 const faqs=[['Does my guest need an account?','No. Guests join from the invite link and record their own local track.'],['Where does transcription run?','On your machine with faster-whisper. Raw audio stays private and offline.'],['What if an upload drops?','Chunks retry and the take stays in the library with its status visible.'],['Is it production ready?','Honest answer: solo beta, self-hosted. Built in the open, not pretending to be a big platform.']];
 
 export default function Home() {
@@ -496,7 +496,7 @@ export default function Home() {
           <h1 id="hero-heading">Record the conversation.<br /><em>Keep every voice clean.</em></h1>
           <p className="vc-lede">Invite a guest by link, record each track locally in the browser, then transcribe offline on your own machine.</p>
           <div className="vc-cta">
-            <button type="button" className="vc-btn vc-btn-solid vc-btn-lg" style={{ border: 0, cursor: "pointer", font: "inherit" }} onClick={() => openEntry("host")}>Create a room</button>
+            <button type="button" className="vc-btn vc-btn-solid vc-btn-lg" style={{ border: 0, cursor: "pointer", font: "inherit" }} onClick={() => openEntry("host")}>Create room</button>
             <a className="vc-btn vc-btn-ghost vc-btn-lg" href="#workflow">How it works</a>
           </div>
           <p className="vc-meta">NO API KEY · NO CLOUD TAX · GUEST NEEDS NO ACCOUNT</p>
@@ -553,7 +553,7 @@ export default function Home() {
         <h2>Questions, answered plainly.</h2>
         {faqs.map((f, i) => (
           <div key={i} className="vc-q">
-            <button type="button" aria-expanded={openFaq === i} onClick={() => setOpenFaq(openFaq === i ? -1 : i)}><span>Q0{i + 1}</span>{f[0]}<i>{openFaq === i ? "−" : "+"}</i></button>
+            <button type="button" aria-expanded={openFaq === i} onClick={() => setOpenFaq(openFaq === i ? -1 : i)}><span>{String(i + 1).padStart(2, "0")}</span>{f[0]}<i>{openFaq === i ? "−" : "+"}</i></button>
             {openFaq === i && <p>{f[1]}</p>}
           </div>
         ))}
@@ -561,7 +561,7 @@ export default function Home() {
 
       <footer className="vc-footer">
         <div className="vc-foot-links">
-          <span>VartaCast</span>
+          <span className="vc-logo"><span className="vc-dot" aria-hidden="true" />VartaCast</span>
           <span>Next.js · WebRTC · faster-whisper</span>
           <span className="vc-foot-legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="https://github.com/KUMAR-AKASH-M/VartaCast">GitHub</a></span>
         </div>
@@ -626,7 +626,7 @@ export default function Home() {
                         </div>
                       )}
                       {error && <div id="host-form-error" role="alert" className="vc-error">{error}</div>}
-                      <button type="submit" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" disabled={isLoading}>{isLoading ? "Connecting..." : isCreating ? "Create Studio" : "Join Studio"}</button>
+                      <button type="submit" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" disabled={isLoading}>{isLoading ? "Connecting..." : isCreating ? "Create room" : "Join studio"}</button>
                       <p style={{ marginTop: 12, textAlign: "center" }}>Up to 10 people per studio · No account needed for guests.</p>
                     </form>
                   </div>

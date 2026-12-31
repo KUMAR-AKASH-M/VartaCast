@@ -378,8 +378,8 @@ export default function Lobby({ roomId, userName, onJoin, studioTitle = '' }) {
               {isVideoOff ? 'Cam off' : hasPreviewVideo ? 'Cam ready' : 'No camera'}
             </span>
           </div>
-          <span className="booth-namepill">{displayName || userName}</span>
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
+          <span className="booth-namepill" style={{ maxWidth: '42%' }}><span className="truncate min-w-0">{displayName || userName}</span></span>
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2 max-[479px]:left-auto max-[479px]:right-3 max-[479px]:translate-x-0">
             <button type="button" onClick={() => setIsMuted(!isMuted)} aria-pressed={isMuted}
               aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'} title={isMuted ? 'Unmute microphone' : 'Mute microphone'}
               className={`w-10 h-10 rounded-full grid place-items-center border ${isMuted ? 'bg-[#3A1D18] border-[#E0523B]/60 text-[#E0523B]' : 'bg-[#171614]/90 border-[#3E3A34] text-[#F5F2EB]'}`}>
@@ -395,7 +395,7 @@ export default function Lobby({ roomId, userName, onJoin, studioTitle = '' }) {
 
         {/* Controls */}
         <div className="w-full max-w-[420px] lg:max-w-[360px] mx-auto lg:mx-0">
-          <p className="booth-label">01 Green Room</p>
+          <p className="booth-label !text-[#9E9990]">01 Green Room</p>
           <h1 className="text-[32px] leading-tight font-medium tracking-[-0.02em] mt-2">{studioTitle || 'Your studio'}</h1>
           <p className="booth-serif text-[#A6A096] text-[17px] mt-1">Local tracks record straight to your device.</p>
 
@@ -414,7 +414,7 @@ export default function Lobby({ roomId, userName, onJoin, studioTitle = '' }) {
               placeholder="Your name"
             />
             <div>
-              <label className="booth-label block mb-2">02 Microphone</label>
+              <label className="booth-label !text-[#9E9990] block mb-2">02 Microphone</label>
               {deviceSelect(selectedDevices.audioInput,
                 (e) => setSelectedDevices({ ...selectedDevices, audioInput: e.target.value }),
                 devices.audioInputs, 'No microphone detected', devices.audioInputs.length === 0)}
@@ -423,19 +423,19 @@ export default function Lobby({ roomId, userName, onJoin, studioTitle = '' }) {
                   <i key={i} className={i < segOn ? (i > 23 ? 'on3' : i > 17 ? 'on2' : 'on1') : ''} />
                 ))}
               </div>
-              <p className="booth-mono text-[10px] text-[#757068] mt-1.5">
+              <p className="booth-mono text-[10px] text-[#9E9990] mt-1.5">
                 {isMuted ? 'Muted' : hasPreviewAudio ? 'Speak to test' : 'No signal'}
               </p>
             </div>
             <div>
-              <label className="booth-label block mb-2">03 Camera</label>
+              <label className="booth-label !text-[#9E9990] block mb-2">03 Camera</label>
               {deviceSelect(selectedDevices.videoInput,
                 (e) => setSelectedDevices({ ...selectedDevices, videoInput: e.target.value }),
                 devices.videoInputs, 'No camera detected', isVideoOff || devices.videoInputs.length === 0)}
             </div>
             {devices.audioOutputs.length > 0 && (
               <div>
-                <label className="booth-label block mb-2">04 Speakers</label>
+                <label className="booth-label !text-[#9E9990] block mb-2">04 Speakers</label>
                 <div className="flex gap-2">
                   <div className="flex-1 min-w-0">
                     {deviceSelect(selectedDevices.audioOutput,
@@ -447,8 +447,11 @@ export default function Lobby({ roomId, userName, onJoin, studioTitle = '' }) {
               </div>
             )}
             <label className="flex items-start gap-3 cursor-pointer pt-1">
-              <input type="checkbox" checked={isProducer} onChange={(e) => setIsProducer(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[#F5F2EB]" />
+              <span className="relative mt-0.5 shrink-0 inline-flex">
+                <input type="checkbox" checked={isProducer} onChange={(e) => setIsProducer(e.target.checked)}
+                  className="peer h-[18px] w-[18px] appearance-none rounded-[4px] border border-[#3E3A34] bg-[#201E1B] checked:bg-[#F5F2EB] checked:border-[#F5F2EB] cursor-pointer" />
+                <Check className="w-3.5 h-3.5 absolute inset-0 m-auto text-[#171614] opacity-0 peer-checked:opacity-100 pointer-events-none" aria-hidden="true" />
+              </span>
               <span>
                 <span className="block text-sm font-medium">Join as Producer</span>
                 <span className="block text-xs text-[#A6A096] mt-0.5">Invisible &amp; not recorded. Manage the room and chat only.</span>
@@ -461,7 +464,7 @@ export default function Lobby({ roomId, userName, onJoin, studioTitle = '' }) {
             {isJoining ? 'Connecting to Studio…' : 'Enter Studio'}
           </button>
           <div className="mt-3 flex items-center justify-between gap-3">
-            <p className="booth-mono text-[10px] text-[#757068]">
+            <p className="booth-mono text-[10px] text-[#9E9990]">
               {devices.audioInputs.length} mic · {devices.videoInputs.length} cam · Headphones recommended
             </p>
             <button type="button" onClick={detectDevices} disabled={isCheckingDevices}
@@ -469,9 +472,6 @@ export default function Lobby({ roomId, userName, onJoin, studioTitle = '' }) {
               {isCheckingDevices ? 'Checking…' : 'Retry devices'}
             </button>
           </div>
-          <button type="button" onClick={() => handleCopy('id')} className="booth-mono text-[10px] text-[#757068] hover:text-[#F5F2EB] mt-2">
-            {copiedType === 'id' ? 'Studio ID copied' : 'Copy studio ID'}
-          </button>
         </div>
       </main>
     </div>

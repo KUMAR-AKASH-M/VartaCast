@@ -84,6 +84,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   const [uploadProgress, setUploadProgress] = useState({ uploaded: 0, total: 0 });
   const [showRecordingOptions, setShowRecordingOptions] = useState(false);
   const [recordingError, setRecordingError] = useState(null);
+  const [dismissedBanner, setDismissedBanner] = useState(null);
   // Room recording is only 'recording' after a local recorder actually
   // started; 'starting' while acquiring media. Never optimistic — a failed
   // start must not show Stop All / Recording badge / success toast.
@@ -559,7 +560,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
       <div className="booth flex-1 flex items-center justify-center min-h-[100dvh] p-4">
         <div className="max-w-md w-full bg-[#171614] border border-[#2D2A26] rounded-xl p-6 text-center">
           {!joinError ? (
-            <div className="inline-block animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#D94126] mb-4" />
+            <div className="inline-block animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#F5F2EB] mb-4" />
           ) : (
             <div className="w-10 h-10 rounded-full bg-[#3A1D18] border border-[#E0523B]/50 text-[#E0523B] flex items-center justify-center mx-auto mb-4 font-bold">
               !
@@ -621,16 +622,38 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   );
 
   const connHealthy = hasJoinedRoom && !joinError && !joinTimedOut;
-  const connDot = (
+  // Labelled connection pill (not a bare dot); hidden beside REC ERROR when
+  // the connection itself is healthy so error state is not contradicted.
+  const connDot = (recError && connHealthy) ? null : (
     <button
       type="button"
       onClick={connHealthy ? undefined : forceReconnect}
       title={connHealthy ? `Connected${networkQuality && networkQuality !== 'unknown' ? ` · ${networkQuality}` : ''}` : `${connectionStatus} — click to reconnect`}
       aria-label={connHealthy ? 'Connected' : 'Reconnect'}
-      className="booth-conn"
-      style={{ background: joinError ? '#E0523B' : connHealthy ? '#4FA86F' : '#D99B26' }}
-    />
+      className="inline-flex items-center gap-1.5 h-6 px-2 rounded-full border border-[#2D2A26] bg-[#201E1B] shrink-0"
+    >
+      <span className="w-1.5 h-1.5 rounded-full shrink-0" aria-hidden="true"
+        style={{ background: joinError ? '#E0523B' : connHealthy ? '#4FA86F' : '#D99B26' }} />
+      <span className="booth-mono text-[9px] text-[#9E9990] hidden min-[480px]:inline">
+        {connHealthy ? 'Connected' : 'Reconnect'}
+      </span>
+    </button>
   );
+
+  // One actionable media banner: recording error wins over the join-time
+  // media warning instead of stacking two near-identical messages.
+  const bannerText = (recordingError || recording.recordingError) || mediaWarning || null;
+  const bannerIsError = Boolean(recordingError || recording.recordingError);
+  const showBanner = Boolean(bannerText) && bannerText !== dismissedBanner;
+  const bannerRetryable = Boolean(bannerText) && /permission|camera|microphone|media|stream/i.test(bannerText);
+  const retryPermissions = async () => {
+    setDismissedBanner(null);
+    const stream = await initHighQualityStream({ openModal: false });
+    if (stream) setRecordingError(null);
+  };
+  const hasLocalTrack = Boolean((isScreenSharing && screenStream) || localStream || highQualityStream);
+  const recordUnavailable = !anyRoomRecording && !hasLocalTrack
+    && Boolean(mediaWarning || deviceSettings?.mediaUnavailable || recError);
 
   const railTabs = showHostRailUi
     ? [
@@ -665,7 +688,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
 
   const guestPeople = (
     <div>
-      <p className="booth-label">01 In room</p>
+      <p className="booth-label !text-[#9E9990]">01 In room</p>
       {(participants.length ? participants : [{ id: 'self', name: userName }]).map((participant) => (
         <div key={participant.id || participant.socketId} className="booth-row">
           <span className={`booth-avatar ${participant.name === userName ? '' : 'alt'}`}>
@@ -674,12 +697,12 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           <span className="min-w-0 flex-1 text-sm font-medium truncate">
             {participant.name}{participant.name === userName ? ' (You)' : ''}
           </span>
-          <span className="booth-mono text-[10px] text-[#757068]">
+          <span className="booth-mono text-[10px] text-[#9E9990]">
             {participant.isMuted ? 'Muted' : 'Live'}
           </span>
         </div>
       ))}
-      <p className="booth-label mt-5">02 Capacity</p>
+      <p className="booth-label !text-[#9E9990] mt-5">02 Capacity</p>
       <div className="booth-row justify-between">
         <span className="text-sm">{participants.length || 1} of {roomSettings?.maxParticipants || 10} filled</span>
       </div>
@@ -742,7 +765,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
             />
             {railTab === 'studio' && (
               <>
-                <p className="booth-label mt-6">03 Session</p>
+                <p className="booth-label !text-[#9E9990] mt-6">03 Session</p>
                 {[
                   ['Recording', anyRoomRecording ? 'Active' : roomRecordingState === 'starting' ? 'Starting…' : roomRecordingState === 'saving' ? 'Saving…' : 'Ready'],
                   ['In studio', String(participants.length || 1)],
@@ -755,7 +778,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
                     <span className="text-[13px] font-medium tabular-nums">{value}</span>
                   </div>
                 ))}
-                <p className="text-[11px] text-[#757068] leading-relaxed mt-3">
+                <p className="text-[11px] text-[#9E9990] leading-relaxed mt-3">
                   Each participant records a local track; merge finished tracks from Post-Production after stopping.
                 </p>
               </>
@@ -770,14 +793,26 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
     <button
       type="button"
       disabled={roomRecordingState === 'starting' || roomRecordingState === 'saving'}
-      onClick={() => setRecordAllConfirm(anyRoomRecording ? 'stop' : 'start')}
+      aria-disabled={recordUnavailable || undefined}
+      title={recordUnavailable ? 'Recording unavailable — allow camera/microphone access first' : undefined}
+      onClick={() => {
+        if (recordUnavailable) {
+          setDismissedBanner(null);
+          if (!recordingError) {
+            setRecordingError('Camera/microphone permission was not granted, so recording cannot start. Allow access for this site, then Retry permissions.');
+          }
+          return;
+        }
+        setRecordAllConfirm(anyRoomRecording ? 'stop' : 'start');
+      }}
       aria-label={anyRoomRecording ? 'Stop recording for all' : 'Start recording for all'}
       className={anyRoomRecording ? 'booth-stop' : 'booth-record'}
+      style={recordUnavailable ? { background: '#2D2A26', borderColor: '#3E3A34', color: '#9E9990', cursor: 'not-allowed' } : undefined}
     >
       {anyRoomRecording ? (
         <><i className="w-2.5 h-2.5 bg-[#D94126] inline-block shrink-0" aria-hidden="true" /><span>Stop All</span></>
       ) : (
-        <><i className="w-2.5 h-2.5 rounded-full bg-[#F5F2EB] inline-block shrink-0" aria-hidden="true" /><span>{roomRecordingState === 'starting' ? 'Arming…' : 'Record'}</span></>
+        <><i className={`w-2.5 h-2.5 rounded-full inline-block shrink-0 ${recordUnavailable ? 'bg-[#9E9990]' : 'bg-[#F5F2EB]'}`} aria-hidden="true" /><span>{roomRecordingState === 'starting' ? 'Arming…' : 'Record'}</span></>
       )}
     </button>
   ) : null;
@@ -798,7 +833,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
         uploadProgress={uploadProgress}
         showRecordingOptions={showRecordingOptions}
         setShowRecordingOptions={setShowRecordingOptions}
-        allowRecording={isHost || roomSettings?.allowGuestRecording}
+        allowRecording={(isHost || roomSettings?.allowGuestRecording) && !recordUnavailable}
       />
     </>
   ) : null;
@@ -811,7 +846,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
       : {
           key: 'start-my-track',
           label: 'Record My Track (1080p)',
-          disabled: !(isHost || roomSettings?.allowGuestRecording),
+          disabled: !(isHost || roomSettings?.allowGuestRecording) || recordUnavailable,
           onSelect: handlePrepareRecording
         },
     ...(recording.isRecording && uploadProgress.total > 0
@@ -906,21 +941,30 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
                   Connection is taking longer than expected. Make sure the studio server is running and your sign-in session is active.
                 </div>
               )}
-              {mediaWarning && (
-                <div className="bg-[#171614] border border-[#2D2A26] text-[#A6A096] rounded-lg px-3.5 py-2 text-xs">
-                  {mediaWarning}
-                </div>
-              )}
-              {(recordingError || recording.recordingError) && (
-                <div role="alert" className="p-3 bg-[#3A1D18] border border-[#E0523B]/50 rounded-lg text-sm text-[#F0B8AC] flex items-center justify-between gap-3">
-                  <span>{recordingError || recording.recordingError}</span>
-                  <button
-                    type="button"
-                    onClick={() => setRecordingError(null)}
-                    className="text-xs shrink-0 px-2 py-1 rounded-full border border-[#E0523B]/40 hover:text-white"
-                  >
-                    Dismiss
-                  </button>
+              {showBanner && (
+                <div role={bannerIsError ? 'alert' : 'status'}
+                  className={bannerIsError
+                    ? 'p-3 bg-[#3A1D18] border border-[#E0523B]/50 rounded-lg text-sm text-[#F0B8AC] flex flex-wrap items-center justify-between gap-3'
+                    : 'bg-[#171614] border border-[#2D2A26] text-[#A6A096] rounded-lg px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-3'}>
+                  <span className="min-w-0">{bannerText}</span>
+                  <span className="flex items-center gap-2 shrink-0">
+                    {bannerRetryable && (
+                      <button
+                        type="button"
+                        onClick={retryPermissions}
+                        className="text-xs px-3 py-1.5 rounded-full bg-[#F5F2EB] text-[#171614] font-semibold hover:bg-white"
+                      >
+                        Retry permissions
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => { setDismissedBanner(bannerText); setRecordingError(null); }}
+                      className={`text-xs px-2 py-1 rounded-full border hover:text-white ${bannerIsError ? 'border-[#E0523B]/40' : 'border-[#3E3A34]'}`}
+                    >
+                      Dismiss
+                    </button>
+                  </span>
                 </div>
               )}
               {hostNotification && (

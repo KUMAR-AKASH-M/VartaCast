@@ -94,7 +94,7 @@ export default function Chat({
         {messages.length === 0 ? (
           <div className="text-center py-12">
             <p className="booth-serif text-[#A6A096] text-lg">No messages yet</p>
-            <p className="text-xs text-[#757068] mt-1">
+            <p className="text-xs text-[#9E9990] mt-1">
               {canSendMessages ? "Send a message to start the conversation" : "Only the host can send messages in this room"}
             </p>
           </div>
@@ -110,7 +110,7 @@ export default function Chat({
               >
                 <p className="flex items-baseline gap-2">
                   <span className="text-[13px] font-semibold text-[#F5F2EB]">{msg.isLocal ? 'You' : msg.senderName}</span>
-                  <span className="booth-mono text-[10px] text-[#757068]">
+                  <span className="booth-mono text-[10px] text-[#9E9990]">
                     {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </p>
@@ -132,7 +132,7 @@ export default function Chat({
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Type a message…"
               aria-label="Chat message"
-              className="booth-input flex-1 min-w-0 placeholder:text-[#757068]"
+              className="booth-input flex-1 min-w-0 placeholder:text-[#9E9990]"
             />
             <button
               type="submit"

@@ -64,7 +64,7 @@ export default function SharedRecordingPage({ params }) {
           <h1 className="font-bold text-xl text-white mb-2">Link not found</h1>
           <p className="text-gray-400">{error || 'This share link is invalid or has been removed.'}</p>
           <div className="mt-6">
-            <Link href="/" className="inline-block bg-[#C2361F] text-white px-6 py-2 rounded-full font-semibold hover:bg-[#A82E1A] min-h-[44px] inline-flex items-center transition-colors">
+            <Link href="/" className="bg-[#171614] text-[#F5F2EB] px-6 py-2 rounded-full font-semibold hover:bg-[#2A2824] min-h-[44px] inline-flex items-center transition-colors">
               Go to VartaCast
             </Link>
           </div>
@@ -99,7 +99,7 @@ export default function SharedRecordingPage({ params }) {
           <div className="mt-6">
             <button
               onClick={() => window.location.reload()}
-              className="inline-block bg-[#C2361F] text-white px-6 py-2 rounded-full font-semibold hover:bg-[#A82E1A] min-h-[44px] inline-flex items-center transition-colors"
+              className="bg-[#171614] text-[#F5F2EB] px-6 py-2 rounded-full font-semibold hover:bg-[#2A2824] min-h-[44px] inline-flex items-center transition-colors"
             >
               Check again
             </button>
@@ -112,11 +112,13 @@ export default function SharedRecordingPage({ params }) {
   return (
     <div className="vc-light container mx-auto py-8 px-4 max-w-4xl">
       <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mb-6">
-        <h1 className="text-3xl font-bold text-white mb-2">{recording.title || `${recording.userName}'s Recording`}</h1>
-        <div className="flex items-center gap-4 text-sm text-gray-400">
-          <span>{formatDate(recording.startedAt)}</span>
-          <span className="tabular-nums">{formatDuration(recording.totalDuration)}</span>
-          <span className="bg-gray-800 px-3 py-1 rounded-full text-indigo-300">
+        <h1 className="text-2xl sm:text-3xl font-bold text-white mb-2 break-words">{recording.title || `${recording.userName}'s Recording`}</h1>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-gray-400">
+          <span className="whitespace-nowrap">{formatDate(recording.startedAt)}</span>
+          <span aria-hidden="true" className="text-gray-500">·</span>
+          <span className="tabular-nums whitespace-nowrap">{formatDuration(recording.totalDuration)}</span>
+          <span aria-hidden="true" className="text-gray-500">·</span>
+          <span className="bg-[#EFECE4] border border-black/10 px-3 py-1 rounded-full text-[#171614] whitespace-nowrap">
             Shared with you
           </span>
         </div>
@@ -137,7 +139,7 @@ export default function SharedRecordingPage({ params }) {
       <div className="flex flex-wrap gap-3">
         <a
           href={`${API_URL}/api/shared/${token}/download`}
-          className="inline-block bg-[#C2361F] text-white px-6 py-2 rounded-full font-semibold hover:bg-[#A82E1A] min-h-[44px] inline-flex items-center transition-colors"
+          className="bg-[#171614] text-[#F5F2EB] px-6 py-2 rounded-full font-semibold hover:bg-[#2A2824] min-h-[44px] inline-flex items-center transition-colors whitespace-nowrap"
         >
           Download recording
         </a>
@@ -145,7 +147,7 @@ export default function SharedRecordingPage({ params }) {
             detail page's Download MP3 button, resolved by share token. */}
         <a
           href={`${API_URL}/api/shared/${token}/audio.mp3`}
-          className="inline-block bg-[#2F5D3D] text-white px-6 py-2 rounded-full font-semibold hover:bg-[#274E33] min-h-[44px] inline-flex items-center transition-colors"
+          className="bg-[#FAF8F4] border border-black/20 text-[#171614] px-6 py-2 rounded-full font-semibold hover:bg-[#EFECE4] min-h-[44px] inline-flex items-center transition-colors whitespace-nowrap"
         >
           Download MP3 (audio only)
         </a>

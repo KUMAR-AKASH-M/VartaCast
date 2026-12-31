@@ -162,7 +162,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
         </div>
         <div>
           <p className="text-sm text-gray-400">File Information</p>
-          <p className="font-medium">Chunks: {recording.chunkCount}</p>
+          <p className="font-medium">Chunks: {recording.chunkCount ?? recording.chunks?.length ?? 0}</p>
           <p className="text-sm">Total size: {formatFileSize(recording.totalSize)}</p>
           {recording.mergedFileExists && (
             <p className="text-sm">Merged file: {formatFileSize(recording.mergedFileSize)}</p>
@@ -170,14 +170,14 @@ export default function DownloadRecordings({ roomId, recordingId }) {
         </div>
       </div>
       
-      <div className="flex flex-col sm:flex-row gap-3 items-center">
+      <div className="flex flex-col gap-3 items-stretch">
         <button
           onClick={handleDownload}
           disabled={downloadStatus === 'preparing' || downloadStatus === 'downloading'}
-          className={`px-4 py-2 rounded-md text-white flex items-center justify-center w-full sm:w-auto ${
+          className={`px-4 min-h-[44px] rounded-full font-semibold flex items-center justify-center w-full whitespace-nowrap ${
             downloadStatus === 'preparing' || downloadStatus === 'downloading'
-              ? 'bg-gray-400 cursor-not-allowed'
-              : 'bg-indigo-600 hover:bg-indigo-700'
+              ? 'bg-gray-400 text-white cursor-not-allowed'
+              : 'bg-[#F5F2EB] text-[#171614] hover:bg-white'
           }`}
         >
           {downloadStatus === 'preparing' && (
@@ -225,7 +225,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
         {recording.mergedFileExists && mp3Href && (
           <a
             href={mp3Href}
-            className="min-h-[44px] px-4 py-2 rounded-full text-white font-semibold flex items-center justify-center w-full sm:w-auto bg-[#2F5D3D] hover:bg-[#274E33]"
+            className="min-h-[44px] px-4 py-2 rounded-full text-[#F5F2EB] font-semibold flex items-center justify-center w-full whitespace-nowrap border border-white/25 hover:bg-white/10"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19a3 3 0 11-6 0 3 3 0 016 0zm12-3a3 3 0 11-6 0 3 3 0 016 0z"></path>
@@ -235,8 +235,8 @@ export default function DownloadRecordings({ roomId, recordingId }) {
         )}
 
         <div className="text-xs text-gray-400">
-          {recording.mergedFileExists 
-            ? "Download will start immediately" 
+          {recording.mergedFileExists
+            ? "Download will start immediately"
             : "First download may take a few moments to process"}
         </div>
       </div>
@@ -248,7 +248,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
       )}
       
       <div className="mt-4 text-xs text-gray-400">
-        <p>This will download a single merged video file containing all recorded chunks. The MP3 button downloads just the audio as a single MP3 file, generated from the merged recording on first use and cached after that.</p>
+        <p>This will download a single merged video file containing all recorded chunks.{recording.mergedFileExists && mp3Href ? ' The MP3 button downloads just the audio as a single MP3 file, generated from the merged recording on first use and cached after that.' : ''}</p>
       </div>
     </div>
   );

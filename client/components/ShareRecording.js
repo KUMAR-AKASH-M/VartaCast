@@ -111,7 +111,7 @@ export default function ShareRecording({ recordingId }) {
         <button
           onClick={createLink}
           disabled={creating}
-          className="w-full bg-indigo-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors disabled:opacity-50"
+          className="w-full bg-[#F5F2EB] text-[#171614] px-4 min-h-[44px] rounded-full font-semibold hover:bg-white transition-colors disabled:opacity-50"
         >
           {creating ? 'Creating link...' : 'Create share link'}
         </button>
@@ -127,7 +127,7 @@ export default function ShareRecording({ recordingId }) {
             />
             <button
               onClick={copyLink}
-              className="shrink-0 bg-indigo-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+              className="shrink-0 border border-white/25 text-[#F5F2EB] px-4 min-h-[44px] rounded-full font-semibold hover:bg-white/10 transition-colors"
             >
               {copied ? 'Copied!' : 'Copy'}
             </button>
@@ -136,7 +136,7 @@ export default function ShareRecording({ recordingId }) {
             href={shareUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-block mt-3 text-sm text-indigo-400 hover:text-indigo-300"
+            className="inline-block mt-3 text-sm text-gray-200 underline underline-offset-4 hover:text-white"
           >
             Open link in a new tab &rarr;
           </a>
