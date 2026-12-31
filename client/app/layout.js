@@ -40,7 +40,7 @@ export default function RootLayout({ children }) {
           <AppHeader />
 
           {/* Main Content Area */}
-          <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col pt-16 focus:outline-none">
+          <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
             {children}
           </main>
 

@@ -71,7 +71,14 @@ export default function AppHeader() {
 
   const useDarkScrolledSurface = isLandingRoute && isScrolled;
 
+  // Landing (/) renders the Oxide Desk floating pill nav itself (app/page.js),
+  // exactly as in the approved demo. The shared bar stays on app routes only,
+  // with a spacer so fixed-header offset matches the old layout pt-16.
+  if (isLandingRoute) return null;
+
   return (
+    <>
+    <div aria-hidden="true" className="h-16 shrink-0" />
     <header
       className={`fixed top-0 w-full z-50 transition-colors duration-200 ${
         isLandingRoute
@@ -286,5 +293,6 @@ export default function AppHeader() {
         />
       )}
     </header>
+    </>
   );
 }

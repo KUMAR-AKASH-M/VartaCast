@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { API_URL, GOOGLE_CLIENT_ID, apiFetch, getSessionUser, getSessionToken, saveSession, clearSession } from "../utils/auth";
 import { useRouter } from "next/navigation";
+import HeaderProfile from "../components/HeaderProfile";
 
 const RECENT_STUDIOS_KEY = "vartacast_recent_studios";
 
@@ -31,6 +32,8 @@ export default function Home() {
   const isLoggedIn = !!sessionUser;
   const [openFaq, setOpenFaq] = useState(0);
   const [previewRec, setPreviewRec] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(false);
+  const openEntry = (mode = "host") => { setPathMode(mode); setEntryOpen(true); };
   const createStudioAfterSignInRef = useRef(false);
   const credentialHandlerRef = useRef(null);
   const tokenClientRef = useRef(null);
@@ -50,6 +53,7 @@ export default function Home() {
       if (token && targetRoom) {
         setGuestInviteInput(`/room/${targetRoom}?invite=${token}`);
         setPathMode("guest");
+        setEntryOpen(true);
       }
     } catch (e) {
       /* ignore URL access errors */
@@ -417,6 +421,13 @@ export default function Home() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!entryOpen) return;
+    const onKey = (e) => { if (e.key === "Escape") setEntryOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [entryOpen]);
+
   const handlePathTabKeyDown = (e) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
       e.preventDefault();
@@ -453,81 +464,18 @@ export default function Home() {
 
   return (
     <div className="vc">
+      <nav className="vc-nav"><a className="vc-logo" href="#"><span className="vc-dot" />VartaCast</a><div className="vc-links"><a href="#workflow">Workflow</a><a href="#transcribe">Local AI</a><a href="#compare">Compare</a></div>{sessionUser && <span className="vc-nav-profile"><HeaderProfile lightSurface /></span>}<button type="button" className="vc-btn vc-btn-solid" style={{ border: 0, cursor: "pointer", font: "inherit" }} onClick={() => openEntry("host")}>Open studio</button></nav>
       <header className="vc-hero">
         <div>
           <p className="vc-eyebrow">00 / REMOTE PODCAST STUDIO</p>
           <h1 id="hero-heading">Record the conversation.<br /><em>Keep every voice clean.</em></h1>
           <p className="vc-lede">Invite a guest by link, record each track locally in the browser, then transcribe offline on your own machine.</p>
           <div className="vc-cta">
-            <button type="button" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" style={{ width: "auto" }} onClick={handleFinalCtaClick} disabled={isLoggingIn || isRestoring || isLoading}>
-              {isRestoring ? "Checking sign-in…" : isLoggingIn ? "Signing you in…" : "Create a room"}
-            </button>
-            <a className="vc-btn vc-btn-ghost vc-btn-lg" href="#how-it-works">How it works</a>
+            <button type="button" className="vc-btn vc-btn-solid vc-btn-lg" style={{ border: 0, cursor: "pointer", font: "inherit" }} onClick={() => openEntry("host")}>Create a room</button>
+            <a className="vc-btn vc-btn-ghost vc-btn-lg" href="#workflow">How it works</a>
           </div>
           <p className="vc-meta">NO API KEY · NO CLOUD TAX · GUEST NEEDS NO ACCOUNT</p>
 
-          <div className="vc-entry" id="studio-entry">
-            <div role="tablist" aria-label="Choose how you are entering" className="vc-tabs">
-              <button ref={hostTabRef} type="button" id="tab-host" role="tab" aria-controls="panel-host" tabIndex={pathMode === "host" ? 0 : -1} aria-selected={pathMode === "host"} onKeyDown={handlePathTabKeyDown} onClick={() => { setPathMode("host"); setGuestError(""); }}>I&apos;m hosting</button>
-              <button ref={guestTabRef} type="button" id="tab-guest" role="tab" aria-controls="panel-guest" tabIndex={pathMode === "guest" ? 0 : -1} aria-selected={pathMode === "guest"} onKeyDown={handlePathTabKeyDown} onClick={() => { setPathMode("guest"); setError(""); }}>I&apos;m a guest</button>
-            </div>
-
-            {pathMode === "guest" ? (
-              <div role="tabpanel" id="panel-guest" aria-labelledby="tab-guest">
-                <h2>Join your episode</h2>
-                <p>Paste the invite link or ID your host sent you. No account — just pick a display name.</p>
-                <form onSubmit={handleGuestSubmit} noValidate>
-                  <div className="vc-field">
-                    <label htmlFor="guest-invite-input">Invite link or ID</label>
-                    <input type="text" id="guest-invite-input" value={guestInviteInput} aria-invalid={Boolean(guestError)} aria-describedby={guestError ? "guest-form-error" : undefined} onChange={(e) => setGuestInviteInput(e.target.value)} placeholder="Paste invite link or ID (e.g. room-8f3k2)" />
-                  </div>
-                  <div className="vc-field">
-                    <label htmlFor="guest-display-name">Display name</label>
-                    <input type="text" id="guest-display-name" value={guestName} aria-invalid={Boolean(guestError)} aria-describedby={guestError ? "guest-form-error" : undefined} onChange={(e) => setGuestName(e.target.value)} placeholder="Your display name" />
-                  </div>
-                  {guestError && <div id="guest-form-error" role="alert" className="vc-error">{guestError}</div>}
-                  <button type="submit" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" disabled={isGuestJoining}>{isGuestJoining ? "Validating invite..." : "Join studio"}</button>
-                  <p style={{ marginTop: 12 }}>No invite link? Ask your host to resend it — Join by ID is for hosts returning to a room.</p>
-                </form>
-              </div>
-            ) : (
-              <div role="tabpanel" id="panel-host" aria-labelledby="tab-host">
-                {!isLoggedIn ? (
-                  <div>
-                    <h2>Welcome to VartaCast</h2>
-                    <p>Sign in with Google to create a studio and start recording.</p>
-                    <button type="button" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" onClick={() => triggerSignedOutGooglePrompt(true)} disabled={isLoggingIn || isRestoring}>
-                      {isRestoring ? "Checking sign-in…" : isLoggingIn ? "Signing you in…" : "Continue with Google"}
-                    </button>
-                    {authError && <div id="auth-error" role="alert" className="vc-error" style={{ marginTop: 12 }}>{authError}</div>}
-                    <p style={{ marginTop: 12, textAlign: "center" }}>Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.</p>
-                  </div>
-                ) : (
-                  <div>
-                    <h2>Start a Recording Session</h2>
-                    <div className="vc-subtabs" role="tablist" aria-label="Session mode">
-                      <button ref={newStudioTabRef} type="button" id="tab-new-studio" role="tab" aria-selected={isCreating} aria-controls="panel-new-studio" tabIndex={isCreating ? 0 : -1} onKeyDown={handleHostSubTabKeyDown} onClick={() => { setIsCreating(true); setError(""); }}>New Studio</button>
-                      <button ref={joinByIdTabRef} type="button" id="tab-join-host" role="tab" aria-selected={!isCreating} aria-controls="panel-join-host" tabIndex={!isCreating ? 0 : -1} onKeyDown={handleHostSubTabKeyDown} onClick={() => { setIsCreating(false); setError(""); }}>Join by ID (host)</button>
-                    </div>
-                    <div role="tabpanel" id={isCreating ? "panel-new-studio" : "panel-join-host"} aria-labelledby={isCreating ? "tab-new-studio" : "tab-join-host"}>
-                      <p id="studio-tab-helper">{isCreating ? "New room, new link to share." : "Paste the ID from your invite, e.g. room-8f3k2."}</p>
-                      <form onSubmit={handleSubmit} noValidate>
-                        {!isCreating && (
-                          <div className="vc-field">
-                            <label htmlFor="roomId">Studio ID</label>
-                            <input type="text" id="roomId" aria-invalid={Boolean(error)} aria-describedby={error ? "studio-tab-helper host-form-error" : "studio-tab-helper"} value={roomId} onChange={(e) => setRoomId(e.target.value)} placeholder="e.g. room-8f3k2" required />
-                          </div>
-                        )}
-                        {error && <div id="host-form-error" role="alert" className="vc-error">{error}</div>}
-                        <button type="submit" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" disabled={isLoading}>{isLoading ? "Connecting..." : isCreating ? "Create Studio" : "Join Studio"}</button>
-                        <p style={{ marginTop: 12, textAlign: "center" }}>Up to 10 people per studio · No account needed for guests.</p>
-                      </form>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
         </div>
 
         <section id="studio" className="vc-studio" aria-label="Studio preview">
@@ -543,17 +491,17 @@ export default function Home() {
             <button type="button">Share link</button>
             <button type="button">Leave</button>
           </div>
-          <p className="vc-note">Interactive preview of the studio chrome — real recording starts from the entry card.</p>
+          <p className="vc-note">Interactive preview of redesigned studio chrome — real recording logic unchanged.</p>
         </section>
       </header>
 
-      <section id="how-it-works" className="vc-section">
+      <section id="workflow" className="vc-section">
         <p className="vc-eyebrow">01 / WORKFLOW</p>
         <h2>From invite to transcript, in four calm steps.</h2>
         <div className="vc-grid">{steps.map((s) => <article key={s[0]} className="vc-card"><span>{s[0]}</span><h3>{s[1]}</h3><p>{s[2]}</p></article>)}</div>
       </section>
 
-      <section id="features" className="vc-paper">
+      <section id="transcribe" className="vc-paper">
         <div>
           <p className="vc-eyebrow">02 / LOCAL AI</p>
           <h2>Zero API bills.</h2>
@@ -566,7 +514,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="why-vartacast" className="vc-section">
+      <section id="compare" className="vc-section">
         <p className="vc-eyebrow">03 / COMPARE</p>
         <h2>Honest about what it is.</h2>
         <div className="vc-table">
@@ -574,7 +522,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="faq" className="vc-section">
+      <section className="vc-section">
         <p className="vc-eyebrow">04 / FAQ</p>
         <h2>Questions, answered plainly.</h2>
         {faqs.map((f, i) => (
@@ -585,25 +533,83 @@ export default function Home() {
         ))}
       </section>
 
-      <section className="vc-section vc-final">
-        <p className="vc-eyebrow">05 / START</p>
-        <h2>Your next episode, recorded clean.</h2>
-        <button type="button" className="vc-btn vc-btn-solid vc-btn-lg" style={{ border: 0, cursor: "pointer", font: "inherit" }} onClick={handleFinalCtaClick} disabled={isLoggingIn || isRestoring || isLoading}>
-          {isLoggedIn ? "Create a room" : "Continue with Google"}
-        </button>
-      </section>
-
       <footer className="vc-footer">
         <div className="vc-foot-links">
           <span>VartaCast</span>
           <span>Next.js · WebRTC · faster-whisper</span>
-          <a href="/privacy">Privacy</a>
-          <a href="/terms">Terms</a>
-          <a href="/support">Support</a>
-          <a href="https://github.com/KUMAR-AKASH-M/VartaCast">GitHub</a>
+          <span className="vc-foot-legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="https://github.com/KUMAR-AKASH-M/VartaCast">GitHub</a></span>
         </div>
-        <div className="vc-wordmark" aria-hidden="true">VARTACAST</div>
+        <div className="vc-wordmark">VARTACAST</div>
       </footer>
+      {entryOpen && (
+        <div className="vc-entry-overlay" onClick={() => setEntryOpen(false)}>
+          <div className="vc-entry-wrap" role="dialog" aria-modal="true" aria-label="Open studio" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="vc-entry-close" aria-label="Close" onClick={() => setEntryOpen(false)}>×</button>
+        <div className="vc-entry" id="studio-entry">
+          <div role="tablist" aria-label="Choose how you are entering" className="vc-tabs">
+            <button ref={hostTabRef} type="button" id="tab-host" role="tab" aria-controls="panel-host" tabIndex={pathMode === "host" ? 0 : -1} aria-selected={pathMode === "host"} onKeyDown={handlePathTabKeyDown} onClick={() => { setPathMode("host"); setGuestError(""); }}>I&apos;m hosting</button>
+            <button ref={guestTabRef} type="button" id="tab-guest" role="tab" aria-controls="panel-guest" tabIndex={pathMode === "guest" ? 0 : -1} aria-selected={pathMode === "guest"} onKeyDown={handlePathTabKeyDown} onClick={() => { setPathMode("guest"); setError(""); }}>I&apos;m a guest</button>
+          </div>
+
+          {pathMode === "guest" ? (
+            <div role="tabpanel" id="panel-guest" aria-labelledby="tab-guest">
+              <h2>Join your episode</h2>
+              <p>Paste the invite link or ID your host sent you. No account — just pick a display name.</p>
+              <form onSubmit={handleGuestSubmit} noValidate>
+                <div className="vc-field">
+                  <label htmlFor="guest-invite-input">Invite link or ID</label>
+                  <input type="text" id="guest-invite-input" value={guestInviteInput} aria-invalid={Boolean(guestError)} aria-describedby={guestError ? "guest-form-error" : undefined} onChange={(e) => setGuestInviteInput(e.target.value)} placeholder="Paste invite link or ID (e.g. room-8f3k2)" />
+                </div>
+                <div className="vc-field">
+                  <label htmlFor="guest-display-name">Display name</label>
+                  <input type="text" id="guest-display-name" value={guestName} aria-invalid={Boolean(guestError)} aria-describedby={guestError ? "guest-form-error" : undefined} onChange={(e) => setGuestName(e.target.value)} placeholder="Your display name" />
+                </div>
+                {guestError && <div id="guest-form-error" role="alert" className="vc-error">{guestError}</div>}
+                <button type="submit" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" disabled={isGuestJoining}>{isGuestJoining ? "Validating invite..." : "Join studio"}</button>
+                <p style={{ marginTop: 12 }}>No invite link? Ask your host to resend it — Join by ID is for hosts returning to a room.</p>
+              </form>
+            </div>
+          ) : (
+            <div role="tabpanel" id="panel-host" aria-labelledby="tab-host">
+              {!isLoggedIn ? (
+                <div>
+                  <h2>Welcome to VartaCast</h2>
+                  <p>Sign in with Google to create a studio and start recording.</p>
+                  <button type="button" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" onClick={() => triggerSignedOutGooglePrompt(true)} disabled={isLoggingIn || isRestoring}>
+                    {isRestoring ? "Checking sign-in…" : isLoggingIn ? "Signing you in…" : "Continue with Google"}
+                  </button>
+                  {authError && <div id="auth-error" role="alert" className="vc-error" style={{ marginTop: 12 }}>{authError}</div>}
+                  <p style={{ marginTop: 12, textAlign: "center" }}>Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.</p>
+                </div>
+              ) : (
+                <div>
+                  <h2>Start a Recording Session</h2>
+                  <div className="vc-subtabs" role="tablist" aria-label="Session mode">
+                    <button ref={newStudioTabRef} type="button" id="tab-new-studio" role="tab" aria-selected={isCreating} aria-controls="panel-new-studio" tabIndex={isCreating ? 0 : -1} onKeyDown={handleHostSubTabKeyDown} onClick={() => { setIsCreating(true); setError(""); }}>New Studio</button>
+                    <button ref={joinByIdTabRef} type="button" id="tab-join-host" role="tab" aria-selected={!isCreating} aria-controls="panel-join-host" tabIndex={!isCreating ? 0 : -1} onKeyDown={handleHostSubTabKeyDown} onClick={() => { setIsCreating(false); setError(""); }}>Join by ID (host)</button>
+                  </div>
+                  <div role="tabpanel" id={isCreating ? "panel-new-studio" : "panel-join-host"} aria-labelledby={isCreating ? "tab-new-studio" : "tab-join-host"}>
+                    <p id="studio-tab-helper">{isCreating ? "New room, new link to share." : "Paste the ID from your invite, e.g. room-8f3k2."}</p>
+                    <form onSubmit={handleSubmit} noValidate>
+                      {!isCreating && (
+                        <div className="vc-field">
+                          <label htmlFor="roomId">Studio ID</label>
+                          <input type="text" id="roomId" aria-invalid={Boolean(error)} aria-describedby={error ? "studio-tab-helper host-form-error" : "studio-tab-helper"} value={roomId} onChange={(e) => setRoomId(e.target.value)} placeholder="e.g. room-8f3k2" required />
+                        </div>
+                      )}
+                      {error && <div id="host-form-error" role="alert" className="vc-error">{error}</div>}
+                      <button type="submit" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" disabled={isLoading}>{isLoading ? "Connecting..." : isCreating ? "Create Studio" : "Join Studio"}</button>
+                      <p style={{ marginTop: 12, textAlign: "center" }}>Up to 10 people per studio · No account needed for guests.</p>
+                    </form>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
