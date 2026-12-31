@@ -20,7 +20,7 @@ import {
  * being restored from storage, a same-size skeleton pill reserves the space
  * so the header does not jump when the real pill appears.
  */
-export default function HeaderProfile({ lightSurface = false }) {
+export default function HeaderProfile({ lightSurface = false, compact = false }) {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState(null);
@@ -37,6 +37,9 @@ export default function HeaderProfile({ lightSurface = false }) {
   }, []);
 
   if (!checked) {
+    if (compact) {
+      return <span aria-hidden="true" className="inline-block h-7 w-7 rounded-full bg-[#201E1B] border border-[#2D2A26]" />;
+    }
     return (
       <span className="vc-profile-skeleton" aria-hidden="true">
         <i />
@@ -63,19 +66,24 @@ export default function HeaderProfile({ lightSurface = false }) {
         <button
           type="button"
           aria-label="Account menu"
-          className="min-h-[44px] sm:min-w-[132px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-full border bg-white hover:bg-[#FAF8F4] border-black/10 shadow-[0_4px_16px_rgba(23,22,20,0.06)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"
+          className={compact
+            ? "h-7 w-7 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"
+            : "min-h-[44px] sm:min-w-[132px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-full border bg-white hover:bg-[#FAF8F4] border-black/10 shadow-[0_4px_16px_rgba(23,22,20,0.06)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"}
         >
-          <Avatar className="h-7 w-7 border-2 border-[#D94126]">
+          <Avatar className={compact ? "h-7 w-7 bg-[#F5F2EB] text-[#171614]" : "h-7 w-7 border-2 border-[#D94126]"}>
             {user.picture && (
               <AvatarImage src={user.picture} alt={user.name} referrerPolicy="no-referrer" />
             )}
-            <AvatarFallback>
+            <AvatarFallback className={compact ? "bg-[#F5F2EB] text-[#171614] font-bold" : ""}>
               {(user.name || '?')[0].toUpperCase()}
             </AvatarFallback>
           </Avatar>
+          {!compact && (
           <span className="hidden sm:block text-sm font-medium max-w-[160px] truncate text-[#171614]">
             {user.name}
           </span>
+          )}
+          {!compact && (
           <svg
             className="w-4 h-4 text-[#4A463F] ml-auto"
             fill="none"
@@ -84,6 +92,7 @@ export default function HeaderProfile({ lightSurface = false }) {
           >
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
           </svg>
+          )}
         </button>
       </DropdownMenuTrigger>
 

@@ -42,45 +42,29 @@ export default function RecordingControls({
       <>
         {!isRecording ? (
           allowRecording ? (
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="sm"
               onClick={onPrepareRecording}
-              className="h-9 bg-gray-800 hover:bg-gray-700 text-gray-100 border-white/15 font-medium"
+              className="booth-pill h-9 text-[#A6A096] hover:text-[#F5F2EB]"
             >
-              <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />
-              <span>My Track (1080p)</span>
-            </Button>
+              My track (1080p)
+            </button>
           ) : (
-            <span className="text-[11px] text-gray-300 px-2">Recording disabled</span>
+            <span className="booth-mono text-[10px] text-[#757068] px-2">Recording disabled</span>
           )
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="sm"
               onClick={onStopRecording}
-              className="h-9 bg-gray-800 hover:bg-gray-700 border-white/20 text-gray-100 font-medium"
+              className="booth-pill h-9"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                <rect x="4" y="4" width="12" height="12" rx="2" />
-              </svg>
-              <span>Stop My Track</span>
-            </Button>
-
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-100 bg-red-950/70 border border-red-500/40 rounded-lg px-2.5 py-1.5 tabular-nums">
-              <motion.span
-                className="w-2 h-2 bg-red-500 rounded-full inline-block"
-                animate={{ scale: [1, 1.35, 1], opacity: [1, 0.45, 1] }}
-                transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
-              />
-              {formattedTime}
-            </span>
+              <span className="w-2 h-2 bg-[#D94126] inline-block" aria-hidden="true" />
+              Stop my track
+            </button>
 
             {uploadProgress.total > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-200 bg-gray-800 border border-white/10 rounded-lg px-2.5 py-1.5 tabular-nums">
+              <span className="booth-mono text-[10px] text-[#A6A096] tabular-nums">
                 {uploadProgress.uploaded}/{uploadProgress.total} chunks · {uploadPercentage}%
               </span>
             )}
@@ -89,10 +73,10 @@ export default function RecordingControls({
 
         {/* Recording options modal (shadcn Dialog renders in a portal above header & supports Escape) */}
         <Dialog open={showRecordingOptions} onOpenChange={setShowRecordingOptions}>
-          <DialogContent className="max-w-md bg-gray-900 border-white/20 text-white">
+          <DialogContent className="booth-dialog max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-2xl font-bold text-white">HD Recording Options</DialogTitle>
-              <DialogDescription className="text-gray-300 text-sm">
+              <DialogTitle className="text-xl font-semibold text-[#F5F2EB]">HD Recording Options</DialogTitle>
+              <DialogDescription className="text-[#A6A096] text-sm">
                 You&apos;re about to start high-quality local recording of your audio and video track:
               </DialogDescription>
             </DialogHeader>
@@ -100,32 +84,32 @@ export default function RecordingControls({
             {recordingError && (
               <div
                 role="alert"
-                className="rounded-xl border border-amber-500/40 bg-amber-950/60 px-3 py-2 text-xs text-amber-200"
+                className="rounded-xl border border-[#E0523B]/50 bg-[#3A1D18] px-3 py-2 text-xs text-[#F0B8AC]"
               >
                 {recordingError}
               </div>
             )}
 
-            <ul className="my-2 space-y-3 text-sm text-gray-300">
+            <ul className="my-2 space-y-3 text-sm text-[#E8E2D6]">
               <li className="flex items-start">
-                <div className="bg-emerald-500/15 p-1.5 rounded-full mr-3 border border-emerald-500/30">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-emerald-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                <div className="bg-[#201E1B] p-1.5 rounded-full mr-3 border border-[#2D2A26]">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[#4FA86F] flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                   </svg>
                 </div>
                 <span className="pt-0.5">Recorded locally in high definition (1080p)</span>
               </li>
               <li className="flex items-start">
-                <div className="bg-emerald-500/15 p-1.5 rounded-full mr-3 border border-emerald-500/30">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-emerald-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                <div className="bg-[#201E1B] p-1.5 rounded-full mr-3 border border-[#2D2A26]">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[#4FA86F] flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                   </svg>
                 </div>
                 <span className="pt-0.5">Uploaded to the server in 10-second chunks</span>
               </li>
               <li className="flex items-start">
-                <div className="bg-emerald-500/15 p-1.5 rounded-full mr-3 border border-emerald-500/30">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-emerald-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                <div className="bg-[#201E1B] p-1.5 rounded-full mr-3 border border-[#2D2A26]">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[#4FA86F] flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                   </svg>
                 </div>
@@ -253,10 +237,10 @@ export default function RecordingControls({
 
       {/* Recording options modal (shadcn Dialog renders in a portal above header & supports Escape) */}
       <Dialog open={showRecordingOptions} onOpenChange={setShowRecordingOptions}>
-        <DialogContent className="max-w-md bg-gray-900 border-white/20 text-white">
+        <DialogContent className="booth-dialog max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-bold text-white">HD Recording Options</DialogTitle>
-            <DialogDescription className="text-gray-300 text-sm">
+            <DialogTitle className="text-xl font-semibold text-[#F5F2EB]">HD Recording Options</DialogTitle>
+            <DialogDescription className="text-[#A6A096] text-sm">
               You&apos;re about to start high-quality local recording of your audio and video track:
             </DialogDescription>
           </DialogHeader>
@@ -264,13 +248,13 @@ export default function RecordingControls({
           {recordingError && (
             <div
               role="alert"
-              className="rounded-xl border border-amber-500/40 bg-amber-950/60 px-3 py-2 text-xs text-amber-200"
+              className="rounded-xl border border-[#E0523B]/50 bg-[#3A1D18] px-3 py-2 text-xs text-[#F0B8AC]"
             >
               {recordingError}
             </div>
           )}
 
-          <ul className="my-2 space-y-3 text-sm text-gray-300">
+          <ul className="my-2 space-y-3 text-sm text-[#E8E2D6]">
             <li className="flex items-start">
               <div className="bg-green-500/20 p-1.5 rounded-full mr-3 border border-green-500/30">
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">

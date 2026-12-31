@@ -3,6 +3,11 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import VideoPlayer from './VideoPlayer';
 
+/**
+ * Oxide Booth stage tiles.
+ * Solo host idle = 1+1 (host tile + dashed guest seat); solo recording or
+ * solo guest = single centered 16:9; 2 = equal columns; 3-4 = 2x2.
+ */
 export default function VideoArea({
   localStream,
   remoteStreams,
@@ -11,126 +16,126 @@ export default function VideoArea({
   isMuted,
   isVideoOff,
   networkQuality,
+  isHost,
+  isGuest = false,
   isProducer,
+  isRecording = false,
   onInvite = null
 }) {
-  const getRemoteParticipant = (peerId) => {
-    return participants.find(p => p.id === peerId);
-  };
-
-  const showOptimizationIndicator = networkQuality === 'poor';
+  const getRemoteParticipant = (peerId) => participants.find(p => p.id === peerId);
   const hasRemoteStreams = remoteStreams.length > 0;
   const totalTiles = (isProducer ? 0 : 1) + remoteStreams.length;
+  const solo = totalTiles <= 1;
+  const showGuestSeat = solo && !isProducer && isHost && !isRecording && participants.length <= 1;
 
-  const singleTile = totalTiles <= 1;
-  const gridClass = singleTile
-    ? 'flex items-center justify-center w-full h-full min-h-0'
-    : totalTiles <= 4
-      ? 'grid grid-cols-1 md:grid-cols-2 max-w-5xl mx-auto w-full max-h-full overflow-y-auto gap-3 lg:gap-4'
-      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 w-full max-h-full overflow-y-auto gap-3';
+  const localTile = !isProducer && (
+    <motion.div
+      key="local-tile"
+      layout
+      initial={{ opacity: 0, scale: 0.98 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.18, ease: "easeOut" }}
+      className="min-w-0 min-h-0 w-full h-full"
+    >
+      <VideoPlayer
+        fill
+        mirrored
+        title={userName}
+        role={isHost ? 'HOST' : isGuest ? 'GUEST' : null}
+        stream={localStream}
+        mutePlayback={true}
+        isMicMuted={isMuted}
+        isVideoOff={isVideoOff}
+        networkQuality={networkQuality}
+      />
+    </motion.div>
+  );
 
-  const waitingOverlay = (!hasRemoteStreams && !isProducer) ? (
-    <div className="absolute bottom-3 right-3 max-w-[calc(100%-10rem)] sm:max-w-xs flex items-center gap-2 bg-black/75 backdrop-blur-sm border border-white/15 px-2.5 py-1.5 rounded-lg text-[11px] text-gray-100 shadow-lg">
-      <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse shrink-0" />
-      <span className="truncate">
-        {participants.length > 1 ? 'Connecting...' : 'Waiting for guests'}
-      </span>
-      {onInvite && participants.length <= 1 && (
-        <button
-          type="button"
-          onClick={onInvite}
-          className="ml-0.5 px-2 py-0.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-white/20 text-white font-semibold text-[11px] transition-colors shrink-0"
-        >
-          Invite
-        </button>
-      )}
-    </div>
-  ) : null;
+  const remoteTiles = remoteStreams.map(({ peerId, stream }) => {
+    const peer = getRemoteParticipant(peerId);
+    return (
+      <motion.div
+        key={peerId}
+        layout
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.98 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="min-w-0 min-h-0 w-full h-full"
+      >
+        <VideoPlayer
+          fill
+          key={stream.id}
+          title={peer?.name || 'Remote'}
+          role={peer?.isHost ? 'HOST' : peer?.isGuest ? 'GUEST' : null}
+          stream={stream}
+          mutePlayback={false}
+          isMicMuted={Boolean(peer?.isMuted)}
+          isVideoOff={Boolean(peer?.isVideoOff)}
+          networkQuality={networkQuality}
+        />
+      </motion.div>
+    );
+  });
+
+  let stage;
+  if (isProducer && !hasRemoteStreams) {
+    stage = (
+      <div className="w-full max-w-[720px] aspect-video max-h-full rounded-xl bg-[#201E1B] border border-[#2D2A26] flex flex-col items-center justify-center p-6 text-center gap-2">
+        <p className="booth-label">Producer view</p>
+        <p className="booth-serif text-[#A6A096] text-lg">Waiting for speakers to join the stage…</p>
+        {onInvite && (
+          <button type="button" onClick={onInvite} className="booth-pill mt-2">Invite participants</button>
+        )}
+      </div>
+    );
+  } else if (showGuestSeat) {
+    stage = (
+      <div className="grid md:grid-cols-2 gap-3 w-full max-w-[1160px] h-full max-h-[calc((100dvh-220px)*0.62)] md:max-h-none items-center">
+        <div className="aspect-video w-full min-h-0">{localTile}</div>
+        <div className="hidden md:flex aspect-video w-full rounded-xl border border-dashed border-[#2D2A26] bg-transparent flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="booth-serif text-[#A6A096] text-lg">Waiting for guest</p>
+          {onInvite && (
+            <button type="button" onClick={onInvite} className="booth-pill">Copy link</button>
+          )}
+        </div>
+      </div>
+    );
+  } else if (solo) {
+    stage = (
+      <div
+        className="aspect-video max-h-full"
+        style={{ width: 'min(100%, 960px, calc((100dvh - 190px) * 16 / 9))' }}
+      >
+        {localTile || remoteTiles}
+      </div>
+    );
+  } else {
+    const cols = totalTiles === 2
+      ? 'grid-cols-1 md:grid-cols-2'
+      : totalTiles <= 4
+        ? 'grid-cols-1 sm:grid-cols-2'
+        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+    stage = (
+      <div className={`grid ${cols} gap-3 w-full h-full max-w-[1240px] auto-rows-fr`}>
+        {localTile}
+        {remoteTiles}
+      </div>
+    );
+  }
 
   return (
     <div className="relative w-full h-full min-h-0 flex flex-col items-center justify-center">
-      {showOptimizationIndicator && (
-        <div className="mb-2 inline-flex items-center bg-yellow-500/20 border border-yellow-500/40 text-yellow-200 text-xs px-3 py-1 rounded-full">
+      {networkQuality === 'poor' && (
+        <div className="absolute top-0 z-10 booth-mono text-[10px] text-[#D99B26] border border-[#3E3A34] bg-[#171614] px-2.5 py-1 rounded-full">
           Optimized for slow network
         </div>
       )}
-
-      <div className={gridClass}>
-        <AnimatePresence mode="popLayout">
-          {!isProducer && (
-            <motion.div
-              key="local-tile"
-              layout
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className={singleTile ? 'max-h-full max-w-full aspect-video' : 'w-full'}
-              style={singleTile ? { width: 'min(100%, calc((100dvh - 300px) * 16 / 9))' } : undefined}
-            >
-              <VideoPlayer
-                fill={singleTile}
-                title={`You (${userName})`}
-                stream={localStream}
-                mutePlayback={true}
-                isMicMuted={isMuted}
-                isVideoOff={isVideoOff}
-                networkQuality={networkQuality}
-                overlaySlot={waitingOverlay}
-              />
-            </motion.div>
-          )}
-
-          {/* One tile per remote peer */}
-          {remoteStreams.map(({ peerId, stream }) => {
-            const peer = getRemoteParticipant(peerId);
-            return (
-              <motion.div
-                key={peerId}
-                layout
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-                className="w-full"
-              >
-                <VideoPlayer
-                  key={stream.id}
-                  title={peer?.name || 'Remote'}
-                  stream={stream}
-                  mutePlayback={false}
-                  isMicMuted={Boolean(peer?.isMuted)}
-                  isVideoOff={Boolean(peer?.isVideoOff)}
-                  networkQuality={networkQuality}
-                />
-              </motion.div>
-            );
-          })}
-
-          {isProducer && !hasRemoteStreams && (
-            <motion.div
-              key="producer-waiting"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="bg-gray-900/80 border border-white/10 aspect-video w-full max-w-3xl max-h-full rounded-2xl flex flex-col items-center justify-center p-6 text-center gap-2"
-            >
-              <p className="text-white font-medium">Producer View</p>
-              <p className="text-gray-300 text-sm">Waiting for speakers to join the stage...</p>
-              {onInvite && (
-                <button
-                  type="button"
-                  onClick={onInvite}
-                  className="mt-1 px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-white/20 text-white font-semibold text-xs transition-colors"
-                >
-                  Invite participants
-                </button>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      <AnimatePresence mode="popLayout">{stage}</AnimatePresence>
+      {solo && !isProducer && participants.length > 1 && (
+        <p className="absolute bottom-1 booth-mono text-[10px] text-[#A6A096]">Connecting…</p>
+      )}
     </div>
   );
 }

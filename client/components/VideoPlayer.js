@@ -10,12 +10,51 @@ export default function VideoPlayer({
   isVideoOff = false,
   networkQuality,
   overlaySlot = null,
-  fill = false
+  fill = false,
+  role = null,
+  mirrored = false
 }) {
   const videoRef = useRef(null);
   const streamRef = useRef(stream);
   streamRef.current = stream;
   const [hasLiveVideo, setHasLiveVideo] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
+
+  // Live 5-bar meter from the tile's own audio track (no fake levels).
+  useEffect(() => {
+    if (!stream || isMicMuted || stream.getAudioTracks().length === 0) {
+      setAudioLevel(0);
+      return undefined;
+    }
+    let ctx = null;
+    let raf = null;
+    let last = 0;
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      ctx = new AudioContext();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = (t) => {
+        raf = requestAnimationFrame(tick);
+        if (t - last < 90) return;
+        last = t;
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) sum += data[i];
+        setAudioLevel(Math.min(1, (sum / data.length) / 90));
+      };
+      raf = requestAnimationFrame(tick);
+    } catch (e) {
+      setAudioLevel(0);
+    }
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      if (ctx) ctx.close().catch(() => {});
+    };
+  }, [stream, isMicMuted]);
 
   // Attach as soon as the element exists. The <video> is always rendered
   // (fallback is an overlay), so srcObject can never be assigned to a
@@ -88,49 +127,56 @@ export default function VideoPlayer({
   }, [stream, isVideoOff, mutePlayback]);
 
   const showFallback = isVideoOff || !stream || !hasLiveVideo;
-  const initialChar = (title || '?').replace(/^You \(/, '').charAt(0).toUpperCase();
+  const cleanTitle = (title || '?').replace(/^You \((.*)\)$/, '$1');
+  const initialChar = cleanTitle.charAt(0).toUpperCase();
+  const litBars = Math.round(audioLevel * 5);
+  const speaking = litBars >= 2 && !isMicMuted;
 
   return (
-    <div className={`relative w-full ${fill ? 'h-full' : ''}`}>
-      <div className={`bg-gray-900 border border-white/10 rounded-2xl overflow-hidden relative shadow-lg ${fill ? 'h-full w-full' : 'aspect-video'}`}>
-        <video
-          ref={attachStream}
-          autoPlay
-          playsInline
-          muted={mutePlayback}
-          className={`absolute inset-0 w-full h-full object-cover ${showFallback ? 'invisible' : ''}`}
-        />
+    <div className={`booth-tile ${speaking ? 'speaking' : ''} ${fill ? '' : 'aspect-video'}`}>
+      <video
+        ref={attachStream}
+        autoPlay
+        playsInline
+        muted={mutePlayback}
+        className={`absolute inset-0 w-full h-full object-cover ${mirrored ? 'transform scale-x-[-1]' : ''} ${showFallback ? 'invisible' : ''}`}
+      />
 
-        {showFallback && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-gray-900 via-gray-900 to-gray-800">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center mb-3 shadow-[0_0_24px_rgba(249,115,22,0.35)]">
-              <span className="text-3xl font-bold text-white">{initialChar}</span>
-            </div>
-            <span className="text-white font-medium text-sm">{title}</span>
-            <span className="text-gray-300 text-xs mt-1">
-              {isVideoOff ? 'Camera is off' : 'No camera feed'}
-            </span>
+      {showFallback && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#201E1B]">
+          <div className={`w-16 h-16 rounded-full flex items-center justify-center ${role === 'HOST' ? 'bg-[#2D2A26] text-[#F5F2EB]' : 'bg-[#4A3428] text-[#E8B48F]'}`}>
+            <span className="text-2xl font-semibold">{initialChar}</span>
           </div>
-        )}
+          <span className="text-[#757068] text-xs mt-3">
+            {isVideoOff ? 'Camera is off' : 'No camera feed'}
+          </span>
+        </div>
+      )}
 
-        {networkQuality === 'poor' && !showFallback && (
-          <div className="absolute top-2 right-2 bg-yellow-600/90 text-white text-xs px-2 py-0.5 rounded">
-            Low quality
-          </div>
-        )}
+      {networkQuality === 'poor' && !showFallback && (
+        <div className="absolute top-2 right-2 bg-[#171614]/90 border border-[#3E3A34] text-[#D99B26] booth-mono text-[10px] px-2 py-0.5 rounded-full">
+          Low quality
+        </div>
+      )}
 
-        {overlaySlot}
+      {overlaySlot}
+
+      <div className="booth-namepill">
+        <span className="booth-meter" aria-hidden="true">
+          {[5, 8, 11, 14, 11].map((h, i) => (
+            <i key={i} style={{ height: h }} className={i < litBars ? (i >= 4 ? 'on3' : i >= 3 ? 'on2' : 'on1') : ''} />
+          ))}
+        </span>
+        <span className="truncate">{title}</span>
+        {role && <span className="booth-mono text-[9px] text-[#A6A096] shrink-0">{role}</span>}
+        {isMicMuted && <span className="text-[#E0523B] text-[11px] font-semibold shrink-0">Muted</span>}
       </div>
-
-      <div className="absolute bottom-3 left-3 bg-black/70 backdrop-blur-sm border border-white/10 px-2.5 py-1 rounded-lg text-white text-xs font-medium flex items-center gap-1.5">
-        <span>{title}</span>
-        {isMicMuted && (
-          <span className="text-red-300 font-semibold">(Muted)</span>
-        )}
-        {isVideoOff && (
-          <span className="text-red-300 font-semibold">(Camera off)</span>
-        )}
-      </div>
+      <span
+        className="absolute bottom-4 right-3 w-1.5 h-1.5 rounded-full"
+        style={{ background: networkQuality === 'poor' ? '#D99B26' : '#4FA86F' }}
+        title={networkQuality === 'poor' ? 'Connection weak' : 'Connected'}
+        aria-hidden="true"
+      />
     </div>
   );
 }

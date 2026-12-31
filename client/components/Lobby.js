@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { Mic, MicOff, Video, VideoOff, ChevronDown, Copy, Check } from 'lucide-react';
+import HeaderProfile from './HeaderProfile';
 
-export default function Lobby({ roomId, userName, onJoin }) {
+export default function Lobby({ roomId, userName, onJoin, studioTitle = '' }) {
   const videoRef = useRef(null);
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
@@ -34,6 +35,25 @@ export default function Lobby({ roomId, userName, onJoin }) {
   const [isProducer, setIsProducer] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [copiedType, setCopiedType] = useState(null);
+  const [displayName, setDisplayName] = useState(userName || '');
+
+  useEffect(() => { setDisplayName(userName || ''); }, [userName]);
+
+  const playTestTone = () => {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 440;
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.65);
+      osc.onended = () => ctx.close().catch(() => {});
+    } catch (e) { /* test tone is best-effort */ }
+  };
 
   useEffect(() => {
     setIsMounted(true);
@@ -283,6 +303,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
     }
     onJoin({
       ...selectedDevices,
+      displayName: displayName.trim() || userName,
       isMutedInitial: isMuted,
       isVideoOffInitial: isVideoOff,
       mediaUnavailable: !hasPreviewAudio && !hasPreviewVideo && devices.audioInputs.length === 0 && devices.videoInputs.length === 0,
@@ -298,323 +319,161 @@ export default function Lobby({ roomId, userName, onJoin }) {
         ? "Checking camera & microphone..."
         : "Camera unavailable — you can still enter without video";
 
+  const segOn = Math.round((audioLevel / 100) * 28);
+  const deviceSelect = (value, onChange, list, emptyLabel, disabled) => (
+    <div className="relative">
+      <select className="booth-select" value={value} onChange={onChange} disabled={disabled}>
+        {list.length === 0 ? (
+          <option value="">{emptyLabel}</option>
+        ) : list.map((device, index) => (
+          <option key={device.deviceId || index} value={device.deviceId}>
+            {device.label || `${emptyLabel.replace('No ', '').replace(' detected', '')} ${index + 1}`}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#A6A096]" aria-hidden="true" />
+    </div>
+  );
+
   return (
-    <div className="flex-1 flex items-center justify-center p-4 w-full">
-      <div className="max-w-5xl w-full backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl shadow-[0_8px_32px_0_rgba(0,0,0,0.36)] overflow-hidden flex flex-col md:flex-row relative">
-        <div className="absolute -top-20 -right-20 w-40 h-40 bg-orange-500 rounded-full mix-blend-screen filter blur-[50px] opacity-20 pointer-events-none"></div>
+    <div className="booth flex-1 flex flex-col min-h-[100dvh]">
+      <header className="flex items-center gap-3 h-14 px-4 border-b border-[#2D2A26] bg-[#171614] shrink-0">
+        <Link href="/" className="flex items-center gap-2 font-bold text-[15px] text-[#F5F2EB]" aria-label="Back to home">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#D94126]" aria-hidden="true" />
+          VartaCast
+        </Link>
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" onClick={() => handleCopy('link')} title="Copy invite link" className="booth-pill booth-id">
+            {roomId}
+            {copiedType === 'link' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          </button>
+          <HeaderProfile compact />
+        </div>
+      </header>
 
-        {/* Left Side - Video Preview + Status Footer (no dead black space) */}
-        <div className="w-full md:w-3/5 bg-gray-900/70 p-6 flex flex-col justify-between gap-4 border-b md:border-b-0 md:border-r border-white/10">
-          <div className="aspect-video w-full rounded-2xl bg-gray-950 border border-white/10 flex items-center justify-center relative overflow-hidden">
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              aria-label="Local camera preview"
-              className={`absolute inset-0 w-full h-full object-cover transform scale-x-[-1] ${(!isMounted || isVideoOff || !hasPreviewVideo) ? 'invisible' : ''}`}
-            />
-            {(!isMounted || isVideoOff || !hasPreviewVideo) && (
-              <div className="relative text-gray-200 flex flex-col items-center text-center px-6">
-                <div className="w-24 h-24 bg-gradient-to-br from-orange-500 to-red-600 rounded-full flex items-center justify-center text-4xl font-bold mb-3 shadow-[0_0_20px_rgba(249,115,22,0.4)] text-white">
-                  {userName ? userName.charAt(0).toUpperCase() : '?'}
-                </div>
-                <span className="font-medium text-base text-white">{userName}</span>
-                <span className="text-xs text-gray-300 mt-1 max-w-xs">{previewOverlayText}</span>
+      <main className="flex-1 w-full max-w-[1080px] mx-auto px-4 py-8 lg:py-10 grid lg:grid-cols-[1.35fr_1fr] gap-8 lg:gap-10 items-center">
+        {/* Preview */}
+        <div className="relative aspect-video max-h-[58vh] w-full rounded-xl bg-[#201E1B] border border-[#2D2A26] overflow-hidden">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            aria-label="Local camera preview"
+            className={`absolute inset-0 w-full h-full object-cover transform scale-x-[-1] ${(!isMounted || isVideoOff || !hasPreviewVideo) ? 'invisible' : ''}`}
+          />
+          {(!isMounted || isVideoOff || !hasPreviewVideo) && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+              <div className="w-16 h-16 rounded-full bg-[#2D2A26] flex items-center justify-center text-2xl font-semibold text-[#F5F2EB] mb-3">
+                {displayName ? displayName.charAt(0).toUpperCase() : '?'}
               </div>
-            )}
-
-            {/* Status badges top-left */}
-            <div className="absolute top-3 left-3 flex items-center gap-2">
-              <span className={`text-xs px-2.5 py-1 rounded-full font-medium border ${
-                isMuted
-                  ? 'bg-red-500/20 text-red-200 border-red-500/40'
-                  : hasPreviewAudio
-                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40'
-                    : 'bg-gray-800/80 text-gray-300 border-white/15'
-              }`}>
-                {isMuted ? 'Mic Muted' : hasPreviewAudio ? 'Mic Ready' : 'Mic Off/Unavailable'}
-              </span>
-              <span className={`text-xs px-2.5 py-1 rounded-full font-medium border ${
-                isVideoOff
-                  ? 'bg-red-500/20 text-red-200 border-red-500/40'
-                  : hasPreviewVideo
-                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40'
-                    : 'bg-gray-800/80 text-gray-300 border-white/15'
-              }`}>
-                {isVideoOff ? 'Cam Off' : hasPreviewVideo ? 'Cam Ready' : 'No Camera Feed'}
-              </span>
+              <span className="text-xs text-[#A6A096] max-w-xs">{previewOverlayText}</span>
             </div>
-
-            {/* Labeled in-preview toggles */}
-            <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-3 px-4">
-              <button
-                type="button"
-                onClick={() => setIsMuted(!isMuted)}
-                aria-pressed={isMuted}
-                title={isMuted ? "Unmute microphone" : "Mute microphone"}
-                className={`px-4 py-2 rounded-full flex items-center gap-2 text-sm font-medium border transition-colors shadow-lg ${
-                  isMuted
-                    ? 'bg-red-600 text-white border-red-400/50 hover:bg-red-500'
-                    : 'bg-gray-900/90 text-white border-white/20 hover:bg-gray-800'
-                }`}
-              >
-                {isMuted ? (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                    <line x1="4" y1="4" x2="20" y2="20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                  </svg>
-                ) : (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                  </svg>
-                )}
-                <span>{isMuted ? 'Mic Muted' : 'Mic On'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsVideoOff(!isVideoOff)}
-                aria-pressed={isVideoOff}
-                title={isVideoOff ? "Turn camera on" : "Turn camera off"}
-                className={`px-4 py-2 rounded-full flex items-center gap-2 text-sm font-medium border transition-colors shadow-lg ${
-                  isVideoOff
-                    ? 'bg-red-600 text-white border-red-400/50 hover:bg-red-500'
-                    : 'bg-gray-900/90 text-white border-white/20 hover:bg-gray-800'
-                }`}
-              >
-                {isVideoOff ? (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                    <line x1="3" y1="3" x2="21" y2="21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                  </svg>
-                ) : (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                  </svg>
-                )}
-                <span>{isVideoOff ? 'Camera Off' : 'Camera On'}</span>
-              </button>
-            </div>
+          )}
+          <div className="absolute top-3 left-3 flex items-center gap-2">
+            <span className="booth-mono text-[10px] px-2 py-1 rounded-full bg-[#171614]/90 border border-[#2D2A26] text-[#A6A096]">
+              {isMuted ? 'Mic muted' : hasPreviewAudio ? 'Mic ready' : 'Mic off'}
+            </span>
+            <span className="booth-mono text-[10px] px-2 py-1 rounded-full bg-[#171614]/90 border border-[#2D2A26] text-[#A6A096]">
+              {isVideoOff ? 'Cam off' : hasPreviewVideo ? 'Cam ready' : 'No camera'}
+            </span>
           </div>
-
-          {/* Readiness & troubleshooting strip below preview */}
-          <div className="bg-gray-950/60 border border-white/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-gray-200">Audio & Video Check</p>
-              <p className="text-xs text-gray-300">
-                {devices.audioInputs.length} microphone{devices.audioInputs.length === 1 ? '' : 's'}, {devices.videoInputs.length} camera{devices.videoInputs.length === 1 ? '' : 's'} detected
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={detectDevices}
-              disabled={isCheckingDevices}
-            >
-              {isCheckingDevices ? 'Checking...' : 'Retry Device Access'}
-            </Button>
+          <span className="booth-namepill">{displayName || userName}</span>
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
+            <button type="button" onClick={() => setIsMuted(!isMuted)} aria-pressed={isMuted}
+              aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'} title={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+              className={`w-10 h-10 rounded-full grid place-items-center border ${isMuted ? 'bg-[#3A1D18] border-[#E0523B]/60 text-[#E0523B]' : 'bg-[#171614]/90 border-[#3E3A34] text-[#F5F2EB]'}`}>
+              {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+            <button type="button" onClick={() => setIsVideoOff(!isVideoOff)} aria-pressed={isVideoOff}
+              aria-label={isVideoOff ? 'Turn camera on' : 'Turn camera off'} title={isVideoOff ? 'Turn camera on' : 'Turn camera off'}
+              className={`w-10 h-10 rounded-full grid place-items-center border ${isVideoOff ? 'bg-[#3A1D18] border-[#E0523B]/60 text-[#E0523B]' : 'bg-[#171614]/90 border-[#3E3A34] text-[#F5F2EB]'}`}>
+              {isVideoOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
+            </button>
           </div>
         </div>
 
-        {/* Right Side - Settings & Join */}
-        <div className="w-full md:w-2/5 p-6 md:p-8 flex flex-col bg-gray-900/40 relative z-10">
-          <div className="mb-6">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-2xl md:text-3xl font-bold text-white">Ready to enter?</h2>
-              <Link
-                href="/"
-                className="text-xs font-medium text-gray-300 hover:text-white px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
-              >
-                ← Back
-              </Link>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 bg-gray-950/60 border border-white/10 rounded-xl px-3 py-2">
-              <span className="text-xs text-gray-300">Studio ID:</span>
-              <code className="text-sm font-semibold text-orange-400 break-all">{roomId}</code>
-              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => handleCopy('id')}
-                >
-                  {copiedType === 'id' ? 'Copied!' : 'Copy ID'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => handleCopy('link')}
-                >
-                  {copiedType === 'link' ? 'Link Copied!' : 'Copy Invite'}
-                </Button>
-              </div>
-            </div>
-          </div>
+        {/* Controls */}
+        <div className="w-full max-w-[420px] lg:max-w-[360px] mx-auto lg:mx-0">
+          <p className="booth-label">01 Green Room</p>
+          <h1 className="text-[32px] leading-tight font-medium tracking-[-0.02em] mt-2">{studioTitle || 'Your studio'}</h1>
+          <p className="booth-serif text-[#A6A096] text-[17px] mt-1">Local tracks record straight to your device.</p>
 
           {error && (
-            <div className="mb-4 p-3 bg-amber-500/15 text-amber-200 rounded-xl text-xs border border-amber-500/30">
+            <div role="alert" className="mt-4 p-3 rounded-lg bg-[#3A1D18] border border-[#E0523B]/50 text-[#F0B8AC] text-xs leading-relaxed">
               {error}
             </div>
           )}
 
-          <div className="space-y-5 flex-grow">
-            {/* Camera Selection */}
+          <div className="mt-5 space-y-4">
+            <input
+              className="booth-input"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value.slice(0, 50))}
+              aria-label="Display name"
+              placeholder="Your name"
+            />
             <div>
-              <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Camera</label>
-              <div className="relative">
-                <select
-                  className="w-full bg-gray-800 border border-white/20 text-white px-4 py-3 pr-10 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all appearance-none disabled:opacity-60"
-                  value={selectedDevices.videoInput}
-                  onChange={(e) => setSelectedDevices({ ...selectedDevices, videoInput: e.target.value })}
-                  disabled={isVideoOff || devices.videoInputs.length === 0}
-                >
-                  {devices.videoInputs.length === 0 ? (
-                    <option value="" className="bg-gray-800 text-gray-300">
-                      No camera detected
-                    </option>
-                  ) : (
-                    devices.videoInputs.map((device, index) => (
-                      <option key={device.deviceId || `cam-${index}`} value={device.deviceId} className="bg-gray-800 text-white">
-                        {device.label || `Camera ${index + 1}`}
-                      </option>
-                    ))
-                  )}
-                </select>
-                <svg className="w-4 h-4 text-gray-300 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
+              <label className="booth-label block mb-2">02 Microphone</label>
+              {deviceSelect(selectedDevices.audioInput,
+                (e) => setSelectedDevices({ ...selectedDevices, audioInput: e.target.value }),
+                devices.audioInputs, 'No microphone detected', devices.audioInputs.length === 0)}
+              <div className="booth-seg mt-2" aria-hidden="true">
+                {Array.from({ length: 28 }).map((_, i) => (
+                  <i key={i} className={i < segOn ? (i > 23 ? 'on3' : i > 17 ? 'on2' : 'on1') : ''} />
+                ))}
               </div>
-              {devices.videoInputs.length === 0 && (
-                <p className="mt-1.5 text-xs text-gray-300 leading-snug break-words">
-                  Camera permission or a connected device is needed to preview video.
-                </p>
-              )}
+              <p className="booth-mono text-[10px] text-[#757068] mt-1.5">
+                {isMuted ? 'Muted' : hasPreviewAudio ? 'Speak to test' : 'No signal'}
+              </p>
             </div>
-
-            {/* Microphone Selection */}
             <div>
-              <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Microphone</label>
-              <div className="relative">
-                <select
-                  className="w-full bg-gray-800 border border-white/20 text-white px-4 py-3 pr-10 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all appearance-none disabled:opacity-60"
-                  value={selectedDevices.audioInput}
-                  onChange={(e) => setSelectedDevices({ ...selectedDevices, audioInput: e.target.value })}
-                  disabled={devices.audioInputs.length === 0}
-                >
-                  {devices.audioInputs.length === 0 ? (
-                    <option value="" className="bg-gray-800 text-gray-300">
-                      No microphone detected
-                    </option>
-                  ) : (
-                    devices.audioInputs.map((device, index) => (
-                      <option key={device.deviceId || `mic-${index}`} value={device.deviceId} className="bg-gray-800 text-white">
-                        {device.label || `Microphone ${index + 1}`}
-                      </option>
-                    ))
-                  )}
-                </select>
-                <svg className="w-4 h-4 text-gray-300 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </div>
-              {devices.audioInputs.length === 0 && (
-                <p className="mt-1.5 text-xs text-gray-300 leading-snug break-words">
-                  Microphone permission or a connected device is needed for audio.
-                </p>
-              )}
-
-              {/* Audio meter */}
-              <div className="mt-2.5 flex items-center gap-2">
-                <div className="h-1.5 flex-1 bg-gray-800 rounded-full overflow-hidden flex">
-                  <div
-                    className={`h-full transition-all duration-75 ${audioLevel > 10 ? 'bg-green-500' : 'bg-green-400'}`}
-                    style={{ width: `${audioLevel}%` }}
-                  ></div>
-                </div>
-                <span className="text-[11px] text-gray-300">
-                  {isMuted ? 'Muted' : hasPreviewAudio ? 'Live' : 'Silent'}
-                </span>
-              </div>
+              <label className="booth-label block mb-2">03 Camera</label>
+              {deviceSelect(selectedDevices.videoInput,
+                (e) => setSelectedDevices({ ...selectedDevices, videoInput: e.target.value }),
+                devices.videoInputs, 'No camera detected', isVideoOff || devices.videoInputs.length === 0)}
             </div>
-
-            {/* Speaker Selection (if supported by browser) */}
             {devices.audioOutputs.length > 0 && (
               <div>
-                <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Speaker</label>
-                <div className="relative">
-                  <select
-                    className="w-full bg-gray-800 border border-white/20 text-white px-4 py-3 pr-10 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all appearance-none"
-                    value={selectedDevices.audioOutput}
-                    onChange={(e) => setSelectedDevices({ ...selectedDevices, audioOutput: e.target.value })}
-                  >
-                    {devices.audioOutputs.map((device, index) => (
-                      <option key={device.deviceId || `spk-${index}`} value={device.deviceId} className="bg-gray-800 text-white">
-                        {device.label || `Speaker ${index + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                  <svg className="w-4 h-4 text-gray-300 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
+                <label className="booth-label block mb-2">04 Speakers</label>
+                <div className="flex gap-2">
+                  <div className="flex-1 min-w-0">
+                    {deviceSelect(selectedDevices.audioOutput,
+                      (e) => setSelectedDevices({ ...selectedDevices, audioOutput: e.target.value }),
+                      devices.audioOutputs, 'No speaker detected', false)}
+                  </div>
+                  <button type="button" onClick={playTestTone} className="booth-pill h-10 shrink-0">Test tone</button>
                 </div>
               </div>
             )}
-
-            {/* Producer Mode Toggle */}
-            <div className="pt-4 border-t border-white/10">
-              <label className="flex items-center space-x-3 cursor-pointer group">
-                <div className="relative">
-                  <input
-                    type="checkbox"
-                    checked={isProducer}
-                    onChange={(e) => setIsProducer(e.target.checked)}
-                    className="peer sr-only"
-                  />
-                  <div className="h-5 w-5 bg-gray-900/50 border border-white/20 rounded-md peer-checked:bg-orange-500 peer-checked:border-orange-500 transition-all"></div>
-                  <svg className="absolute inset-0 w-5 h-5 text-white pointer-events-none opacity-0 peer-checked:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </div>
-                <span className="text-sm font-semibold text-gray-300 group-hover:text-white transition-colors">Join as Producer (Invisible & Not Recorded)</span>
-              </label>
-              <p className="text-xs text-gray-300 mt-2 pl-8">Producers can manage the room and chat, but their camera and microphone will not be transmitted or recorded.</p>
-            </div>
+            <label className="flex items-start gap-3 cursor-pointer pt-1">
+              <input type="checkbox" checked={isProducer} onChange={(e) => setIsProducer(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#F5F2EB]" />
+              <span>
+                <span className="block text-sm font-medium">Join as Producer</span>
+                <span className="block text-xs text-[#A6A096] mt-0.5">Invisible &amp; not recorded. Manage the room and chat only.</span>
+              </span>
+            </label>
           </div>
 
-          <div className="mt-8">
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              onClick={handleJoinClick}
-              disabled={isJoining}
-              className="w-full group font-bold py-6"
-            >
-              {isJoining ? (
-                <>
-                  <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                  Connecting to Studio...
-                </>
-              ) : (
-                <>
-                  Enter Studio
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 ml-2 group-hover:translate-x-1 transition-transform" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" />
-                  </svg>
-                </>
-              )}
-            </Button>
-            <p className="text-center text-xs text-gray-300 mt-4">Entering as <span className="font-semibold text-orange-400">{userName}</span></p>
+          <button type="button" onClick={handleJoinClick} disabled={isJoining}
+            className="mt-6 w-full h-11 rounded-full bg-[#F5F2EB] text-[#171614] font-semibold text-[15px] disabled:opacity-60">
+            {isJoining ? 'Connecting to Studio…' : 'Enter Studio'}
+          </button>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="booth-mono text-[10px] text-[#757068]">
+              {devices.audioInputs.length} mic · {devices.videoInputs.length} cam · Headphones recommended
+            </p>
+            <button type="button" onClick={detectDevices} disabled={isCheckingDevices}
+              className="booth-mono text-[10px] text-[#A6A096] hover:text-[#F5F2EB] shrink-0">
+              {isCheckingDevices ? 'Checking…' : 'Retry devices'}
+            </button>
           </div>
+          <button type="button" onClick={() => handleCopy('id')} className="booth-mono text-[10px] text-[#757068] hover:text-[#F5F2EB] mt-2">
+            {copiedType === 'id' ? 'Studio ID copied' : 'Copy studio ID'}
+          </button>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

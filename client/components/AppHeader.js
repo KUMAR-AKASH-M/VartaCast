@@ -75,7 +75,9 @@ export default function AppHeader() {
   // Landing (/) renders the Oxide Desk floating pill nav itself (app/page.js),
   // exactly as in the approved demo. The shared bar stays on app routes only,
   // with a spacer so fixed-header offset matches the old layout pt-16.
-  if (isLandingRoute) return null;
+  // Landing + studio room render their own headers (Oxide Desk pill /
+  // Oxide Booth single row); shared bar stays on other app routes.
+  if (isLandingRoute || inRoomRoute) return null;
 
   return (
     <>
