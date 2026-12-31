@@ -290,7 +290,7 @@ export default function RecordingsPage() {
   const hasActiveFilter = roomFilter !== 'all' || searchQuery.trim().length > 0;
 
   return (
-    <div className="max-w-5xl w-full mx-auto flex-1 flex flex-col py-8 px-4">
+    <div className="vc-light max-w-5xl w-full mx-auto flex-1 flex flex-col py-8 px-4">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold text-white tracking-tight">Recordings Library</h1>

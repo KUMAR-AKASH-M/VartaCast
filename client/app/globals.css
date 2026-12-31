@@ -200,3 +200,34 @@ video {
 .vc-nav-profile + .vc-btn{margin-left:0}
 .vc-foot-legal{display:flex;gap:16px;flex-wrap:wrap}
 @media(max-width:820px){.vc-nav-profile{display:none}}
+
+/* Oxide Desk app pages (non-landing) */
+body{font-family:'Instrument Sans',system-ui,sans-serif;background:#111110}
+main:has(.vc-light){background:#F5F2EB}
+.vc-light{color:#171614}
+.vc-light .text-white,.vc-light .text-gray-100,.vc-light .text-gray-200{color:#171614!important}
+.vc-light .text-gray-300,.vc-light .text-gray-400,.vc-light .text-gray-500{color:#5F5A52!important}
+.vc-light .bg-gray-950,.vc-light .bg-gray-900,.vc-light .bg-gray-900\/80,.vc-light .bg-gray-900\/70,.vc-light .bg-gray-900\/60,.vc-light .bg-gray-800,.vc-light .bg-gray-800\/50,.vc-light .bg-white\/5,.vc-light .bg-white\/10{background:#FAF8F4!important}
+.vc-light .bg-gray-700,.vc-light .bg-gray-600{background:#EFECE4!important}
+.vc-light .border-white\/10,.vc-light .border-white\/15,.vc-light .border-white\/20,.vc-light .border-gray-700,.vc-light .border-gray-800{border-color:rgba(23,22,20,.12)!important}
+.vc-light .divide-white\/10>*+*{border-color:rgba(23,22,20,.12)!important}
+.vc-light input,.vc-light textarea,.vc-light select{background:#fff!important;color:#171614!important;border-color:rgba(23,22,20,.18)!important}
+.vc-light .bg-orange-500,.vc-light .bg-orange-600,.vc-light .bg-indigo-500,.vc-light .bg-indigo-600,.vc-light .bg-red-500,.vc-light .bg-red-600{color:#fff!important}
+.vc-light .bg-orange-500 .text-white,.vc-light .bg-indigo-600 .text-white,.vc-light .bg-red-500 .text-white{color:#fff!important}
+.vc-light .hover\:text-white:hover{color:#171614!important}
+.vc-light .hover\:bg-gray-800:hover,.vc-light .hover\:bg-gray-700:hover,.vc-light .hover\:bg-white\/10:hover{background:#EFECE4!important}
+.vc-light .shadow-xl,.vc-light .shadow-lg{box-shadow:0 10px 30px rgba(23,22,20,.08)!important}
+.vc-light h1,.vc-light h2{letter-spacing:-.03em}
+/* dark studio: hairlines + radius */
+.rounded-2xl{border-radius:12px}
+button{transition:transform .16s cubic-bezier(.22,1,.36,1)}
+button:active{transform:scale(.97)}
+.vc-light .bg-orange-700,.vc-light .bg-indigo-700,.vc-light .bg-red-700{color:#fff!important}
+.vc-light .bg-red-900\/30,.vc-light .bg-red-950,.vc-light .bg-red-900{background:#FBE9E4!important}
+.vc-light .text-red-300,.vc-light .text-red-400,.vc-light .text-red-200{color:#8F2A16!important}
+.vc-light .bg-emerald-900\/30,.vc-light .bg-green-900\/30{background:#E6F0E8!important}
+.vc-light .text-emerald-300,.vc-light .text-green-300,.vc-light .text-emerald-200{color:#2F5D3D!important}
+.vc-light .bg-amber-900\/30,.vc-light .bg-amber-950{background:#F7EDD8!important}
+.vc-light .text-amber-200,.vc-light .text-amber-300{color:#7A5510!important}
+.vc-light .bg-gradient-to-r{color:#fff!important}
+.vc-light a.bg-gradient-to-r{color:#fff!important}

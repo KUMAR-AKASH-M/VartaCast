@@ -48,7 +48,7 @@ export default function SharedRecordingPage({ params }) {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-4">
+      <div className="vc-light container mx-auto p-4">
         <div className="flex justify-center py-12">
           <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-indigo-500"></div>
         </div>
@@ -58,7 +58,7 @@ export default function SharedRecordingPage({ params }) {
 
   if (error || !recording) {
     return (
-      <div className="container mx-auto p-8">
+      <div className="vc-light container mx-auto p-8">
         <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 max-w-lg mx-auto text-center">
           <h1 className="font-bold text-xl text-white mb-2">Link not found</h1>
           <p className="text-gray-400">{error || 'This share link is invalid or has been removed.'}</p>
@@ -77,7 +77,7 @@ export default function SharedRecordingPage({ params }) {
   if (!recording.mergedFileExists) {
     const isStillRecording = recording.isComplete === false;
     return (
-      <div className="container mx-auto p-8">
+      <div className="vc-light container mx-auto p-8">
         <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 max-w-lg mx-auto text-center">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-4 bg-white/10 border border-white/15 text-orange-300">
             {isStillRecording ? (
