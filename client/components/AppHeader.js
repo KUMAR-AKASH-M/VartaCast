@@ -81,37 +81,22 @@ export default function AppHeader() {
     <>
     <div aria-hidden="true" className="h-[76px] shrink-0" style={{background:isLightRoute?"#F5F2EB":"#111110"}} />
     <header className="fixed top-3 inset-x-3 sm:inset-x-6 z-50">
-      <div className={`max-w-6xl mx-auto px-4 sm:px-5 rounded-full border backdrop-blur-md shadow-[0_10px_30px_rgba(23,22,20,0.10)] ${isLightRoute?"bg-[#FAF8F4]/92 border-black/10":"bg-[#1A1917]/92 border-white/10"}`}>
-        <div className="flex justify-between items-center h-16 gap-2 sm:gap-3">
+      <div className={`max-w-[1120px] mx-auto px-2 sm:px-4 py-2 rounded-full border backdrop-blur-md shadow-[0_10px_30px_rgba(23,22,20,0.08)] ${isLightRoute?"bg-[#FAF8F4]/92 border-black/10":"bg-[#1A1917]/92 border-white/10"}`}>
+        <div className="flex justify-between items-center min-h-[44px] gap-2 sm:gap-3">
           {/* Far Top-Left: Logo + Landing / App Nav Links */}
           <div className="flex items-center min-w-0">
             {inRoomRoute ? (
-              <div className="flex-shrink-0 flex items-center select-none">
-                <div className="w-8 h-8 rounded-lg bg-[#D94126] flex items-center justify-center mr-3 shadow-lg shadow-orange-950/40">
-                  <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                  </svg>
-                </div>
-                <span className="text-xl font-bold text-white tracking-wide">
-                  VartaCast <span className="text-orange-300 font-medium">Studio</span>
-                </span>
+              <div className="flex-shrink-0 flex items-center gap-2 select-none pl-1.5" aria-label="VartaCast">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#D94126] flex-none" aria-hidden="true" />
+                <span className="font-bold text-[#F5F2EB] whitespace-nowrap">VartaCast</span>
               </div>
             ) : (
               <Link
                 href="/"
-                className="flex-shrink-0 min-h-[44px] flex items-center group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 pr-1"
+                className={`flex-shrink-0 min-h-[44px] flex items-center gap-2 rounded-full pl-1.5 pr-1 font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] ${isLightRoute ? "text-[#171614]" : "text-[#F5F2EB]"}`}
               >
-                <div className="w-8 h-8 rounded-lg bg-[#D94126] flex items-center justify-center mr-2 sm:mr-3 shadow-lg shadow-orange-950/40 group-hover:shadow-orange-900/50 transition-all">
-                  <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                  </svg>
-                </div>
-                <span className={`text-lg sm:text-xl font-bold tracking-wide whitespace-nowrap ${isLightRoute ? "text-[#171614]" : "text-[#F5F2EB]"}`}>
-                  VartaCast{" "}
-                  <span className={`hidden sm:inline font-medium text-[#D94126]`}>
-                    Studio
-                  </span>
-                </span>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#D94126] flex-none" aria-hidden="true" />
+                VartaCast
               </Link>
             )}
 
@@ -130,19 +115,28 @@ export default function AppHeader() {
             )}
 
             {!inRoomRoute && !isLandingRoute && (
-              <nav aria-label="App navigation" className="ml-2 sm:ml-10 flex items-center space-x-1">
-                <Link
-                  href="/"
-                  className={`hidden sm:inline-flex min-h-[44px] items-center px-4 py-2.5 rounded-full text-sm font-medium ${isLightRoute?"text-[#5F5A52] hover:text-[#171614] hover:bg-black/5":"text-gray-200 hover:text-white hover:bg-white/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all`}
-                >
-                  Home
-                </Link>
-                <Link
-                  href="/recordings"
-                  className={`min-h-[44px] inline-flex items-center px-2.5 sm:px-4 py-2.5 rounded-full text-xs sm:text-sm font-medium ${isLightRoute?"text-[#5F5A52] hover:text-[#171614] hover:bg-black/5":"text-gray-200 hover:text-white hover:bg-white/10"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-all whitespace-nowrap`}
-                >
-                  Recordings
-                </Link>
+              <nav aria-label="App navigation" className="ml-1 sm:ml-6 flex items-center gap-1 sm:gap-2">
+                {[
+                  { label: "Home", href: "/", active: pathname === "/" },
+                  { label: "Recordings", href: "/recordings", active: pathname === "/recordings" || pathname?.startsWith("/recordings/") },
+                ].map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={item.active ? "page" : undefined}
+                    className={`min-h-[44px] inline-flex items-center px-2.5 sm:px-3.5 py-2 rounded-full text-[13px] sm:text-sm font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors ${
+                      item.active
+                        ? isLightRoute
+                          ? "text-[#D94126] bg-[#FBE9E4]"
+                          : "text-[#F5F2EB] bg-white/10"
+                        : isLightRoute
+                          ? "text-[#3D3933] hover:text-[#D94126]"
+                          : "text-[#E8E2D6] hover:text-white"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
               </nav>
             )}
           </div>
@@ -270,7 +264,7 @@ export default function AppHeader() {
                 </Sheet>
               </>
             ) : (
-              <HeaderProfile />
+              <HeaderProfile lightSurface={isLightRoute} />
             )}
           </div>
         </div>

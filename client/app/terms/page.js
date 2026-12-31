@@ -7,12 +7,12 @@ export const metadata = {
 
 export default function TermsPage() {
   return (
-    <div className="vc-light min-h-screen py-14 px-6">
+    <div className="vc-light flex-1 w-full py-14 px-6">
       <div className="max-w-3xl mx-auto space-y-8">
         <div>
           <Link
             href="/"
-            className="text-sm font-medium text-orange-400 hover:text-orange-300 transition-colors"
+            className="text-sm font-medium text-[#B3341E] hover:text-[#D94126] transition-colors"
           >
             ← Back to VartaCast
           </Link>

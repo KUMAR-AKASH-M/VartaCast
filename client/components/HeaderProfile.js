@@ -16,18 +16,34 @@ import {
 
 /**
  * Single account menu in the top header built on shadcn DropdownMenu + Avatar.
+ * White pill on every route (matches the landing nav). While the session is
+ * being restored from storage, a same-size skeleton pill reserves the space
+ * so the header does not jump when the real pill appears.
  */
 export default function HeaderProfile({ lightSurface = false }) {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState(null);
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    const refresh = () => setUser(getSessionUser());
+    const refresh = () => {
+      setUser(getSessionUser());
+      setChecked(true);
+    };
     refresh();
     window.addEventListener('vartacast-session-changed', refresh);
     return () => window.removeEventListener('vartacast-session-changed', refresh);
   }, []);
+
+  if (!checked) {
+    return (
+      <span className="vc-profile-skeleton" aria-hidden="true">
+        <i />
+        <b />
+      </span>
+    );
+  }
 
   if (!user) {
     return null;
@@ -47,13 +63,9 @@ export default function HeaderProfile({ lightSurface = false }) {
         <button
           type="button"
           aria-label="Account menu"
-          className={`min-h-[44px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${
-            lightSurface
-              ? "bg-gray-100 hover:bg-gray-200 border-gray-300"
-              : "bg-gray-950/60 hover:bg-white/15 border-white/20 backdrop-blur-sm"
-          }`}
+          className="min-h-[44px] sm:min-w-[132px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-full border bg-white hover:bg-[#FAF8F4] border-black/10 shadow-[0_4px_16px_rgba(23,22,20,0.06)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"
         >
-          <Avatar className="h-7 w-7 border-2 border-orange-500">
+          <Avatar className="h-7 w-7 border-2 border-[#D94126]">
             {user.picture && (
               <AvatarImage src={user.picture} alt={user.name} referrerPolicy="no-referrer" />
             )}
@@ -61,15 +73,11 @@ export default function HeaderProfile({ lightSurface = false }) {
               {(user.name || '?')[0].toUpperCase()}
             </AvatarFallback>
           </Avatar>
-          <span
-            className={`hidden sm:block text-sm font-medium max-w-[160px] truncate ${
-              lightSurface ? "text-gray-900" : "text-white"
-            }`}
-          >
+          <span className="hidden sm:block text-sm font-medium max-w-[160px] truncate text-[#171614]">
             {user.name}
           </span>
           <svg
-            className={`w-4 h-4 ${lightSurface ? "text-gray-600" : "text-gray-200"}`}
+            className="w-4 h-4 text-[#4A463F] ml-auto"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -79,27 +87,33 @@ export default function HeaderProfile({ lightSurface = false }) {
         </button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent
+        align="end"
+        className="w-60 bg-[#FAF8F4] border-black/10 text-[#171614] shadow-[0_18px_44px_rgba(23,22,20,0.16)]"
+      >
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-0.5">
-            <p className="text-sm font-semibold text-white truncate">{user.name}</p>
+            <p className="text-sm font-semibold text-[#171614] truncate">{user.name}</p>
             {user.email && (
-              <p className="text-xs text-gray-400 truncate">{user.email}</p>
+              <p className="text-xs text-[#4A463F] truncate">{user.email}</p>
             )}
           </div>
         </DropdownMenuLabel>
 
-        <DropdownMenuSeparator />
+        <DropdownMenuSeparator className="bg-black/10" />
 
         {!inRoomRoute && (
-          <DropdownMenuItem asChild>
+          <DropdownMenuItem
+            asChild
+            className="text-[#171614] focus:bg-[#EFECE4] focus:text-[#171614]"
+          >
             <Link href="/recordings">Recordings Library</Link>
           </DropdownMenuItem>
         )}
 
         <DropdownMenuItem
           onClick={handleLogout}
-          className="text-red-300 focus:bg-red-500/15 focus:text-red-200 font-medium"
+          className="text-[#B3341E] focus:bg-[#FBE9E4] focus:text-[#8F2A16] font-medium"
         >
           Logout
         </DropdownMenuItem>

@@ -472,7 +472,7 @@ export default function Home() {
 
   return (
     <div className="vc">
-      <nav className="vc-nav"><a className="vc-logo" href="#"><span className="vc-dot" />VartaCast</a><div className="vc-links"><a href="#workflow">Workflow</a><a href="#transcribe">Local AI</a><a href="#compare">Compare</a></div>{sessionUser && <span className="vc-nav-profile"><HeaderProfile lightSurface /></span>}<button type="button" className="vc-btn vc-btn-solid" style={{ border: 0, cursor: "pointer", font: "inherit" }} onClick={() => openEntry("host")}>Open studio</button></nav>
+      <nav className="vc-nav"><a className="vc-logo" href="#"><span className="vc-dot" />VartaCast</a><div className="vc-links"><a href="#workflow">Workflow</a><a href="#transcribe">Local AI</a><a href="#compare">Compare</a></div><span className="vc-nav-profile"><HeaderProfile lightSurface /></span><button type="button" className="vc-btn vc-btn-solid" style={{ border: 0, cursor: "pointer", font: "inherit" }} onClick={() => openEntry("host")}>Open studio</button></nav>
       <header className="vc-hero">
         <div>
           <p className="vc-eyebrow">00 / REMOTE PODCAST STUDIO</p>

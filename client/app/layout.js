@@ -2,6 +2,7 @@ import "./globals.css";
 import dynamic from "next/dynamic";
 import { Inter, Source_Code_Pro } from "next/font/google";
 import AppHeader from '../components/AppHeader';
+import AppFooter from '../components/AppFooter';
 import AppProviders from '../components/AppProviders';
 
 const inter = Inter({
@@ -43,6 +44,8 @@ export default function RootLayout({ children }) {
           <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col focus:outline-none">
             {children}
           </main>
+
+          <AppFooter />
 
           {/* Pending uploads UI */}
           <PendingUploads />

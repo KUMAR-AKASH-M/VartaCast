@@ -7,12 +7,12 @@ export const metadata = {
 
 export default function SupportPage() {
   return (
-    <div className="vc-light min-h-screen py-14 px-6">
+    <div className="vc-light flex-1 w-full py-14 px-6">
       <div className="max-w-3xl mx-auto space-y-8">
         <div>
           <Link
             href="/"
-            className="text-sm font-medium text-orange-400 hover:text-orange-300 transition-colors"
+            className="text-sm font-medium text-[#B3341E] hover:text-[#D94126] transition-colors"
           >
             ← Back to VartaCast
           </Link>
@@ -27,10 +27,24 @@ export default function SupportPage() {
             <h2 className="text-lg font-semibold text-white">Start with the FAQ</h2>
             <p>
               Answers about downloads, 7-day links, guest entry, and server storage are in the{" "}
-              <Link href="/#faq" className="text-orange-400 hover:text-orange-300 underline">
+              <Link href="/#faq" className="text-[#B3341E] hover:text-[#D94126] underline">
                 Frequently asked questions
               </Link>{" "}
               section on the home page.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold text-white">Contact</h2>
+            <p>
+              The fastest way to reach the developer is a GitHub issue on the{" "}
+              <a
+                href="https://github.com/KUMAR-AKASH-M/VartaCast/issues"
+                className="text-[#B3341E] hover:text-[#D94126] underline"
+              >
+                VartaCast repository
+              </a>
+              . Open an issue with the details below and it will be picked up from there.
             </p>
           </section>
 

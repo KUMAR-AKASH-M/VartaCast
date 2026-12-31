@@ -262,3 +262,33 @@ button:active{transform:scale(.97)}
 .vc-skeleton span:nth-child(2){width:85%}
 .vc-skeleton span:nth-child(3){width:100%;height:52px;border-radius:999px;margin-top:10px}
 @media(max-width:480px){.vc-entry{padding:22px 18px}.vc-panel{min-height:0}}
+
+/* Other-pages fixes 2026-12-31: modal overflow, contrast, compact footer */
+/* Entry modal: scroll lives on the card, close button overhang must not
+   create a horizontal scrollbar on the overlay/wrap (both tabs). */
+.vc-entry-overlay{overflow:hidden}
+.vc-entry-wrap{overflow:visible;max-height:none}
+.vc-entry-wrap .vc-entry{max-height:calc(100dvh - 64px);overflow-y:auto;overflow-x:hidden}
+.vc-entry,.vc-entry *{box-sizing:border-box}
+.vc-tabs button{min-width:0}
+.vc-field input{max-width:100%}
+/* Placeholder + muted text contrast on bone */
+.vc-field input::placeholder{color:#6B655B;opacity:1}
+.vc-light input::placeholder,.vc-light textarea::placeholder{color:#6B655B!important;opacity:1}
+.vc-light .text-gray-300{color:#3D3933!important}
+.vc-light .text-gray-400,.vc-light .text-gray-500{color:#4A463F!important}
+/* Account pill skeleton: reserves pill space while session restores */
+.vc-profile-skeleton{display:inline-flex;align-items:center;gap:10px;min-width:132px;min-height:44px;padding:6px 14px 6px 8px;border-radius:999px;background:#fff;border:1px solid rgba(23,22,20,.12)}
+.vc-profile-skeleton i{width:28px;height:28px;border-radius:50%;background:#EFECE4;flex:none}
+.vc-profile-skeleton b{height:12px;width:64px;border-radius:6px;background:#EFECE4}
+/* Compact footer for subpages (landing keeps giant bleed wordmark) */
+.vc-subfooter{background:#F5F2EB;color:#171614;border-top:1px solid rgba(23,22,20,.12);font-family:'Instrument Sans',system-ui,sans-serif}
+.vc-subfooter-inner{max-width:1120px;margin:0 auto;padding:22px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:14px}
+.vc-subfooter .vc-logo{display:inline-flex;gap:8px;align-items:center;font-weight:700}
+.vc-subfooter .vc-dot{width:10px;height:10px;border-radius:50%;background:#D94126}
+.vc-subfooter-stack{color:#4A463F}
+.vc-subfooter-links{margin-left:auto;display:flex;gap:18px;flex-wrap:wrap}
+.vc-subfooter-links a{color:#3D3933;font-weight:500;text-decoration:none;padding:6px 2px}
+.vc-subfooter-links a:hover{color:#D94126}
+@media(max-width:640px){.vc-subfooter-links{margin-left:0}}
+@media(max-width:639px){.vc-profile-skeleton{min-width:0}.vc-profile-skeleton b{display:none}}
