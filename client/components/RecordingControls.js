@@ -53,7 +53,7 @@ export default function RecordingControls({
               <span>My Track (1080p)</span>
             </Button>
           ) : (
-            <span className="text-[11px] text-gray-400 px-2">Recording disabled</span>
+            <span className="text-[11px] text-gray-300 px-2">Recording disabled</span>
           )
         ) : (
           <div className="flex flex-wrap items-center gap-2">
@@ -92,7 +92,7 @@ export default function RecordingControls({
           <DialogContent className="max-w-md bg-gray-900 border-white/20 text-white">
             <DialogHeader>
               <DialogTitle className="text-2xl font-bold text-white">HD Recording Options</DialogTitle>
-              <DialogDescription className="text-gray-400 text-sm">
+              <DialogDescription className="text-gray-300 text-sm">
                 You&apos;re about to start high-quality local recording of your audio and video track:
               </DialogDescription>
             </DialogHeader>
@@ -163,7 +163,7 @@ export default function RecordingControls({
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <div>
           <h3 className="text-base font-semibold text-white">Your Local Track Recording (1080p)</h3>
-          <p className="text-xs text-gray-400 mt-0.5">
+          <p className="text-xs text-gray-300 mt-0.5">
             Records only your own local audio &amp; video track. Hosts can start or stop all participants together in Host Controls above.
           </p>
         </div>
@@ -184,7 +184,7 @@ export default function RecordingControls({
               Start HD Recording (My Track)
             </Button>
           ) : (
-            <div className="text-xs text-gray-400 bg-gray-900/60 border border-white/10 rounded-xl px-4 py-2.5 w-fit">
+            <div className="text-xs text-gray-300 bg-gray-900/60 border border-white/10 rounded-xl px-4 py-2.5 w-fit">
               Guest recording is disabled by the host in Room Settings.
             </div>
           )
@@ -214,15 +214,15 @@ export default function RecordingControls({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-gray-900/60 border border-white/10 rounded-xl">
               <div className="text-sm">
-                <div className="text-gray-400">Quality</div>
+                <div className="text-gray-300">Quality</div>
                 <div className="font-medium text-white">{recordingStats?.recordingQuality === 'high' ? 'HD (1080p)' : 'Standard'}</div>
               </div>
               <div className="text-sm">
-                <div className="text-gray-400">Size</div>
+                <div className="text-gray-300">Size</div>
                 <div className="font-medium text-white tabular-nums">{formatFileSize(recordingStats?.totalSize || 0)}</div>
               </div>
               <div className="text-sm">
-                <div className="text-gray-400">Chunks</div>
+                <div className="text-gray-300">Chunks</div>
                 <div className="font-medium text-white tabular-nums">{recordingStats?.chunkCount || 0} total</div>
               </div>
             </div>
@@ -240,7 +240,7 @@ export default function RecordingControls({
                   <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
                 </div>
               </div>
-              <div className="text-xs text-gray-400 mt-2 flex items-center">
+              <div className="text-xs text-gray-300 mt-2 flex items-center">
                 <svg className="w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                 </svg>
@@ -256,7 +256,7 @@ export default function RecordingControls({
         <DialogContent className="max-w-md bg-gray-900 border-white/20 text-white">
           <DialogHeader>
             <DialogTitle className="text-2xl font-bold text-white">HD Recording Options</DialogTitle>
-            <DialogDescription className="text-gray-400 text-sm">
+            <DialogDescription className="text-gray-300 text-sm">
               You&apos;re about to start high-quality local recording of your audio and video track:
             </DialogDescription>
           </DialogHeader>

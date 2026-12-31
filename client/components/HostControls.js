@@ -136,26 +136,26 @@ export default function HostControls({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-semibold text-sm text-white">Studio Settings</h3>
-                <p className="text-[11px] text-gray-400 mt-0.5">
+                <p className="text-[11px] text-gray-300 mt-0.5">
                   Host controls for guest recording, chat, and capacity (up to {settings.maxParticipants}).
                 </p>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2 text-[11px] text-gray-300">
               <div className="rounded-lg bg-gray-950/70 border border-white/5 px-2.5 py-2">
-                <span className="text-gray-400 block">Guest recording</span>
+                <span className="text-gray-300 block">Guest recording</span>
                 <span className="font-medium text-white">{settings.allowGuestRecording ? 'Allowed' : 'Off'}</span>
               </div>
               <div className="rounded-lg bg-gray-950/70 border border-white/5 px-2.5 py-2">
-                <span className="text-gray-400 block">Chat</span>
+                <span className="text-gray-300 block">Chat</span>
                 <span className="font-medium text-white">{settings.hostOnlyChat ? 'Host only' : 'Everyone'}</span>
               </div>
               <div className="rounded-lg bg-gray-950/70 border border-white/5 px-2.5 py-2">
-                <span className="text-gray-400 block">Auto-record</span>
+                <span className="text-gray-300 block">Auto-record</span>
                 <span className="font-medium text-white">{settings.autoRecording ? 'On' : 'Off'}</span>
               </div>
               <div className="rounded-lg bg-gray-950/70 border border-white/5 px-2.5 py-2">
-                <span className="text-gray-400 block">Max seats</span>
+                <span className="text-gray-300 block">Max seats</span>
                 <span className="font-medium text-white tabular-nums">{settings.maxParticipants}</span>
               </div>
             </div>
@@ -173,10 +173,10 @@ export default function HostControls({
           {/* Post-production separated calmly from live recording transport */}
           <div className="rounded-xl border border-white/10 bg-gray-900/50 p-3.5 space-y-2.5">
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">
                 Post-Production
               </h4>
-              <p className="text-[11px] text-gray-400 mt-1 leading-relaxed">
+              <p className="text-[11px] text-gray-300 mt-1 leading-relaxed">
                 After stopping a take, combine all finished participant tracks into one master episode.
               </p>
             </div>
@@ -191,7 +191,7 @@ export default function HostControls({
               {isComposing ? 'Merging Tracks...' : 'Merge All Tracks'}
             </Button>
             {isRoomRecording && (
-              <p className="text-[11px] text-gray-400">Stop recording first to merge finished tracks.</p>
+              <p className="text-[11px] text-gray-300">Stop recording first to merge finished tracks.</p>
             )}
             {composeNotice && (
               <p className={`text-xs ${composeNotice.type === 'success' ? 'text-emerald-300' : 'text-amber-300'}`}>
@@ -205,7 +205,7 @@ export default function HostControls({
       {showParticipantsSection && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">
               In Studio ({participants.length || 1})
             </h4>
           </div>
@@ -225,7 +225,7 @@ export default function HostControls({
               >
                 <div className="min-w-0">
                   <div className="font-medium text-sm text-white truncate">{participant.name}</div>
-                  <div className="text-[11px] text-gray-400">
+                  <div className="text-[11px] text-gray-300">
                     {participant.isMuted ? 'Muted' : 'Unmuted'} · {participant.isVideoOff ? 'Video Off' : 'Video On'}
                   </div>
                 </div>
@@ -261,7 +261,7 @@ export default function HostControls({
             ))}
 
             {otherParticipants.length === 0 && (
-              <div className="rounded-xl border border-white/10 bg-gray-900/40 text-center py-5 px-3 text-xs text-gray-400">
+              <div className="rounded-xl border border-white/10 bg-gray-900/40 text-center py-5 px-3 text-xs text-gray-300">
                 No other participants yet. Open the Share tab to invite someone.
               </div>
             )}

@@ -82,9 +82,12 @@ export default function Lobby({ roomId, userName, onJoin }) {
 
       setDevices({ audioInputs, videoInputs, audioOutputs });
       setSelectedDevices(prev => ({
-        audioInput: prev.audioInput || (audioInputs[0]?.deviceId || ''),
-        videoInput: prev.videoInput || (videoInputs[0]?.deviceId || ''),
-        audioOutput: prev.audioOutput || (audioOutputs[0]?.deviceId || '')
+        audioInput: audioInputs.some(d => d.deviceId === prev.audioInput)
+          ? prev.audioInput : (audioInputs[0]?.deviceId || ''),
+        videoInput: videoInputs.some(d => d.deviceId === prev.videoInput)
+          ? prev.videoInput : (videoInputs[0]?.deviceId || ''),
+        audioOutput: audioOutputs.some(d => d.deviceId === prev.audioOutput)
+          ? prev.audioOutput : (audioOutputs[0]?.deviceId || '')
       }));
 
       if (videoInputs.length === 0 && audioInputs.length === 0) {
@@ -122,6 +125,9 @@ export default function Lobby({ roomId, userName, onJoin }) {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
         streamRef.current = null;
+      }
+      if (videoRef.current && videoRef.current.srcObject) {
+        videoRef.current.srcObject = null;
       }
       if (audioContextRef.current) {
         audioContextRef.current.close().catch(() => {});
@@ -172,13 +178,31 @@ export default function Lobby({ roomId, userName, onJoin }) {
         }
 
         streamRef.current = stream;
-        const liveVideo = stream.getVideoTracks().some(t => t.readyState === 'live' && t.enabled);
+        const syncPreviewState = () => {
+          if (cancelled || streamRef.current !== stream) return;
+          setHasPreviewVideo(stream.getVideoTracks().some(
+            t => t.readyState === 'live' && t.enabled && !t.muted));
+          setHasPreviewAudio(stream.getAudioTracks().some(
+            t => t.readyState === 'live' && t.enabled && !t.muted));
+        };
+        syncPreviewState();
+        stream.getTracks().forEach(t => {
+          t.addEventListener('mute', syncPreviewState);
+          t.addEventListener('unmute', syncPreviewState);
+          t.addEventListener('ended', syncPreviewState);
+        });
+        const liveVideo = stream.getVideoTracks().length > 0;
         const liveAudio = stream.getAudioTracks().some(t => t.readyState === 'live' && t.enabled);
-        setHasPreviewVideo(liveVideo);
-        setHasPreviewAudio(liveAudio);
 
-        if (videoRef.current && liveVideo) {
-          videoRef.current.srcObject = stream;
+        if (videoRef.current) {
+          videoRef.current.muted = true;
+          videoRef.current.playsInline = true;
+          if (videoRef.current.srcObject !== stream) {
+            videoRef.current.srcObject = stream;
+          }
+          if (liveVideo) {
+            videoRef.current.play().catch(() => {});
+          }
         }
 
         if (liveAudio) {
@@ -216,6 +240,9 @@ export default function Lobby({ roomId, userName, onJoin }) {
         setHasPreviewVideo(false);
         setHasPreviewAudio(false);
         setAudioLevel(0);
+        if (!cancelled) {
+          setError("Camera/microphone preview unavailable — check browser permission for this site, then Retry Device Access. You can still enter with them off.");
+        }
       }
     };
 
@@ -279,23 +306,22 @@ export default function Lobby({ roomId, userName, onJoin }) {
         {/* Left Side - Video Preview + Status Footer (no dead black space) */}
         <div className="w-full md:w-3/5 bg-gray-900/70 p-6 flex flex-col justify-between gap-4 border-b md:border-b-0 md:border-r border-white/10">
           <div className="aspect-video w-full rounded-2xl bg-gray-950 border border-white/10 flex items-center justify-center relative overflow-hidden">
-            {(!isMounted || isVideoOff || !hasPreviewVideo) ? (
-              <div className="text-gray-200 flex flex-col items-center text-center px-6">
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              aria-label="Local camera preview"
+              className={`absolute inset-0 w-full h-full object-cover transform scale-x-[-1] ${(!isMounted || isVideoOff || !hasPreviewVideo) ? 'invisible' : ''}`}
+            />
+            {(!isMounted || isVideoOff || !hasPreviewVideo) && (
+              <div className="relative text-gray-200 flex flex-col items-center text-center px-6">
                 <div className="w-24 h-24 bg-gradient-to-br from-orange-500 to-red-600 rounded-full flex items-center justify-center text-4xl font-bold mb-3 shadow-[0_0_20px_rgba(249,115,22,0.4)] text-white">
                   {userName ? userName.charAt(0).toUpperCase() : '?'}
                 </div>
                 <span className="font-medium text-base text-white">{userName}</span>
-                <span className="text-xs text-gray-400 mt-1 max-w-xs">{previewOverlayText}</span>
+                <span className="text-xs text-gray-300 mt-1 max-w-xs">{previewOverlayText}</span>
               </div>
-            ) : (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                aria-label="Local camera preview"
-                className="w-full h-full object-cover transform scale-x-[-1]"
-              />
             )}
 
             {/* Status badges top-left */}
@@ -376,7 +402,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
           <div className="bg-gray-950/60 border border-white/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-gray-200">Audio & Video Check</p>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-gray-300">
                 {devices.audioInputs.length} microphone{devices.audioInputs.length === 1 ? '' : 's'}, {devices.videoInputs.length} camera{devices.videoInputs.length === 1 ? '' : 's'} detected
               </p>
             </div>
@@ -406,7 +432,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 bg-gray-950/60 border border-white/10 rounded-xl px-3 py-2">
-              <span className="text-xs text-gray-400">Studio ID:</span>
+              <span className="text-xs text-gray-300">Studio ID:</span>
               <code className="text-sm font-semibold text-orange-400 break-all">{roomId}</code>
               <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
                 <Button
@@ -458,12 +484,12 @@ export default function Lobby({ roomId, userName, onJoin }) {
                     ))
                   )}
                 </select>
-                <svg className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-4 h-4 text-gray-300 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                 </svg>
               </div>
               {devices.videoInputs.length === 0 && (
-                <p className="mt-1.5 text-xs text-gray-400 leading-snug break-words">
+                <p className="mt-1.5 text-xs text-gray-300 leading-snug break-words">
                   Camera permission or a connected device is needed to preview video.
                 </p>
               )}
@@ -491,12 +517,12 @@ export default function Lobby({ roomId, userName, onJoin }) {
                     ))
                   )}
                 </select>
-                <svg className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-4 h-4 text-gray-300 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                 </svg>
               </div>
               {devices.audioInputs.length === 0 && (
-                <p className="mt-1.5 text-xs text-gray-400 leading-snug break-words">
+                <p className="mt-1.5 text-xs text-gray-300 leading-snug break-words">
                   Microphone permission or a connected device is needed for audio.
                 </p>
               )}
@@ -509,7 +535,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
                     style={{ width: `${audioLevel}%` }}
                   ></div>
                 </div>
-                <span className="text-[11px] text-gray-400">
+                <span className="text-[11px] text-gray-300">
                   {isMuted ? 'Muted' : hasPreviewAudio ? 'Live' : 'Silent'}
                 </span>
               </div>
@@ -531,7 +557,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
                       </option>
                     ))}
                   </select>
-                  <svg className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="w-4 h-4 text-gray-300 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                   </svg>
                 </div>
@@ -555,7 +581,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
                 </div>
                 <span className="text-sm font-semibold text-gray-300 group-hover:text-white transition-colors">Join as Producer (Invisible & Not Recorded)</span>
               </label>
-              <p className="text-xs text-gray-400 mt-2 pl-8">Producers can manage the room and chat, but their camera and microphone will not be transmitted or recorded.</p>
+              <p className="text-xs text-gray-300 mt-2 pl-8">Producers can manage the room and chat, but their camera and microphone will not be transmitted or recorded.</p>
             </div>
           </div>
 
@@ -585,7 +611,7 @@ export default function Lobby({ roomId, userName, onJoin }) {
                 </>
               )}
             </Button>
-            <p className="text-center text-xs text-gray-400 mt-4">Entering as <span className="font-semibold text-orange-400">{userName}</span></p>
+            <p className="text-center text-xs text-gray-300 mt-4">Entering as <span className="font-semibold text-orange-400">{userName}</span></p>
           </div>
         </div>
       </div>

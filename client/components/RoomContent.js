@@ -83,7 +83,11 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   const [uploadProgress, setUploadProgress] = useState({ uploaded: 0, total: 0 });
   const [showRecordingOptions, setShowRecordingOptions] = useState(false);
   const [recordingError, setRecordingError] = useState(null);
-  const [isRoomRecording, setIsRoomRecording] = useState(false);
+  // Room recording is only 'recording' after a local recorder actually
+  // started; 'starting' while acquiring media. Never optimistic — a failed
+  // start must not show Stop All / Recording badge / success toast.
+  const [roomRecordingState, setRoomRecordingState] = useState('idle');
+  const isRoomRecording = roomRecordingState === 'recording';
 
   // Refs to guard double-start, dedupe host commands, and prevent double-complete
   const lastHandledCommandKeyRef = useRef(null);
@@ -163,7 +167,9 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
       if (openModal) {
         setShowRecordingOptions(true);
       }
-      setRecordingError("Could not get HD stream, using standard quality instead");
+      setRecordingError(localStream
+        ? "Could not get HD stream, using standard quality instead"
+        : "Camera/microphone permission was not granted, so recording cannot start. Allow access for this site and try again.");
       return localStream || null;
     }
   }, [localStream, deviceSettings]);
@@ -344,50 +350,54 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
     }
     lastHandledCommandKeyRef.current = commandKey;
 
-    if (latestCommand.command === 'start-recording') {
-      desiredRoomRecordingRef.current = true;
-      setIsRoomRecording(true);
-      setShowRecordingOptions(false);
-    } else if (latestCommand.command === 'stop-recording') {
-      desiredRoomRecordingRef.current = false;
-      setIsRoomRecording(false);
-      setShowRecordingOptions(false);
-    }
-
-    if (latestCommand.message) {
+    const canRecordHere = !effectiveIsGuest || (Boolean(guestInviteToken) && roomSettings?.allowGuestRecording !== false);
+    let notifyTimer = null;
+    const notify = () => {
+      if (!latestCommand.message) return;
       setHostNotification({
         message: latestCommand.message,
         command: latestCommand.command,
         timestamp: latestCommand.timestamp
       });
+      notifyTimer = setTimeout(() => setHostNotification(null), 5000);
+    };
+
+    if (latestCommand.command === 'start-recording') {
+      desiredRoomRecordingRef.current = true;
+      setShowRecordingOptions(false);
+      if (deviceSettings?.isProducer || !canRecordHere || isLocalRecordingRef.current) {
+        // Room-level truth: others are recording (or we already are).
+        setRoomRecordingState('recording');
+        notify();
+      } else if (!isStartingRecordingRef.current) {
+        setRoomRecordingState('starting');
+        initHighQualityStream({ openModal: false }).then((stream) => {
+          if (!desiredRoomRecordingRef.current) return;
+          const startedId = stream ? handleStartRecording(stream) : null;
+          if (startedId || isLocalRecordingRef.current) {
+            setRoomRecordingState('recording');
+            notify();
+          } else {
+            // Roll back: no badge, no toast, error banner only.
+            desiredRoomRecordingRef.current = false;
+            setRoomRecordingState('idle');
+            setRecordingError((prev) => prev || 'Recording could not start — check camera/microphone permission for this site and try again.');
+          }
+        });
+      }
+    } else if (latestCommand.command === 'stop-recording') {
+      desiredRoomRecordingRef.current = false;
+      setRoomRecordingState('idle');
+      setShowRecordingOptions(false);
+      notify();
+      if (!deviceSettings?.isProducer) {
+        handleStopRecording();
+      }
     }
 
-    const canRecordHere = !effectiveIsGuest || (Boolean(guestInviteToken) && roomSettings?.allowGuestRecording !== false);
-    if (
-      latestCommand.command === 'start-recording' &&
-      !deviceSettings?.isProducer &&
-      canRecordHere &&
-      !isLocalRecordingRef.current &&
-      !isStartingRecordingRef.current
-    ) {
-      initHighQualityStream({ openModal: false }).then((stream) => {
-        if (!desiredRoomRecordingRef.current || isLocalRecordingRef.current || isStartingRecordingRef.current) {
-          return;
-        }
-        if (stream) {
-          handleStartRecording(stream);
-        }
-      });
-    } else if (latestCommand.command === 'stop-recording' && !deviceSettings?.isProducer) {
-      handleStopRecording();
-    }
-
-    if (latestCommand.message) {
-      const timer = setTimeout(() => {
-        setHostNotification(null);
-      }, 5000);
-      return () => clearTimeout(timer);
-    }
+    return () => {
+      if (notifyTimer) clearTimeout(notifyTimer);
+    };
   }, [hostCommands, initHighQualityStream, handleStartRecording, handleStopRecording, deviceSettings?.isProducer, effectiveIsGuest, guestInviteToken, roomSettings?.allowGuestRecording]);
 
   const handleCopy = async (type) => {
@@ -416,11 +426,36 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
     router.push('/');
   };
 
-  const handleStartRoomRecording = () => {
-    if (isRoomRecording) return;
+  const handleStartRoomRecording = async () => {
+    if (roomRecordingState !== 'idle') return;
     desiredRoomRecordingRef.current = true;
     setShowRecordingOptions(false);
-    setIsRoomRecording(true);
+    setRoomRecordingState('starting');
+    setRecordingError(null);
+
+    // Start our own recorder first. Only a successful start flips the UI
+    // to recording and tells everyone else to start; failure rolls back
+    // to idle with just the error banner.
+    let startedId = null;
+    if (isLocalRecordingRef.current) {
+      startedId = recording.recordingId || 'already-recording';
+    } else {
+      const stream = await initHighQualityStream({ openModal: false });
+      if (!desiredRoomRecordingRef.current) {
+        setRoomRecordingState('idle');
+        return;
+      }
+      startedId = stream ? handleStartRecording(stream) : null;
+    }
+
+    if (!startedId) {
+      desiredRoomRecordingRef.current = false;
+      setRoomRecordingState('idle');
+      setRecordingError((prev) => prev || 'Recording could not start — check camera/microphone permission for this site and try again.');
+      return;
+    }
+
+    setRoomRecordingState('recording');
     startRecordingForAll();
     socket.emit('host-action', {
       roomId,
@@ -431,12 +466,15 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   const handleStopRoomRecording = () => {
     desiredRoomRecordingRef.current = false;
     setShowRecordingOptions(false);
-    setIsRoomRecording(false);
+    setRoomRecordingState('idle');
     stopRecordingForAll();
     socket.emit('host-action', {
       roomId,
       action: 'stop-recording-all'
     });
+    if (isLocalRecordingRef.current) {
+      handleStopRecording();
+    }
   };
 
   const openHostRail = (tab) => {
@@ -511,7 +549,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               railTab === tab.key
                 ? 'bg-gray-800 text-white border border-orange-500/50'
-                : 'text-gray-400 hover:text-white border border-transparent'
+                : 'text-gray-300 hover:text-white border border-transparent'
             }`}
           >
             {tab.label}
@@ -523,7 +561,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           type="button"
           onClick={onCloseClick}
           aria-label="Collapse studio panel"
-          className="text-gray-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors"
+          className="text-gray-300 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors"
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -534,7 +572,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   );
 
   const renderRailBody = () => (
-    <div className="flex-1 overflow-y-auto p-3.5 pb-8 lg:pb-4 space-y-4">
+    <div className="flex-1 overflow-y-auto p-3.5 pb-8 lg:pb-4 flex flex-col gap-4">
       {railTab === 'share' ? (
         <ShareInMeetingPanel
           roomId={roomId}
@@ -567,6 +605,32 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           view={railTab === 'participants' ? 'participants' : 'host'}
         />
       )}
+      <div className="mt-auto rounded-xl border border-white/10 bg-gray-900/70 p-3.5 space-y-2">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-300">Session</h4>
+        <div className="grid grid-cols-2 gap-2 text-[11px]">
+          <div className="rounded-lg bg-gray-950/70 border border-white/5 px-2.5 py-2">
+            <span className="text-gray-300 block">Recording</span>
+            <span className="font-medium text-white">
+              {recording.isRecording ? `Active · ${recording.formattedTime}` : roomRecordingState === 'starting' ? 'Starting…' : 'Ready'}
+            </span>
+          </div>
+          <div className="rounded-lg bg-gray-950/70 border border-white/5 px-2.5 py-2">
+            <span className="text-gray-300 block">In studio</span>
+            <span className="font-medium text-white tabular-nums">{participants.length || 1}</span>
+          </div>
+          <div className="rounded-lg bg-gray-950/70 border border-white/5 px-2.5 py-2">
+            <span className="text-gray-300 block">Camera</span>
+            <span className="font-medium text-white">{isVideoOff ? 'Off' : 'On'}</span>
+          </div>
+          <div className="rounded-lg bg-gray-950/70 border border-white/5 px-2.5 py-2">
+            <span className="text-gray-300 block">Microphone</span>
+            <span className="font-medium text-white">{isMuted ? 'Muted' : 'Live'}</span>
+          </div>
+        </div>
+        <p className="text-[11px] text-gray-300 leading-relaxed">
+          Each participant records a local track; merge finished tracks from Post-Production after stopping.
+        </p>
+      </div>
     </div>
   );
 
@@ -590,6 +654,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
             type="button"
             variant={anyRoomRecording ? 'destructive' : 'outline'}
             size="sm"
+            disabled={roomRecordingState === 'starting'}
             onClick={() => setRecordAllConfirm(anyRoomRecording ? 'stop' : 'start')}
             className={
               anyRoomRecording
@@ -597,7 +662,9 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
                 : 'h-9 bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100 font-semibold'
             }
           >
-            {anyRoomRecording ? (
+            {roomRecordingState === 'starting' ? (
+              <span>Starting…</span>
+            ) : anyRoomRecording ? (
               <>
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                   <rect x="5" y="5" width="10" height="10" rx="1" />
@@ -646,6 +713,7 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           type="button"
           variant={anyRoomRecording ? 'destructive' : 'outline'}
           size="sm"
+          disabled={roomRecordingState === 'starting'}
           onClick={() => setRecordAllConfirm(anyRoomRecording ? 'stop' : 'start')}
           aria-label={anyRoomRecording ? 'Stop recording for all' : 'Start recording for all'}
           className={
@@ -654,7 +722,9 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
               : 'h-9 px-2.5 text-xs bg-gray-800 hover:bg-gray-700 border-white/15 text-gray-100 font-semibold shrink-0'
           }
         >
-          {anyRoomRecording ? (
+          {roomRecordingState === 'starting' ? (
+            <span>…</span>
+          ) : anyRoomRecording ? (
             <>
               <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
                 <rect x="4" y="4" width="12" height="12" rx="2" />
@@ -707,9 +777,9 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
   ] : [];
 
   return (
-    <div className="flex-1 w-full flex flex-col lg:flex-row lg:h-[calc(100vh-4rem)] lg:overflow-hidden relative z-10">
+    <div className="flex-1 w-full flex flex-col lg:flex-row h-[calc(100dvh-76px)] overflow-hidden relative z-10">
       {/* Main Stage Column (Video-First on both Desktop and Mobile) */}
-      <div className="flex-1 min-w-0 flex flex-col px-3 pt-3 pb-24 lg:p-4 lg:pb-4">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col px-3 pt-3 pb-3 lg:p-4 relative">
         {/* Compact single-row studio header */}
         <div className="flex flex-wrap justify-between items-center gap-2 mb-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -752,9 +822,23 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
             )}
 
             <div className="flex items-center gap-1.5 bg-gray-900/80 border border-white/10 rounded-lg px-2.5 py-1">
-              <span className="text-[11px] text-gray-400">ID:</span>
+              <span className="text-[11px] text-gray-300">ID:</span>
               <code className="text-[11px] font-semibold text-orange-400">{roomId}</code>
             </div>
+
+            {!deviceSettings?.isProducer && (
+              recording.isRecording ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-950/70 border border-red-500/40 text-red-100 text-[11px] font-semibold tabular-nums">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />
+                  Local Recording Active · {recording.formattedTime}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-900/80 border border-white/10 text-gray-300 text-[11px] font-medium">
+                  <span className="w-2 h-2 rounded-full bg-gray-500 inline-block" />
+                  {(isHost || roomSettings?.allowGuestRecording) ? 'Local Recording Ready' : 'Local Recording Off'}
+                </span>
+              )
+            )}
 
             <ConnectionStatus
               compact={true}
@@ -813,47 +897,57 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           </div>
         </div>
 
-        {/* Join / media warnings */}
-        {(joinTimedOut && !hasJoinedRoom) && (
-          <div className="mb-2.5 bg-amber-500/15 border border-amber-500/30 text-amber-100 rounded-xl px-3.5 py-2 text-xs shrink-0">
-            Connection is taking longer than expected. Make sure the studio server is running and your sign-in session is active.
-          </div>
-        )}
-        {mediaWarning && (
-          <div className="mb-2.5 bg-gray-800/80 border border-white/15 text-gray-200 rounded-xl px-3.5 py-2 text-xs shrink-0">
-            {mediaWarning}
-          </div>
-        )}
+        {/* Dominant Video Stage — fills remaining height; banners overlay
+            it instead of pushing the transport below the fold */}
+        <div className="flex-1 min-h-0 relative flex items-center justify-center py-2 lg:py-3">
+          <div className="absolute top-2 inset-x-1 sm:inset-x-3 z-30 space-y-2 pointer-events-none [&>*]:pointer-events-auto">
+          {/* Join / media warnings */}
+          {(joinTimedOut && !hasJoinedRoom) && (
+            <div className="shadow-lg bg-amber-500/15 border border-amber-500/30 text-amber-100 rounded-xl px-3.5 py-2 text-xs ">
+              Connection is taking longer than expected. Make sure the studio server is running and your sign-in session is active.
+            </div>
+          )}
+          {mediaWarning && (
+            <div className="shadow-lg bg-gray-800/80 border border-white/15 text-gray-200 rounded-xl px-3.5 py-2 text-xs ">
+              {mediaWarning}
+            </div>
+          )}
 
-        {/* Recording error banner surfaced prominently above the stage */}
-        {(recordingError || recording.recordingError) && (
-          <div
-            role="alert"
-            className="mb-2.5 p-3 bg-amber-950/70 border border-amber-500/40 rounded-xl text-sm text-amber-200 flex items-center justify-between gap-3 shrink-0"
-          >
-            <span>{recordingError || recording.recordingError}</span>
-            <button
-              type="button"
-              onClick={() => setRecordingError(null)}
-              className="text-xs text-amber-300 hover:text-amber-100 shrink-0 px-2 py-1 rounded border border-amber-500/30"
+          {/* Recording error banner surfaced prominently above the stage */}
+          {(recordingError || recording.recordingError) && (
+            <div
+              role="alert"
+              className="shadow-lg p-3 bg-amber-950/70 border border-amber-500/40 rounded-xl text-sm text-amber-200 flex items-center justify-between gap-3"
             >
-              Dismiss
-            </button>
-          </div>
-        )}
+              <span>{recordingError || recording.recordingError}</span>
+              <button
+                type="button"
+                onClick={() => setRecordingError(null)}
+                className="text-xs text-amber-300 hover:text-amber-100 shrink-0 px-2 py-1 rounded border border-amber-500/30"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
-        {/* Host notification */}
-        {hostNotification && (
-          <div className="mb-2.5 p-2.5 bg-gray-900/90 border border-white/20 rounded-xl text-gray-100 shrink-0 flex items-center gap-2.5">
-            {hostNotification.command === 'start-recording' && (
-              <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
-            )}
-            <p className="text-xs sm:text-sm font-medium text-gray-100">Host: {hostNotification.message}</p>
-          </div>
-        )}
+          {/* Host notification */}
+          {hostNotification && (
+            <div className="shadow-lg p-2.5 bg-gray-900/90 border border-white/20 rounded-xl text-gray-100 flex items-center gap-2.5">
+              {hostNotification.command === 'start-recording' && (
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
+              )}
+              <p className="text-xs sm:text-sm font-medium text-gray-100">Host: {hostNotification.message}</p>
+            </div>
+          )}
 
-        {/* Dominant Video Stage */}
-        <div className="flex-1 min-h-0 flex items-center justify-center py-2 lg:py-4 overflow-y-auto">
+          {/* Network quality indicator for poor connections */}
+          {networkQuality === 'poor' && (
+            <div className="shadow-lg p-2.5 bg-amber-950/70 border border-amber-500/30 rounded-xl text-xs text-amber-100/90">
+              Connection appears slow — close unused apps or move closer to Wi-Fi for smoother preview.
+            </div>
+          )}
+
+          </div>
           <VideoArea
             localStream={localStream}
             remoteStreams={remoteStreams}
@@ -869,15 +963,31 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           />
         </div>
 
-        {/* Network quality indicator for poor connections */}
-        {networkQuality === 'poor' && (
-          <div className="mb-2.5 p-2.5 bg-amber-950/70 border border-amber-500/30 rounded-xl text-xs text-amber-100/90 shrink-0">
-            Connection appears slow — close unused apps or move closer to Wi-Fi for smoother preview.
+        {/* Mobile-only compact Host Controls / Share launcher (above transport so transport stays pinned) */}
+        {showHostRailUi && (
+          <div className="mt-2 flex lg:hidden shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openHostRail('host')}
+              className="flex-1 h-10 bg-gray-900/90 border-white/15 text-gray-100"
+            >
+              Host Controls
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openHostRail('share')}
+              className="flex-1 h-10 bg-gray-900/90 border-white/15 text-gray-100"
+            >
+              Share &amp; Invite
+            </Button>
           </div>
         )}
-
-        {/* Unified Bottom Transport Bar (Media + Recording + Leave) */}
-        <div className="mt-2 shrink-0">
+        {/* Unified Bottom Transport Bar — pinned to viewport bottom */}
+        <div className="mt-2 shrink-0 sticky bottom-0 z-20">
           <Controls
             isMuted={isMuted}
             isVideoOff={isVideoOff}
@@ -900,29 +1010,6 @@ export default function RoomContent({ roomId, userName, deviceSettings, guestInv
           />
         </div>
 
-        {/* Mobile-only compact Host Controls / Share launcher (always BELOW stage + transport) */}
-        {showHostRailUi && (
-          <div className="mt-3 flex lg:hidden items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => openHostRail('host')}
-              className="flex-1 h-10 bg-gray-900/90 border-white/15 text-gray-100"
-            >
-              Host Controls
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => openHostRail('share')}
-              className="flex-1 h-10 bg-gray-900/90 border-white/15 text-gray-100"
-            >
-              Share &amp; Invite
-            </Button>
-          </div>
-        )}
       </div>
 
       {/* Desktop Collapsible Right Rail (Host Only) */}

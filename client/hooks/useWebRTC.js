@@ -31,6 +31,13 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [videoQuality, setVideoQuality] = useState('medium'); // low, medium, high
   const [isScreenSharing, setIsScreenSharing] = useState(false);
+  // State mirror of localStreamRef so the local tile re-renders (and
+  // re-attaches srcObject) when the stream is acquired or replaced.
+  const [localStream, setLocalStream] = useState(null);
+  const setLocalStreamBoth = useCallback((stream) => {
+    localStreamRef.current = stream;
+    setLocalStream(stream);
+  }, []);
   const [screenStream, setScreenStream] = useState(null);
 
   // Refs that avoid re-running the main join effect when state updates
@@ -144,7 +151,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
     // Stop all media tracks
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(track => track.stop());
-      localStreamRef.current = null;
+      setLocalStreamBoth(null);
     }
 
     // Close every peer connection and forget every remote stream
@@ -172,7 +179,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
     socket.off("room-settings-updated");
     socket.off("host-changed");
     socket.off("guest-invite-updated");
-  }, [closePeerConnection]);
+  }, [closePeerConnection, setLocalStreamBoth]);
 
     // Get media constraints based on quality setting and device selection
     const getMediaConstraints = useCallback((forcedQuality, options = {}) => {
@@ -777,7 +784,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
         }
       }
 
-      localStreamRef.current = stream;
+      setLocalStreamBoth(stream);
 
       if (stream) {
         const audioTracks = stream.getAudioTracks();
@@ -858,7 +865,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
       setJoinError(error.message || "Failed to connect to studio");
       setConnectionStatus(`Error: ${error.message}`);
     }
-  }, [roomId, userName, deviceId, getDeviceId, setupSocketListeners, getMediaConstraints, acquireMediaWithTimeout]);
+  }, [roomId, userName, deviceId, getDeviceId, setupSocketListeners, getMediaConstraints, acquireMediaWithTimeout, setLocalStreamBoth]);
 
   // Handle changes to video quality
   useEffect(() => {
@@ -972,7 +979,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
         const audioStream = await acquireMediaWithTimeout(getMediaConstraints(undefined, { video: false, audio: true }), 4000);
         const audioTrack = audioStream.getAudioTracks()[0];
         if (!localStreamRef.current) {
-          localStreamRef.current = new MediaStream();
+          setLocalStreamBoth(new MediaStream());
         }
         if (audioTrack) {
           localStreamRef.current.addTrack(audioTrack);
@@ -993,7 +1000,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
       track.enabled = !nextMuted;
     });
     setIsMuted(nextMuted);
-  }, [isMuted, acquireMediaWithTimeout, getMediaConstraints]);
+  }, [isMuted, acquireMediaWithTimeout, getMediaConstraints, setLocalStreamBoth]);
 
   const toggleVideo = useCallback(async () => {
     const settings = deviceSettingsRef.current || {};
@@ -1006,7 +1013,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
         const newStream = await acquireMediaWithTimeout(getMediaConstraints(undefined, { video: true, audio: false }), 4000);
         const newVideoTrack = newStream.getVideoTracks()[0];
         if (newVideoTrack) {
-          localStreamRef.current = newStream;
+          setLocalStreamBoth(newStream);
           setIsVideoOff(false);
           setMediaWarning(null);
         }
@@ -1053,7 +1060,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
       });
       setIsVideoOff(true);
     }
-  }, [isVideoOff, replaceVideoTrackOnAllPeers, acquireMediaWithTimeout, getMediaConstraints]);
+  }, [isVideoOff, replaceVideoTrackOnAllPeers, acquireMediaWithTimeout, getMediaConstraints, setLocalStreamBoth]);
 
   const toggleScreenShare = useCallback(async () => {
     if (isScreenSharing && screenStream) {
@@ -1175,7 +1182,7 @@ export default function useWebRTC(roomId, userName, deviceSettings = {}, guestIn
     joinError,
     mediaWarning,
     reconnectAttempt,
-    localStream: localStreamRef.current,
+    localStream,
     remoteStreams,
     screenStream,
     participants,
