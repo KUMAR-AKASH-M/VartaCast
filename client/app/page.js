@@ -32,6 +32,14 @@ export default function Home() {
   const isLoggedIn = !!sessionUser;
   const [openFaq, setOpenFaq] = useState(0);
   const [previewRec, setPreviewRec] = useState(false);
+  const [previewSecs, setPreviewSecs] = useState(0);
+  useEffect(() => {
+    if (!previewRec) return;
+    const id = setInterval(() => setPreviewSecs((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [previewRec]);
+  const previewTimer = [previewSecs / 3600, (previewSecs / 60) % 60, previewSecs % 60]
+    .map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
   const [entryOpen, setEntryOpen] = useState(false);
   const openEntry = (mode = "host") => { setPathMode(mode); setEntryOpen(true); };
   const createStudioAfterSignInRef = useRef(false);
@@ -479,7 +487,7 @@ export default function Home() {
         </div>
 
         <section id="studio" className="vc-studio" aria-label="Studio preview">
-          <div className="vc-studio-top"><span>SESSION / EPISODE 01</span><span className={previewRec ? "vc-onair on" : "vc-onair"}>{previewRec ? "● ON AIR" : "○ READY"}</span><span>00:14:28</span></div>
+          <div className="vc-studio-top"><span>SESSION / EPISODE 01</span><span className={previewRec ? "vc-onair on" : "vc-onair"}>{previewRec ? "● ON AIR" : "○ READY"}</span><span aria-label="Preview timer">{previewTimer}</span></div>
           <div className="vc-tiles">
             <div className="vc-tile active"><div className="vc-avatar">H</div><div className="vc-name">Host <span>REC LOCAL</span></div><div className="vc-meter"><i style={{ width: previewRec ? "72%" : "18%" }} /></div></div>
             <div className="vc-tile"><div className="vc-avatar alt">G</div><div className="vc-name">Guest <span>SYNCED</span></div><div className="vc-meter"><i style={{ width: previewRec ? "54%" : "12%" }} /></div></div>
@@ -491,7 +499,7 @@ export default function Home() {
             <button type="button">Share link</button>
             <button type="button">Leave</button>
           </div>
-          <p className="vc-note">Interactive preview of redesigned studio chrome — real recording logic unchanged.</p>
+          <p className="vc-note">A peek at the studio — press Record to see it in motion.</p>
         </section>
       </header>
 
@@ -518,7 +526,8 @@ export default function Home() {
         <p className="vc-eyebrow">03 / COMPARE</p>
         <h2>Honest about what it is.</h2>
         <div className="vc-table">
-          {[["Raw tracks", "Local per guest", "Cloud upload", "Call-quality mix"], ["Transcription", "Offline, your machine", "Per-minute API", "Manual"], ["Guest friction", "Link only", "Account often", "App install"], ["Maturity", "Solo beta · self-hosted", "Polished platform", "Workaround"]].map((r, i) => <div key={i} className="vc-row"><b>{r[0]}</b><span className="hl">{r[1]}</span><span>{r[2]}</span><span>{r[3]}</span></div>)}
+          <div className="vc-row vc-head" aria-hidden="true"><span /><span className="hl">VartaCast</span><span>Riverside-type</span><span>Zoom-type</span></div>
+          {[["Raw tracks", "Local per guest", "Cloud upload", "Call-quality mix"], ["Transcription", "Offline, your machine", "Per-minute API", "Manual"], ["Guest friction", "Link only", "Account often", "App install"], ["Maturity", "Solo beta · self-hosted", "Polished platform", "Workaround"]].map((r, i) => <div key={i} className="vc-row"><b>{r[0]}</b><span className="hl" data-label="VartaCast">{r[1]}</span><span data-label="Riverside-type">{r[2]}</span><span data-label="Zoom-type">{r[3]}</span></div>)}
         </div>
       </section>
 
@@ -552,7 +561,7 @@ export default function Home() {
           </div>
 
           {pathMode === "guest" ? (
-            <div role="tabpanel" id="panel-guest" aria-labelledby="tab-guest">
+            <div role="tabpanel" id="panel-guest" aria-labelledby="tab-guest" className="vc-panel">
               <h2>Join your episode</h2>
               <p>Paste the invite link or ID your host sent you. No account — just pick a display name.</p>
               <form onSubmit={handleGuestSubmit} noValidate>
@@ -570,13 +579,15 @@ export default function Home() {
               </form>
             </div>
           ) : (
-            <div role="tabpanel" id="panel-host" aria-labelledby="tab-host">
-              {!isLoggedIn ? (
+            <div role="tabpanel" id="panel-host" aria-labelledby="tab-host" className="vc-panel">
+              {isRestoring && !isLoggedIn ? (
+                <div className="vc-skeleton" aria-hidden="true"><span /><span /><span /></div>
+              ) : !isLoggedIn ? (
                 <div>
                   <h2>Welcome to VartaCast</h2>
                   <p>Sign in with Google to create a studio and start recording.</p>
-                  <button type="button" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" onClick={() => triggerSignedOutGooglePrompt(true)} disabled={isLoggingIn || isRestoring}>
-                    {isRestoring ? "Checking sign-in…" : isLoggingIn ? "Signing you in…" : "Continue with Google"}
+                  <button type="button" className="vc-btn vc-btn-solid vc-btn-lg vc-submit" onClick={() => triggerSignedOutGooglePrompt(true)} disabled={isLoggingIn}>
+                    {isLoggingIn ? "Signing you in…" : "Continue with Google"}
                   </button>
                   {authError && <div id="auth-error" role="alert" className="vc-error" style={{ marginTop: 12 }}>{authError}</div>}
                   <p style={{ marginTop: 12, textAlign: "center" }}>Google sign-in for hosts · Up to 10 people per studio · No account needed for guests.</p>
