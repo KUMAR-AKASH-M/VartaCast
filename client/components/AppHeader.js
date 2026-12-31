@@ -76,8 +76,8 @@ export default function AppHeader() {
       className={`fixed top-0 w-full z-50 transition-colors duration-200 ${
         isLandingRoute
           ? useDarkScrolledSurface
-            ? "bg-gray-950/90 backdrop-blur-md border-b border-white/10 shadow-lg shadow-black/30"
-            : "bg-gray-950/20 backdrop-blur-[2px] border-b border-transparent"
+            ? "bg-[#FAF8F4]/92 backdrop-blur-md border-b border-black/10 shadow-lg shadow-black/5"
+            : "bg-[#F5F2EB]/85 backdrop-blur-md border-b border-black/5"
           : "bg-gray-950/85 backdrop-blur-lg border-b border-white/10"
       }`}
     >
@@ -106,9 +106,9 @@ export default function AppHeader() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
                   </svg>
                 </div>
-                <span className="text-lg sm:text-xl font-bold tracking-wide whitespace-nowrap text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]">
+                <span className={`text-lg sm:text-xl font-bold tracking-wide whitespace-nowrap ${isLandingRoute ? "text-[#171614]" : "text-white"}`}>
                   VartaCast{" "}
-                  <span className="hidden sm:inline font-medium text-orange-300">
+                  <span className={`hidden sm:inline font-medium ${isLandingRoute ? "text-[#D94126]" : "text-orange-300"}`}>
                     Studio
                   </span>
                 </span>
@@ -121,7 +121,7 @@ export default function AppHeader() {
                   <a
                     key={item.href}
                     href={item.href}
-                    className="min-h-[44px] inline-flex items-center px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap text-gray-100 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+                    className="min-h-[44px] inline-flex items-center px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap text-[#5F5A52] hover:text-[#171614] hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors"
                   >
                     {item.label}
                   </a>
@@ -157,9 +157,7 @@ export default function AppHeader() {
                     <Link
                       href="/recordings"
                       className={`hidden sm:inline-flex min-h-[44px] items-center px-4 sm:px-5 py-2 rounded-full text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 transition-all ${
-                        useDarkScrolledSurface
-                          ? "bg-orange-700 hover:bg-orange-800 text-white border border-orange-500/40 shadow-sm"
-                          : "bg-gray-950/60 hover:bg-gray-950/85 text-white border border-white/70 backdrop-blur-sm"
+"bg-[#D94126] hover:bg-[#C2361F] text-white border border-[#D94126] shadow-sm"
                       }`}
                     >
                       Open Library
@@ -172,7 +170,7 @@ export default function AppHeader() {
                       onClick={() => {
                         window.dispatchEvent(new Event("vartacast-trigger-google-signin"));
                       }}
-                      className="hidden sm:inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-semibold whitespace-nowrap rounded-lg text-gray-100 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+                      className="hidden sm:inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-semibold whitespace-nowrap rounded-lg text-[#171614] hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors"
                     >
                       Login
                     </button>
@@ -182,9 +180,7 @@ export default function AppHeader() {
                         window.dispatchEvent(new Event("vartacast-header-start-cta"));
                       }}
                       className={`min-h-[44px] inline-flex items-center px-3.5 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 transition-all ${
-                        useDarkScrolledSurface
-                          ? "bg-orange-700 hover:bg-orange-800 text-white border border-orange-500/40 shadow-sm"
-                          : "bg-gray-950/60 hover:bg-gray-950/85 text-white border border-white/70 backdrop-blur-sm"
+"bg-[#D94126] hover:bg-[#C2361F] text-white border border-[#D94126] shadow-sm"
                       }`}
                     >
                       Start for Free
@@ -199,7 +195,7 @@ export default function AppHeader() {
                       type="button"
                       aria-label="Open navigation menu"
                       aria-expanded={mobileMenuOpen}
-                      className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-gray-100 hover:text-white hover:bg-white/10 border border-white/15 bg-gray-950/50 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 transition-colors"
+                      className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#171614] hover:bg-black/5 border border-black/10 bg-white/60 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors"
                     >
                       <Menu className="w-5 h-5" aria-hidden="true" />
                     </button>
