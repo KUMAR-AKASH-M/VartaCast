@@ -250,9 +250,6 @@ button:active{transform:scale(.97)}
   .vc-row span[data-label]::before{content:attr(data-label);display:block;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:4px}
   .vc-row span.hl[data-label]::before{color:var(--acc)}
 }
-/* Footer wordmark fully visible, no clipped bleed */
-.vc-footer{padding-bottom:28px}
-.vc-wordmark{transform:none;line-height:1;font-size:clamp(3.2rem,11.5vw,10rem);margin-top:36px}
 /* Entry modal: wider, content-height, no empty bottom */
 .vc-entry-wrap{max-width:520px;max-height:calc(100dvh - 32px);overflow-y:auto;border-radius:16px}
 .vc-entry{padding:28px}
