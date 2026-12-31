@@ -12,7 +12,7 @@ export default function PrivacyPage() {
         <div>
           <Link
             href="/"
-            className="text-sm font-medium text-[#B3341E] hover:text-[#D94126] transition-colors"
+            className="text-sm font-medium inline-flex items-center min-h-[44px] text-[#B3341E] hover:text-[#B3341E] transition-colors"
           >
             ← Back to VartaCast
           </Link>

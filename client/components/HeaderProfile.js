@@ -67,7 +67,7 @@ export default function HeaderProfile({ lightSurface = false, compact = false })
           type="button"
           aria-label="Account menu"
           className={compact
-            ? "h-7 w-7 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"
+            ? "min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"
             : "min-h-[44px] sm:min-w-[132px] flex items-center space-x-2.5 px-2.5 py-1.5 rounded-full border bg-white hover:bg-[#FAF8F4] border-black/10 shadow-[0_4px_16px_rgba(23,22,20,0.06)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126]"}
         >
           <Avatar className={compact ? "h-7 w-7 bg-[#F5F2EB] text-[#171614]" : "h-7 w-7 border-2 border-[#D94126]"}>
@@ -79,7 +79,7 @@ export default function HeaderProfile({ lightSurface = false, compact = false })
             </AvatarFallback>
           </Avatar>
           {!compact && (
-          <span className="hidden sm:block text-sm font-medium max-w-[160px] truncate text-[#171614]">
+          <span className="vc-profile-name hidden sm:block text-sm font-medium max-w-[160px] truncate text-[#171614]">
             {user.name}
           </span>
           )}

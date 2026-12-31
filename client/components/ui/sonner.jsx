@@ -5,15 +5,15 @@ import { Toaster as Sonner } from "sonner";
 export function Toaster({ ...props }) {
   return (
     <Sonner
-      theme="dark"
-      position="bottom-right"
+      theme="light"
+      position="bottom-left"
       toastOptions={{
         classNames: {
           toast:
-            "bg-gray-900 border border-white/15 text-gray-100 shadow-2xl rounded-xl",
-          description: "text-gray-400",
-          actionButton: "bg-indigo-600 text-white",
-          cancelButton: "bg-gray-800 text-gray-300",
+            "bg-[#FAF8F4] border border-black/10 text-[#171614] shadow-2xl rounded-xl",
+          description: "text-[#4A463F]",
+          actionButton: "bg-[#C2361F] text-white",
+          cancelButton: "bg-[#EFECE4] text-[#171614]",
         },
       }}
       {...props}

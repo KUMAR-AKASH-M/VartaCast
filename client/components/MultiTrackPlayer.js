@@ -134,7 +134,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
   
   if (isLoading || isAudioLoading) {
     return (
-      <div className="bg-white rounded-lg shadow-sm p-6 my-4">
+      <div className="bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl p-6 my-4 text-[#F5F2EB]">
         <h3 className="text-lg font-medium mb-4">Multi-track Player</h3>
         <div className="flex justify-center py-6">
           <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-indigo-500"></div>
@@ -145,7 +145,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
   
   if (error) {
     return (
-      <div className="bg-white rounded-lg shadow-sm p-6 my-4">
+      <div className="bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl p-6 my-4 text-[#F5F2EB]">
         <h3 className="text-lg font-medium mb-4">Multi-track Player</h3>
         <div className="text-red-500">
           Error loading recordings: {error}
@@ -156,9 +156,9 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
   
   if (tracks.length === 0) {
     return (
-      <div className="bg-white rounded-lg shadow-sm p-6 my-4">
+      <div className="bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl p-6 my-4 text-[#F5F2EB]">
         <h3 className="text-lg font-medium mb-4">Multi-track Player</h3>
-        <div className="text-gray-500 text-center py-4">
+        <div className="text-gray-400 text-center py-4">
           No recordings available for multi-track playback
         </div>
       </div>
@@ -166,23 +166,23 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
   }
   
   return (
-    <div className="bg-white rounded-lg shadow-sm p-6 my-4">
+    <div className="bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl p-6 my-4 text-[#F5F2EB]">
       <h3 className="text-lg font-medium mb-4">Multi-track Player</h3>
       
       {/* Timeline */}
       <div className="mb-4">
         <div 
-          className="h-8 bg-gray-100 rounded-lg relative cursor-pointer"
+          className="h-8 bg-[#201E1B] rounded-lg relative cursor-pointer"
           onClick={handleTimelineClick}
         >
           {/* Progress bar */}
           <div 
-            className="absolute h-full bg-indigo-100 rounded-lg"
+            className="absolute h-full bg-[rgba(217,65,38,.25)] rounded-lg"
             style={{ width: `${progressPercentage}%` }}
           />
           {/* Playhead */}
           <div 
-            className="absolute h-full w-1 bg-indigo-600"
+            className="absolute h-full w-1 bg-[#F5F2EB]"
             style={{ left: `${progressPercentage}%`, transform: 'translateX(-50%)' }}
           />
           
@@ -216,7 +216,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
       
       {/* Track controls with waveforms */}
       <div className="space-y-4">
-        <h4 className="font-medium text-sm text-gray-700 mb-2">Tracks</h4>
+        <h4 className="font-medium text-sm text-gray-300 mb-2">Tracks</h4>
         {tracks.map(track => (
           <div key={track.id} className="space-y-1">
             <TrackControl
@@ -232,7 +232,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
                 <Waveform 
                   audioUrl={track.url} 
                   height={40} 
-                  color={track.isMain ? '#4f46e5' : '#6366f1'}
+                  color={track.isMain ? '#D94126' : '#A6A096'}
                   backgroundColor={track.isMain ? '#eef2ff' : '#f5f5f5'}
                 />
               </div>
@@ -242,7 +242,7 @@ export default function MultiTrackPlayer({ recordingId, roomId, syncedRecordings
       </div>
       
       {/* Help text */}
-      <div className="mt-4 text-xs text-gray-500">
+      <div className="mt-4 text-xs text-gray-400">
         <p>Adjust individual track volumes or mute specific participants. Play all tracks in perfect sync.</p>
       </div>
     </div>

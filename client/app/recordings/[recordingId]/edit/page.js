@@ -53,7 +53,7 @@ export default function EditRecordingPage({ params }) {
         <div className="bg-red-900/30 border border-red-500/40 text-red-200 p-6 rounded-2xl text-center">
           <h1 className="text-xl font-bold text-white mb-2">Cannot open timeline editor</h1>
           <p className="text-sm mb-6">{error || 'Recording not found.'}</p>
-          <Link href="/recordings" className="inline-block px-5 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-white text-sm font-semibold">
+          <Link href="/recordings" className="inline-block px-5 py-2 bg-[#C2361F] hover:bg-[#A82E1A] text-white text-sm font-semibold min-h-[44px] inline-flex items-center rounded-full">
             Back to Recordings
           </Link>
         </div>
@@ -70,7 +70,7 @@ export default function EditRecordingPage({ params }) {
           <p className="text-sm text-gray-400 mb-6">
             Only the recording owner can trim and export a copy of this episode.
           </p>
-          <Link href={`/recordings/${recordingId}`} className="inline-block px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">
+          <Link href={`/recordings/${recordingId}`} className="inline-block px-5 py-2 bg-[#C2361F] hover:bg-[#A82E1A] text-white text-sm font-semibold min-h-[44px] inline-flex items-center rounded-full">
             Back to Episode
           </Link>
         </div>
@@ -86,7 +86,7 @@ export default function EditRecordingPage({ params }) {
           <p className="text-sm text-gray-400 mb-6">
             Wait until this recording finishes merging before trimming it.
           </p>
-          <Link href={`/recordings/${recordingId}`} className="inline-block px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">
+          <Link href={`/recordings/${recordingId}`} className="inline-block px-5 py-2 bg-[#C2361F] hover:bg-[#A82E1A] text-white text-sm font-semibold min-h-[44px] inline-flex items-center rounded-full">
             Back to Episode
           </Link>
         </div>

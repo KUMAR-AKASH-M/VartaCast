@@ -159,13 +159,13 @@ export default function RecordingDetailsPage({ params }) {
   if (error) {
     return (
       <div className="container mx-auto p-4">
-        <div className="bg-red-50 text-red-700 p-4 rounded-lg">
+        <div className="bg-red-900/30 border border-red-500/50 text-red-200 p-6 rounded-2xl shadow-xl max-w-lg mx-auto">
           <h3 className="font-bold mb-2">Error</h3>
           <p>{error}</p>
           <div className="mt-4">
             <button 
               onClick={() => router.push('/recordings')}
-              className="text-indigo-600 hover:text-indigo-800"
+              className="text-[#F0B8AC] hover:text-white min-h-[44px] inline-flex items-center font-semibold"
             >
               &larr; Back to Recordings
             </button>
@@ -182,7 +182,7 @@ export default function RecordingDetailsPage({ params }) {
           <h3 className="font-bold text-xl text-white mb-2">Recording Not Found</h3>
           <p>The requested recording could not be found or has been deleted.</p>
           <div className="mt-6">
-            <Link href="/recordings" className="inline-block bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors">
+            <Link href="/recordings" className="inline-block bg-[#C2361F] text-white px-6 min-h-[44px] inline-flex items-center rounded-full font-semibold hover:bg-[#A82E1A] transition-colors">
               Back to Recordings
             </Link>
           </div>
@@ -203,7 +203,7 @@ export default function RecordingDetailsPage({ params }) {
   return (
     <div className="container mx-auto py-8 px-4">
       <div className="mb-6">
-        <Link href="/recordings" className="text-gray-400 hover:text-white transition-colors flex items-center gap-2">
+        <Link href="/recordings" className="text-gray-400 hover:text-white transition-colors inline-flex items-center gap-2 min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]">
           <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
             <path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" />
           </svg>
@@ -211,7 +211,7 @@ export default function RecordingDetailsPage({ params }) {
         </Link>
       </div>
       
-      <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mb-8 flex justify-between items-start">
+      <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-4 sm:p-6 mb-8 flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-start">
         <div>
           {editingTitle ? (
             <div className="mb-2">
@@ -221,14 +221,14 @@ export default function RecordingDetailsPage({ params }) {
                 onKeyDown={(e) => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') setEditingTitle(false); }}
                 maxLength={200}
                 autoFocus
-                className="w-full bg-gray-800 border border-indigo-500 text-white text-2xl font-bold rounded-lg px-3 py-2 mb-2"
+                className="w-full bg-gray-800 border border-[#D94126] text-white text-xl sm:text-2xl font-bold rounded-xl px-3 py-2 mb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]"
                 aria-label="Episode title"
               />
               <div className="flex items-center gap-2">
-                <button onClick={saveTitle} disabled={renaming} className="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
+                <button onClick={saveTitle} disabled={renaming} className="bg-[#C2361F] text-white px-4 min-h-[44px] rounded-full text-sm font-semibold hover:bg-[#A82E1A] disabled:opacity-50">
                   {renaming ? 'Saving…' : 'Save'}
                 </button>
-                <button onClick={() => { setEditingTitle(false); setRenameError(null); }} className="text-gray-400 hover:text-white text-sm px-3 py-1.5">
+                <button onClick={() => { setEditingTitle(false); setRenameError(null); }} className="text-gray-400 hover:text-white text-sm px-3 min-h-[44px] rounded-full">
                   Cancel
                 </button>
                 {renameError && <span className="text-sm text-red-400">{renameError}</span>}
@@ -236,17 +236,17 @@ export default function RecordingDetailsPage({ params }) {
             </div>
           ) : (
             <div className="flex items-center gap-3 mb-2">
-              <h1 className="text-3xl font-bold text-white">{recording.title || `${recording.userName}'s Recording`}</h1>
+              <h1 className="text-2xl sm:text-3xl font-bold text-white break-words min-w-0">{recording.title || `${recording.userName}'s Recording`}</h1>
               <button
                 onClick={() => { setTitleDraft(recording.title || `${recording.userName}'s Recording`); setRenameError(null); setEditingTitle(true); }}
-                className="text-gray-400 hover:text-white text-sm shrink-0"
+                className="text-gray-400 hover:text-white text-sm shrink-0 min-h-[44px] px-2 -mr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] rounded-full"
                 title="Rename episode"
               >
                 Rename
               </button>
             </div>
           )}
-          <div className="flex items-center gap-4 text-sm text-gray-400">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-400">
             <span className="flex items-center gap-1">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd" /></svg>
               {formatDate(recording.startedAt)}
@@ -255,22 +255,22 @@ export default function RecordingDetailsPage({ params }) {
               <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" /></svg>
               {formatDuration(recording.totalDuration)}
             </span>
-            <span className="flex items-center gap-1 bg-gray-800 px-3 py-1 rounded-full text-indigo-300">
+            <span className="flex items-center gap-1 bg-gray-800 px-3 py-1 rounded-full text-[#F0B8AC] max-w-full break-all">
               Room: {recording.roomId}
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           {isOwner && recording.isMerged && (
             <Link
               href={`/recordings/${recordingId}/edit`}
-              className="bg-orange-500 hover:bg-orange-400 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
+              className="bg-[#C2361F] hover:bg-[#A82E1A] text-white px-4 min-h-[44px] inline-flex items-center rounded-full text-sm font-semibold transition-colors whitespace-nowrap"
             >
               Trim Episode
             </Link>
           )}
           {recording.isMerged && (
-            <div className="bg-green-500/20 text-green-400 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border border-green-500/30">
+            <div className="bg-white/10 text-gray-200 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider border border-white/15 whitespace-nowrap">
               Merged HD Video
             </div>
           )}
@@ -279,7 +279,7 @@ export default function RecordingDetailsPage({ params }) {
       
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left column */}
-        <div className="col-span-2">
+        <div className="lg:col-span-2 min-w-0">
           {/* Single video preview replaced with multi-track player when synced recordings exist */}
           {recording.syncedRecordings && recording.syncedRecordings.length > 0 ? (
             <MultiTrackPlayer 
@@ -288,8 +288,8 @@ export default function RecordingDetailsPage({ params }) {
               syncedRecordings={recording.syncedRecordings}
             />
           ) : (
-            <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
-              <h2 className="text-lg font-bold mb-4">Preview</h2>
+            <div className="bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl p-4 sm:p-6 mb-6">
+              <h2 className="text-lg font-bold text-white mb-4">Preview</h2>
               
               <div className="aspect-video bg-black rounded-lg overflow-hidden border border-white/10">
                 <video 
@@ -356,16 +356,16 @@ export default function RecordingDetailsPage({ params }) {
                 <div>
                   <p className="text-sm text-red-400 font-medium mb-3">Delete this recording for good?</p>
                   <div className="flex items-center gap-2">
-                    <button onClick={deleteRecording} disabled={deleting} className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50">
+                    <button onClick={deleteRecording} disabled={deleting} className="bg-[#8F2A16] text-white px-4 min-h-[44px] rounded-full text-sm font-semibold hover:bg-[#7A2212] disabled:opacity-50">
                       {deleting ? 'Deleting…' : 'Yes, delete it'}
                     </button>
-                    <button onClick={() => { setConfirmingDelete(false); setDeleteError(null); }} className="text-gray-400 hover:text-white text-sm px-3 py-2">
+                    <button onClick={() => { setConfirmingDelete(false); setDeleteError(null); }} className="text-gray-400 hover:text-white text-sm px-3 min-h-[44px] rounded-full">
                       Cancel
                     </button>
                   </div>
                 </div>
               ) : (
-                <button onClick={() => setConfirmingDelete(true)} className="bg-red-600/20 text-red-400 border border-red-500/50 px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-600/30">
+                <button onClick={() => setConfirmingDelete(true)} className="bg-red-600/20 text-[#F0B8AC] border border-red-500/50 px-4 min-h-[44px] rounded-full text-sm font-semibold hover:bg-red-600/30">
                   Delete recording
                 </button>
               )}

@@ -123,7 +123,7 @@ export default function ShareRecording({ recordingId }) {
               readOnly
               value={shareUrl}
               onFocus={(e) => e.target.select()}
-              className="flex-1 min-w-0 bg-gray-800 text-gray-200 text-sm px-3 py-2 rounded-lg border border-white/10 outline-none"
+              className="flex-1 min-w-0 bg-gray-800 text-gray-200 text-base sm:text-sm px-3 min-h-[44px] rounded-xl border border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]"
             />
             <button
               onClick={copyLink}

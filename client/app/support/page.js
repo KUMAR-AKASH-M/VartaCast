@@ -12,7 +12,7 @@ export default function SupportPage() {
         <div>
           <Link
             href="/"
-            className="text-sm font-medium text-[#B3341E] hover:text-[#D94126] transition-colors"
+            className="text-sm font-medium inline-flex items-center min-h-[44px] text-[#B3341E] hover:text-[#B3341E] transition-colors"
           >
             ← Back to VartaCast
           </Link>
@@ -27,7 +27,7 @@ export default function SupportPage() {
             <h2 className="text-lg font-semibold text-white">Start with the FAQ</h2>
             <p>
               Answers about downloads, 7-day links, guest entry, and server storage are in the{" "}
-              <Link href="/#faq" className="text-[#B3341E] hover:text-[#D94126] underline">
+              <Link href="/#faq" className="text-[#B3341E] hover:text-[#B3341E] underline">
                 Frequently asked questions
               </Link>{" "}
               section on the home page.
@@ -40,7 +40,7 @@ export default function SupportPage() {
               The fastest way to reach the developer is a GitHub issue on the{" "}
               <a
                 href="https://github.com/KUMAR-AKASH-M/VartaCast/issues"
-                className="text-[#B3341E] hover:text-[#D94126] underline"
+                className="text-[#B3341E] hover:text-[#B3341E] underline"
               >
                 VartaCast repository
               </a>

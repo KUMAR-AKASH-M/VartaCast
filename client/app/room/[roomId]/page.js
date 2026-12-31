@@ -108,7 +108,7 @@ export default function Room({ params }) {
             <p className="text-gray-400 text-sm mb-6">
               Studios are for signed-in creators and invited guests. Sign in with Google on the home page, or ask the host for a guest link.
             </p>
-            <Link href="/" className="inline-block px-4 py-2 rounded-lg bg-[#F5F2EB] hover:bg-white text-[#171614] text-white text-sm font-semibold">
+            <Link href="/" className="inline-block px-4 py-2 rounded-lg bg-[#F5F2EB] hover:bg-white text-[#171614] text-sm font-semibold">
               Go to sign-in
             </Link>
           </div>
@@ -133,7 +133,7 @@ export default function Room({ params }) {
           <div className="max-w-md w-full mx-4 text-center p-8 bg-white/5 border border-red-500/30 rounded-2xl">
             <h2 className="text-xl font-bold text-white mb-2">Guest link unavailable</h2>
             <p className="text-red-300 text-sm mb-6">{inviteStatus.message}</p>
-            <Link href="/" className="inline-block px-4 py-2 rounded-lg bg-[#F5F2EB] hover:bg-white text-[#171614] text-white text-sm font-semibold">
+            <Link href="/" className="inline-block px-4 py-2 rounded-lg bg-[#F5F2EB] hover:bg-white text-[#171614] text-sm font-semibold">
               Go to VartaCast
             </Link>
           </div>
@@ -175,7 +175,7 @@ export default function Room({ params }) {
               </div>
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#F5F2EB] hover:bg-white text-[#171614] text-white text-sm font-semibold transition-colors"
+                className="w-full py-3 rounded-xl bg-[#F5F2EB] hover:bg-white text-[#171614] text-sm font-semibold transition-colors"
               >
                 Continue to Lobby
               </button>

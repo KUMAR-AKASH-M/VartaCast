@@ -431,9 +431,26 @@ export default function Home() {
 
   useEffect(() => {
     if (!entryOpen) return;
-    const onKey = (e) => { if (e.key === "Escape") setEntryOpen(false); };
+    const previouslyFocused = document.activeElement;
+    const dialog = document.querySelector('.vc-entry-wrap');
+    const focusables = () => dialog ? [...dialog.querySelectorAll('button, input, select, a[href]')].filter((el) => !el.disabled && el.offsetParent !== null) : [];
+    const first = focusables()[1] || focusables()[0];
+    if (first) first.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") setEntryOpen(false);
+      if (e.key === "Tab") {
+        const items = focusables();
+        if (!items.length) return;
+        const idx = items.indexOf(document.activeElement);
+        if (e.shiftKey && idx <= 0) { e.preventDefault(); items[items.length - 1].focus(); }
+        else if (!e.shiftKey && idx === items.length - 1) { e.preventDefault(); items[0].focus(); }
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (previouslyFocused && previouslyFocused.focus) previouslyFocused.focus();
+    };
   }, [entryOpen]);
 
   const handlePathTabKeyDown = (e) => {

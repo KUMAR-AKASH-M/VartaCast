@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import TranscriptTabs from '../../../components/TranscriptTabs';
 import { formatDuration, formatDate } from '../../../utils/formatters';
+import { API_URL } from '../../../utils/auth';
 
 // Public shared-recording page (item 13). Opened from a share link — no
 // sign-in, no room membership. The token in the URL is the access control:
@@ -17,7 +18,7 @@ export default function SharedRecordingPage({ params }) {
   useEffect(() => {
     const fetchShared = async () => {
       try {
-        const response = await fetch(`http://localhost:5000/api/shared/${token}`);
+        const response = await fetch(`${API_URL}/api/shared/${token}`);
 
         if (response.status === 404) {
           throw new Error('This share link is invalid or has been removed.');
@@ -63,7 +64,7 @@ export default function SharedRecordingPage({ params }) {
           <h1 className="font-bold text-xl text-white mb-2">Link not found</h1>
           <p className="text-gray-400">{error || 'This share link is invalid or has been removed.'}</p>
           <div className="mt-6">
-            <Link href="/" className="inline-block bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors">
+            <Link href="/" className="inline-block bg-[#C2361F] text-white px-6 py-2 rounded-full font-semibold hover:bg-[#A82E1A] min-h-[44px] inline-flex items-center transition-colors">
               Go to VartaCast
             </Link>
           </div>
@@ -98,7 +99,7 @@ export default function SharedRecordingPage({ params }) {
           <div className="mt-6">
             <button
               onClick={() => window.location.reload()}
-              className="inline-block bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+              className="inline-block bg-[#C2361F] text-white px-6 py-2 rounded-full font-semibold hover:bg-[#A82E1A] min-h-[44px] inline-flex items-center transition-colors"
             >
               Check again
             </button>
@@ -109,7 +110,7 @@ export default function SharedRecordingPage({ params }) {
   }
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-4xl">
+    <div className="vc-light container mx-auto py-8 px-4 max-w-4xl">
       <div className="bg-gray-900/60 border border-white/10 rounded-2xl shadow-xl p-6 mb-6">
         <h1 className="text-3xl font-bold text-white mb-2">{recording.title || `${recording.userName}'s Recording`}</h1>
         <div className="flex items-center gap-4 text-sm text-gray-400">
@@ -126,7 +127,7 @@ export default function SharedRecordingPage({ params }) {
           <video
             controls
             className="w-full h-full"
-            src={`http://localhost:5000/api/shared/${token}/stream`}
+            src={`${API_URL}/api/shared/${token}/stream`}
           >
             Your browser does not support the video tag.
           </video>
@@ -135,16 +136,16 @@ export default function SharedRecordingPage({ params }) {
 
       <div className="flex flex-wrap gap-3">
         <a
-          href={`http://localhost:5000/api/shared/${token}/download`}
-          className="inline-block bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+          href={`${API_URL}/api/shared/${token}/download`}
+          className="inline-block bg-[#C2361F] text-white px-6 py-2 rounded-full font-semibold hover:bg-[#A82E1A] min-h-[44px] inline-flex items-center transition-colors"
         >
           Download recording
         </a>
         {/* Audio-only MP3 mixdown (item 15). Same mixdown file as the
             detail page's Download MP3 button, resolved by share token. */}
         <a
-          href={`http://localhost:5000/api/shared/${token}/audio.mp3`}
-          className="inline-block bg-emerald-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-emerald-700 transition-colors"
+          href={`${API_URL}/api/shared/${token}/audio.mp3`}
+          className="inline-block bg-[#2F5D3D] text-white px-6 py-2 rounded-full font-semibold hover:bg-[#274E33] min-h-[44px] inline-flex items-center transition-colors"
         >
           Download MP3 (audio only)
         </a>

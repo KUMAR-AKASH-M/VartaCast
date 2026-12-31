@@ -26,15 +26,15 @@ export default function TrackControl({
   };
 
   return (
-    <div className="flex items-center p-3 bg-white rounded-lg shadow-sm border border-gray-200 mb-2">
-      <div className="flex-shrink-0 w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center mr-3">
+    <div className="flex items-center p-3 bg-[#201E1B] rounded-xl border border-white/10 mb-2 text-[#F5F2EB]">
+      <div className="flex-shrink-0 w-10 h-10 bg-[rgba(217,65,38,.18)] rounded-full flex items-center justify-center mr-3">
         {track.type === 'video' ? (
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-600" viewBox="0 0 20 20" fill="currentColor">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-[#F0B8AC]" viewBox="0 0 20 20" fill="currentColor">
             <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
             <path d="M14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" />
           </svg>
         ) : (
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-600" viewBox="0 0 20 20" fill="currentColor">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-[#F0B8AC]" viewBox="0 0 20 20" fill="currentColor">
             <path fillRule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217z" clipRule="evenodd" />
             <path d="M14.707 12.707a1 1 0 001.414-1.414l-1.414-1.414a1 1 0 00-1.414 1.414l1.414 1.414zm-2.828-2.828a1 1 0 001.414-1.414L11.88 7.05a1 1 0 00-1.414 1.414l1.414 1.414z" />
           </svg>
@@ -42,8 +42,8 @@ export default function TrackControl({
       </div>
       
       <div className="flex-grow">
-        <div className="font-medium text-gray-800">{track.name}</div>
-        <div className="text-xs text-gray-500">{track.participantName}</div>
+        <div className="font-medium text-white">{track.name}</div>
+        <div className="text-xs text-gray-400">{track.participantName}</div>
       </div>
       
       <div className="flex items-center space-x-3">
@@ -81,7 +81,7 @@ export default function TrackControl({
         </button>
         
         {/* Activity indicator */}
-        <div className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-green-500' : 'bg-gray-300'}`}></div>
+        <div className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-[#4FA86F]' : 'bg-gray-300'}`}></div>
       </div>
     </div>
   );

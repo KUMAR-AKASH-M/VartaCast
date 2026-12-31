@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import WaveSurfer from 'wavesurfer.js';
+import { apiFetch } from '../utils/auth';
 
 export default function WaveformTrack({ recording, colorClass, width, duration, isZooming }) {
   const containerRef = useRef(null);
@@ -7,25 +8,8 @@ export default function WaveformTrack({ recording, colorClass, width, duration, 
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState(null);
 
-  // Extract a suitable hex color from the tailwind colorClass
-  const getHexColor = (cls) => {
-    const colorMap = {
-      'bg-blue-500': '#3b82f6',
-      'bg-green-500': '#22c55e',
-      'bg-purple-500': '#a855f7',
-      'bg-yellow-500': '#eab308',
-      'bg-pink-500': '#ec4899',
-      'bg-indigo-500': '#6366f1',
-      'bg-red-500': '#ef4444',
-      'bg-teal-500': '#14b8a6',
-    };
-    return colorMap[cls] || '#6366f1';
-  };
-
   useEffect(() => {
     if (!containerRef.current) return;
-
-    const waveColor = getHexColor(colorClass);
 
     const ws = WaveSurfer.create({
       container: containerRef.current,
@@ -52,18 +36,24 @@ export default function WaveformTrack({ recording, colorClass, width, duration, 
       setError('Could not load waveform');
     });
 
-    // We fetch the merged downloaded file to generate the waveform
-    // Using the download endpoint which serves the full webm video (containing audio)
-    const url = `http://localhost:5000/api/recordings/download/${recording.id}`;
-    
-    // Check if the recording has any chunks before trying to load
+    let objectUrl = null;
+    let cancelled = false;
     if (recording.chunks && recording.chunks.length > 0) {
-      ws.load(url);
+      apiFetch(`/api/recordings/download/${recording.id}`)
+        .then((res) => { if (!res.ok) throw new Error('download failed'); return res.blob(); })
+        .then((blob) => {
+          if (cancelled) return;
+          objectUrl = URL.createObjectURL(blob);
+          ws.load(objectUrl);
+        })
+        .catch(() => { if (!cancelled) setError('Could not load waveform'); });
     } else {
       setError('No audio data');
     }
 
     return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
       ws.destroy();
     };
   }, [recording.id, colorClass]);
@@ -103,12 +93,12 @@ export default function WaveformTrack({ recording, colorClass, width, duration, 
       {/* Error state */}
       {error && (
         <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
-          <span className="text-white/50 text-xs">{error}</span>
+          <span className="text-white/80 text-xs bg-black/40 rounded-full px-2 py-0.5">{error}</span>
         </div>
       )}
 
       {/* Recording Info Overlay */}
-      <div className="absolute inset-0 flex flex-col justify-start p-1 z-30 pointer-events-none drop-shadow-md">
+      <div className="absolute inset-0 flex flex-col justify-start p-1 pl-24 z-30 pointer-events-none drop-shadow-md">
         <div className="text-white text-xs font-semibold truncate drop-shadow-md">
           {recording.userName}
         </div>

@@ -46,13 +46,14 @@ export default function PendingUploadsManager() {
   const hasPendingUploads = pendingCount > 0;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50">
+    <div className="fixed bottom-20 right-4 z-50 max-w-[calc(100vw-2rem)]">
       {/* Minimized Bubble */}
       {!isOpen && (
         <button 
           type="button"
           onClick={() => setIsOpen(true)}
-          className={`bg-gray-900 shadow-xl rounded-full px-4 py-2 flex items-center space-x-3 hover:bg-gray-800 transition-colors border ${
+          aria-expanded={isOpen}
+          className={`bg-[#171614] shadow-xl rounded-full min-h-[44px] px-4 py-2 flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] items-center space-x-3 hover:bg-gray-800 transition-colors border ${
             hasPendingUploads ? 'border-white/20' : 'border-white/10'
           }`}
         >
@@ -81,10 +82,10 @@ export default function PendingUploadsManager() {
 
       {/* Expanded Panel */}
       {isOpen && (
-        <div className="bg-gray-900 border border-white/20 shadow-2xl rounded-2xl w-80 overflow-hidden flex flex-col">
+        <div className="bg-[#171614] border border-[#2D2A26] shadow-2xl rounded-2xl w-[min(20rem,calc(100vw-2rem))] overflow-hidden flex flex-col">
           <div className="bg-gray-800/50 px-4 py-3 border-b border-white/10 flex justify-between items-center">
             <h3 className="text-sm font-semibold text-white">Upload Manager</h3>
-            <button onClick={() => setIsOpen(false)} className="text-gray-400 hover:text-white transition-colors">
+            <button onClick={() => setIsOpen(false)} aria-label="Close upload manager" className="min-h-[44px] min-w-[44px] grid place-items-center -mr-2 text-gray-400 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] rounded-full">
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -115,7 +116,7 @@ export default function PendingUploadsManager() {
                     {stats.isOnline && !stats.isUploading && (
                       <button 
                         onClick={() => retryRecording(rec.id)}
-                        className="text-xs bg-orange-500/20 text-orange-400 hover:bg-orange-500/30 px-2 py-1 rounded transition-colors"
+                        className="text-xs bg-[rgba(217,65,38,.18)] text-[#F0B8AC] hover:bg-[rgba(217,65,38,.28)] min-h-[40px] px-3 py-1 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]"
                       >
                         Retry
                       </button>

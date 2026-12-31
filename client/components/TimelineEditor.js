@@ -124,38 +124,38 @@ export default function TimelineEditor({
   // Set up event listeners for dragging
   useEffect(() => {
     if (isDragging) {
-      window.addEventListener('mousemove', handleDrag);
-      window.addEventListener('mouseup', handleDragEnd);
+      window.addEventListener('pointermove', handleDrag);
+      window.addEventListener('pointerup', handleDragEnd);
     } else {
-      window.removeEventListener('mousemove', handleDrag);
-      window.removeEventListener('mouseup', handleDragEnd);
+      window.removeEventListener('pointermove', handleDrag);
+      window.removeEventListener('pointerup', handleDragEnd);
     }
     
     return () => {
-      window.removeEventListener('mousemove', handleDrag);
-      window.removeEventListener('mouseup', handleDragEnd);
+      window.removeEventListener('pointermove', handleDrag);
+      window.removeEventListener('pointerup', handleDragEnd);
     };
   }, [isDragging, handleDrag]);
 
   // Colors for recordings
   const colors = [
-    'bg-blue-500',
-    'bg-green-500',
-    'bg-purple-500',
-    'bg-yellow-500',
-    'bg-pink-500',
-    'bg-indigo-500',
-    'bg-red-500',
-    'bg-teal-500'
+    'bg-[#C2361F]',
+    'bg-[#554F45]',
+    'bg-[#8F2A16]',
+    'bg-[#7A7468]',
+    'bg-[#D94126]',
+    'bg-[#3A372F]',
+    'bg-[#A82E1A]',
+    'bg-[#A39C90]'
   ];
 
   return (
-    <div className="timeline-editor bg-gray-900/60 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl p-6">
-      <div className="flex justify-between mb-6 items-center">
+    <div className="timeline-editor bg-gray-900/60 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl p-4 sm:p-6">
+      <div className="flex flex-wrap gap-3 justify-between mb-6 items-center">
         <h3 className="text-xl font-semibold text-white">Multi-track Editor</h3>
         
         <div className="flex items-center space-x-3 bg-gray-800/80 px-4 py-2 rounded-xl border border-white/10">
-          <label className="text-sm font-medium text-gray-400">Zoom</label>
+          <label htmlFor="timeline-zoom" className="text-sm font-medium text-gray-400">Zoom</label>
           <input
             type="range"
             min="0.5"
@@ -163,7 +163,7 @@ export default function TimelineEditor({
             step="0.1"
             value={zoom}
             onChange={(e) => setZoom(parseFloat(e.target.value))}
-            className="w-24 accent-orange-500"
+            id="timeline-zoom" className="w-24 accent-[#D94126] min-h-[44px]"
           />
           <span className="text-xs font-mono text-gray-300 bg-gray-900 px-2 py-1 rounded">{zoom.toFixed(1)}x</span>
         </div>
@@ -171,16 +171,16 @@ export default function TimelineEditor({
 
       <div className="timeline-container overflow-x-auto pb-4">
         {/* Time markers */}
-        <div className="time-markers flex border-b border-white/10 pb-2 text-xs font-mono text-gray-500 relative h-6">
+        <div className="time-markers flex border-b border-white/10 pb-2 text-xs font-mono text-gray-400 relative h-6">
           <div className="absolute left-0">{formatTime(earliestStart)}</div>
           <div className="absolute right-0">{formatTime(latestEnd)}</div>
         </div>
 
         <div 
           ref={timelineRef} 
-          className="timeline relative mt-6 border-b border-gray-200"
+          className="timeline relative mt-6 border-b border-white/10"
           style={{ 
-            height: `${recordings.length * 44}px`, 
+            height: `${recordings.length * 52}px`, 
             minHeight: '100px',
             cursor: isDragging ? 'grabbing' : 'default'
           }}
@@ -212,13 +212,13 @@ export default function TimelineEditor({
             return (
               <div
                 key={recording.id}
-                className={`absolute h-10 recording-item flex items-center rounded cursor-grab overflow-hidden shadow-sm transition-opacity ${isMuted ? 'opacity-40' : 'opacity-100'}`}
+                className={`absolute h-12 recording-item touch-none flex items-center rounded cursor-grab overflow-hidden shadow-sm transition-opacity ${isMuted ? 'opacity-40' : 'opacity-100'}`}
                 style={{
                   left: `${leftPosition}px`,
                   width: `${width}px`,
-                  top: `${index * 44}px`
+                  top: `${index * 52}px`
                 }}
-                onMouseDown={(e) => handleDragStart(e, recording.id)}
+                onPointerDown={(e) => handleDragStart(e, recording.id)}
               >
                 <WaveformTrack 
                   recording={recording} 
@@ -231,18 +231,18 @@ export default function TimelineEditor({
                 {/* Track Controls */}
                 <div 
                   className="absolute left-2 top-0 bottom-0 flex items-center space-x-1 z-40"
-                  onMouseDown={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
                 >
                   <button 
                     onClick={() => onToggleMute(recording.id)}
-                    className={`w-6 h-6 rounded flex items-center justify-center text-xs font-bold transition-colors ${mutedTracks.has(recording.id) ? 'bg-red-500 text-white' : 'bg-gray-800/80 text-gray-300 hover:bg-gray-700'}`}
+                    aria-label={mutedTracks.has(recording.id) ? 'Unmute track' : 'Mute track'} aria-pressed={mutedTracks.has(recording.id)} className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] ${mutedTracks.has(recording.id) ? 'bg-[#C2361F] text-white' : 'bg-gray-800/80 text-gray-300 hover:bg-gray-700'}`}
                     title="Mute Track"
                   >
                     M
                   </button>
                   <button 
                     onClick={() => onToggleSolo(recording.id)}
-                    className={`w-6 h-6 rounded flex items-center justify-center text-xs font-bold transition-colors ${isSoloed ? 'bg-yellow-500 text-white' : 'bg-gray-800/80 text-gray-300 hover:bg-gray-700'}`}
+                    aria-label={isSoloed ? 'Unsolo track' : 'Solo track'} aria-pressed={isSoloed} className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB] ${isSoloed ? 'bg-[#F5F2EB] text-[#171614]' : 'bg-gray-800/80 text-gray-300 hover:bg-gray-700'}`}
                     title="Solo Track"
                   >
                     S
@@ -250,7 +250,7 @@ export default function TimelineEditor({
                 </div>
 
                 {/* Drag handle */}
-                <div className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize" />
+                
               </div>
             );
           })}

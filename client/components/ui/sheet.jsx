@@ -51,7 +51,7 @@ const SheetContent = React.forwardRef(
       >
         {children}
         <SheetPrimitive.Close
-          className="sr-only"
+          className="absolute right-2 top-2 min-h-[44px] min-w-[44px] grid place-items-center rounded-full text-gray-400 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F2EB]" aria-label="Close"
           aria-label="Close sheet"
         >
           <X className="h-4 w-4" />

@@ -249,7 +249,7 @@ export default function SyncPage({ params }) {
             {!currentPlayback ? (
               <button 
                 onClick={startSyncedPlayback}
-                className="bg-gradient-to-r from-orange-500 to-red-600 text-white px-6 py-2 rounded-lg hover:from-orange-600 hover:to-red-700 font-medium shadow-lg shadow-orange-500/20 transition-all flex items-center"
+                className="bg-[#C2361F] text-white px-6 min-h-[44px] rounded-full hover:bg-[#A82E1A] font-semibold transition-all flex items-center"
               >
                 <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
@@ -288,7 +288,7 @@ export default function SyncPage({ params }) {
                     <div className="font-semibold text-white">{recording.userName}</div>
                     <div className="text-xs text-gray-400">{formatDate(recording.startedAt)}</div>
                   </div>
-                  <div className="text-xs bg-orange-500/20 text-orange-400 border border-orange-500/30 px-2 py-1 rounded-md font-mono">
+                  <div className="text-xs bg-orange-500/20 text-orange-400 border border-orange-500/30 px-2 py-1 rounded-full font-mono">
                     {formatDuration(recording.totalDuration)}
                   </div>
                 </div>

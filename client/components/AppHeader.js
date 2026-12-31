@@ -34,7 +34,7 @@ export default function AppHeader() {
   const pathname = usePathname();
   const inRoomRoute = pathname?.startsWith("/room/");
   const isLandingRoute = pathname === "/";
-  const isLightRoute = ["/recordings","/privacy","/terms","/support"].includes(pathname) || pathname?.startsWith("/shared/");
+  const isLightRoute = !pathname?.startsWith("/recordings/"); // library/legal/shared/404 light; detail/edit/sync dark editor
   const [sessionUser, setSessionUser] = useState(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -119,14 +119,14 @@ export default function AppHeader() {
             {!inRoomRoute && !isLandingRoute && (
               <nav aria-label="App navigation" className="ml-1 sm:ml-6 flex items-center gap-1 sm:gap-2">
                 {[
-                  { label: "Home", href: "/", active: pathname === "/" },
+                  { label: "Home", href: "/", active: pathname === "/", hideXs: true },
                   { label: "Recordings", href: "/recordings", active: pathname === "/recordings" || pathname?.startsWith("/recordings/") },
                 ].map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
                     aria-current={item.active ? "page" : undefined}
-                    className={`min-h-[44px] inline-flex items-center px-2.5 sm:px-3.5 py-2 rounded-full text-[13px] sm:text-sm font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors ${
+                    className={`${item.hideXs ? "hidden min-[420px]:inline-flex" : "inline-flex"} min-h-[44px] items-center px-2.5 sm:px-3.5 py-2 rounded-full text-[13px] sm:text-sm font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D94126] transition-colors ${
                       item.active
                         ? isLightRoute
                           ? "text-[#D94126] bg-[#FBE9E4]"

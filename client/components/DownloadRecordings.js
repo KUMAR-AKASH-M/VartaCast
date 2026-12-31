@@ -6,7 +6,8 @@ import { apiFetch, mintMediaToken, mediaUrl } from '../utils/auth';
 
 export default function DownloadRecordings({ roomId, recordingId }) {
   const [recording, setRecording] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState(null);
   const [downloadStatus, setDownloadStatus] = useState('idle'); // idle, preparing, downloading, complete, error
   const [mp3Href, setMp3Href] = useState(null);
@@ -58,7 +59,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
     };
     
     fetchRecordingInfo();
-  }, [roomId, recordingId]);
+  }, [roomId, recordingId, reloadKey]);
   
   // Handle download click
   const handleDownload = async () => {
@@ -118,7 +119,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
   
   if (loading) {
     return (
-      <div className="p-4 bg-white rounded-lg shadow">
+      <div className="p-5 bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl text-[#F5F2EB]">
         <div className="flex justify-center py-4">
           <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-indigo-500"></div>
         </div>
@@ -128,11 +129,11 @@ export default function DownloadRecordings({ roomId, recordingId }) {
   
   if (error) {
     return (
-      <div className="p-4 bg-white rounded-lg shadow">
+      <div className="p-5 bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl text-[#F5F2EB]">
         <div className="text-red-500 mb-2">Error: {error}</div>
         <button 
-          className="text-sm text-indigo-600 hover:text-indigo-700"
-          onClick={() => setError(null)}
+          className="text-sm text-[#F0B8AC] hover:text-white min-h-[44px] inline-flex items-center"
+          onClick={() => { setError(null); setLoading(true); setReloadKey((k) => k + 1); }}
         >
           Try again
         </button>
@@ -142,25 +143,25 @@ export default function DownloadRecordings({ roomId, recordingId }) {
   
   if (!recording) {
     return (
-      <div className="p-4 bg-white rounded-lg shadow">
-        <div className="text-gray-500 text-center">No recording found</div>
+      <div className="p-5 bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl text-[#F5F2EB]">
+        <div className="text-gray-400 text-center">No recording found</div>
       </div>
     );
   }
   
   return (
-    <div className="p-4 bg-white rounded-lg shadow">
+    <div className="p-5 bg-[#1A1917] border border-white/10 rounded-2xl shadow-xl text-[#F5F2EB]">
       <h3 className="font-medium text-lg mb-4">Download Recording</h3>
       
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
         <div>
-          <p className="text-sm text-gray-500">Recording Details</p>
+          <p className="text-sm text-gray-400">Recording Details</p>
           <p className="font-medium">{recording.userName}'s Recording</p>
           <p className="text-sm">Duration: {formatDuration(recording.totalDuration)}</p>
           <p className="text-sm">Recorded on: {formatDate(recording.startedAt)}</p>
         </div>
         <div>
-          <p className="text-sm text-gray-500">File Information</p>
+          <p className="text-sm text-gray-400">File Information</p>
           <p className="font-medium">Chunks: {recording.chunkCount}</p>
           <p className="text-sm">Total size: {formatFileSize(recording.totalSize)}</p>
           {recording.mergedFileExists && (
@@ -224,7 +225,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
         {recording.mergedFileExists && mp3Href && (
           <a
             href={mp3Href}
-            className="px-4 py-2 rounded-md text-white flex items-center justify-center w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700"
+            className="min-h-[44px] px-4 py-2 rounded-full text-white font-semibold flex items-center justify-center w-full sm:w-auto bg-[#2F5D3D] hover:bg-[#274E33]"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19a3 3 0 11-6 0 3 3 0 016 0zm12-3a3 3 0 11-6 0 3 3 0 016 0z"></path>
@@ -233,7 +234,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
           </a>
         )}
 
-        <div className="text-xs text-gray-500">
+        <div className="text-xs text-gray-400">
           {recording.mergedFileExists 
             ? "Download will start immediately" 
             : "First download may take a few moments to process"}
@@ -246,7 +247,7 @@ export default function DownloadRecordings({ roomId, recordingId }) {
         </div>
       )}
       
-      <div className="mt-4 text-xs text-gray-500">
+      <div className="mt-4 text-xs text-gray-400">
         <p>This will download a single merged video file containing all recorded chunks. The MP3 button downloads just the audio as a single MP3 file, generated from the merged recording on first use and cached after that.</p>
       </div>
     </div>

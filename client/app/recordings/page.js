@@ -314,7 +314,7 @@ export default function RecordingsPage() {
         </div>
       ) : recordings.length === 0 ? (
         <div className="flex-1 flex items-center justify-center py-8">
-          <div className="max-w-lg w-full bg-gray-900/70 border border-white/10 shadow-xl rounded-3xl p-10 text-center">
+          <div className="max-w-lg w-full bg-gray-900/70 border border-white/10 shadow-xl rounded-2xl p-10 text-center">
             <div className="w-16 h-16 rounded-2xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center mx-auto mb-5 text-orange-400">
               <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
@@ -343,7 +343,7 @@ export default function RecordingsPage() {
             </div>
             <div className="bg-gray-900/70 border border-white/10 rounded-2xl p-4">
               <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Ready to Play</p>
-              <p className="text-2xl font-bold text-emerald-400 mt-1">{libraryStats.readyCount}</p>
+              <p className="text-2xl font-bold text-[#2F5D3D] mt-1">{libraryStats.readyCount}</p>
             </div>
           </div>
 
@@ -360,7 +360,7 @@ export default function RecordingsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search episodes by title..."
-                className="w-full bg-gray-800 border border-white/15 text-white text-sm rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-orange-500 placeholder-gray-400"
+                className="w-full bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl pl-10 min-h-[44px] pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-orange-500 placeholder-gray-400"
               />
             </div>
 
@@ -372,7 +372,7 @@ export default function RecordingsPage() {
                     aria-label="Filter by studio"
                     value={roomFilter}
                     onChange={(e) => setRoomFilter(e.target.value)}
-                    className="bg-gray-800 border border-white/15 text-white text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl px-3 py-2.5 min-h-[44px] max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-orange-500"
                   >
                     <option value="all">All studios</option>
                     {roomOptions.map((room) => (
@@ -390,7 +390,7 @@ export default function RecordingsPage() {
                   aria-label="Sort episodes"
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value)}
-                  className="bg-gray-800 border border-white/15 text-white text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="bg-gray-800 border border-white/15 text-white text-base sm:text-sm rounded-xl px-3 py-2.5 min-h-[44px] max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-orange-500"
                 >
                   <option value="newest">Newest first</option>
                   <option value="oldest">Oldest first</option>
@@ -406,7 +406,7 @@ export default function RecordingsPage() {
           )}
 
           {showTimelineEditor && (
-            <div className="mb-4 p-4 rounded-2xl border border-indigo-500/30 bg-indigo-950/40 flex flex-wrap justify-between items-center gap-3">
+            <div className="mb-4 p-4 rounded-2xl border border-[rgba(179,52,30,.3)] bg-[#FBE9E4] flex flex-wrap justify-between items-center gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-white">Multi-Track Studio Selected</h2>
                 <p className="text-xs text-gray-300">Open the timeline editor to sync and inspect tracks from this studio together.</p>
@@ -445,13 +445,13 @@ export default function RecordingsPage() {
                         <Link
                           href={`/recordings/${recording.id}`}
                           aria-label={`Open ${recording.title}`}
-                          className="w-20 h-14 rounded-xl bg-gradient-to-br from-indigo-900/80 to-gray-800 border border-white/10 flex flex-col items-center justify-center shrink-0 hover:border-orange-500/40 transition-colors"
+                          className="w-20 h-14 rounded-xl bg-[#FBE9E4] border border-[rgba(179,52,30,.25)] flex flex-col items-center justify-center shrink-0 hover:border-[rgba(179,52,30,.5)] transition-colors"
                         >
-                          <svg className="w-5 h-5 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <svg className="w-5 h-5 text-[#B3341E]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                           </svg>
-                          <span className="text-[11px] font-semibold text-gray-200 mt-0.5 tabular-nums">
+                          <span className="text-[11px] font-semibold text-[#8F2A16] mt-0.5 tabular-nums">
                             {formatDuration(recording.duration)}
                           </span>
                         </Link>
@@ -460,7 +460,7 @@ export default function RecordingsPage() {
                           <div className="flex flex-wrap items-center gap-2.5">
                             <Link
                               href={`/recordings/${recording.id}`}
-                              className="font-semibold text-white text-lg hover:text-orange-400 transition-colors truncate"
+                              className="font-semibold text-white text-lg hover:text-[#B3341E] transition-colors truncate"
                             >
                               {recording.title}
                             </Link>
@@ -475,7 +475,7 @@ export default function RecordingsPage() {
                           >
                             {takeMeta && (
                               <>
-                                <span className="font-medium text-orange-300 tabular-nums">
+                                <span className="font-medium text-[#8F2A16] tabular-nums">
                                   Take {takeMeta.takeNumber}
                                 </span>
                                 <span className="text-gray-600">·</span>
@@ -531,7 +531,7 @@ export default function RecordingsPage() {
                             size="sm"
                             onClick={() => handleRetryMerge(recording)}
                             disabled={retryingId === recording.id}
-                            className="text-amber-200 border-amber-500/40 hover:text-amber-100"
+                            className="text-[#7A5510] border-[rgba(122,85,16,.4)] hover:text-[#7A5510]"
                           >
                             {retryingId === recording.id ? 'Retrying...' : 'Retry merge'}
                           </Button>
@@ -559,7 +559,7 @@ export default function RecordingsPage() {
                           size="sm"
                           onClick={() => handleShare(recording)}
                           disabled={sharingId === recording.id}
-                          className="text-orange-200 border-orange-500/30 hover:text-orange-100"
+                          className="text-[#8F2A16] border-[rgba(179,52,30,.35)] hover:text-[#8F2A16]"
                         >
                           {sharedCopiedId === recording.id
                             ? 'Link Copied!'

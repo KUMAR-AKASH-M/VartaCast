@@ -2,7 +2,7 @@
 
 import { useRef, useEffect } from 'react';
 
-export default function Waveform({ audioUrl, height = 60, color = '#4f46e5', backgroundColor = '#f3f4f6' }) {
+export default function Waveform({ audioUrl, height = 60, color = '#D94126', backgroundColor = '#EFECE4' }) {
   const canvasRef = useRef(null);
   
   useEffect(() => {
@@ -67,7 +67,7 @@ export default function Waveform({ audioUrl, height = 60, color = '#4f46e5', bac
         ctx.fillStyle = backgroundColor;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         
-        ctx.fillStyle = '#ef4444';
+        ctx.fillStyle = '#171614';
         ctx.font = '10px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('Failed to load waveform', canvas.width / 2, canvas.height / 2);
